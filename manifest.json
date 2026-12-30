@@ -1,0 +1,36 @@
+{
+  "name": "HIDRA Hub — 한양대 ERICA IC 설계 학회",
+  "short_name": "HIDRA",
+  "description": "HIDRA(Hanyang IC Design Research Association) 통합 허브 — 대회·공모전 팀원 모집, 27-1 일정·공지, 스터디, 디지털 학회원증",
+  "lang": "ko",
+  "dir": "ltr",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#0B1B44",
+  "theme_color": "#0B1B44",
+  "categories": ["education", "productivity", "social"],
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

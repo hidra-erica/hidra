@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>HIDRA Hub — 한양대 ERICA IC 설계 학회</title>
+  <meta name="description" content="HIDRA(Hanyang IC Design Research Association) 통합 허브 — 대회·공모전 팀원 모집, 27-1 일정·공지, 스터디, 디지털 학회원증">
+  <meta name="theme-color" content="#F2F4F6">
+  <meta name="color-scheme" content="light">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="HIDRA">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
+
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="./styles.css?v=171">
+</head>
+<body>
+  <a class="skip-link" href="#view">본문으로 건너뛰기</a>
+
+  <div id="app" class="app-shell">
+    <main id="view" class="view" aria-live="polite">
+      <div class="boot-screen">
+        <img src="./assets/emblem-round.png" alt="" width="88" height="88">
+        <p class="boot-brand">HIDRA HUB</p>
+        <p class="boot-sub">불러오는 중…</p>
+      </div>
+    </main>
+
+    <nav id="tabbar" class="tabbar" aria-label="주요 메뉴">
+      <button type="button" class="tab-btn active" data-tab="home" aria-current="page">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/><path d="M9.5 21v-6h5v6"/></svg>
+        <span>홈</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="recruit">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>조원 찾기</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="anon">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="3"/><path d="M7 11V8a5 5 0 0 1 10 0v3"/><circle cx="12" cy="16" r="1.2"/></svg>
+        <span>익명 게시판</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="events">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M8 2.5v4M16 2.5v4M3 9.5h18"/><path d="M8 13.5h3M8 17h6"/></svg>
+        <span>행사판</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="profile">
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c.5-4 3.6-6.5 8-6.5s7.5 2.5 8 6.5"/></svg>
+        <span>프로필</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="sheet-root" class="sheet-root" aria-live="polite"></div>
+  <div id="toast-root" class="toast-root" aria-live="assertive"></div>
+
+  <noscript>
+    <div class="noscript">HIDRA Hub 를 사용하려면 브라우저에서 JavaScript 를 켜 주세요.</div>
+  </noscript>
+
+  <script type="module" src="./app.js?v=171"></script>
+</body>
+</html>
