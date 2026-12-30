@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=218';
+import { CONFIG } from './config.js?v=219';
 
 const APP_VERSION = '2.0.0';
 
@@ -3032,7 +3032,7 @@ function viewEvents() {
       evSegBtn('timeline', '타임라인', seg) +
       evSegBtn('notices', '공지', seg) +
     '</div>' +
-    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=218">+ 일정 추가 · 수정 (회장단·부장단 전용)</a>' : '');
+    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=219">+ 일정 추가 · 수정 (회장단·부장단 전용)</a>' : '');
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
   else if (seg === 'calendar') body = calCardHtml();

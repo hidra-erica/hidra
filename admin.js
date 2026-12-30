@@ -15,7 +15,7 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=218';
+import { CONFIG } from './config.js?v=219';
 
 const APP_VERSION = '2.0.0';
 
@@ -2431,9 +2431,13 @@ function viewEvents() {
   const notices = sortedNotices();
   const events = sortedEvents();
 
+  const canEditTop = !!(state.memberObj && (state.memberObj.is_owner || state.memberObj.exec_tier === 'president' || state.memberObj.exec_tier === 'lead'));
   const noticeCard = '<section class="section">' +
     '<div class="section-head"><h2>공지 관리</h2><span class="section-meta">' + notices.length + '개 · 임원진만 작성</span></div>' +
-    '<button class="btn btn-primary btn-block" type="button" data-action="admin-notice-form">+ 공지 작성</button>' +
+    '<div style="display:grid;grid-template-columns:' + (canEditTop ? '1fr 1fr' : '1fr') + ';gap:8px">' +
+      '<button class="btn btn-primary btn-block" type="button" data-action="admin-notice-form">+ 공지 작성</button>' +
+      (canEditTop ? '<button class="btn btn-dark btn-block" type="button" data-action="admin-event-add">+ 일정 추가</button>' : '') +
+    '</div>' +
     '<div class="stack" style="margin-top:10px">' +
       (notices.length ? notices.map(function (n) {
         return '<article class="adm-row">' +
@@ -2585,6 +2589,22 @@ function openAdminNoticeSheet() {
         '<label class="field"><span>제목 <b>*</b></span><input name="title" maxlength="80" placeholder="공지 제목" required></label>' +
         '<label class="field"><span>내용 <b>*</b></span><textarea name="body" maxlength="1500" rows="6" placeholder="공지 내용을 적어 주세요." required></textarea></label>' +
         '<label class="field"><span>관련 행사 (선택)</span><select name="event_id">' + evOptions + '</select></label>' +
+        ((state.memberObj && (state.memberObj.is_owner || state.memberObj.exec_tier === 'president' || state.memberObj.exec_tier === 'lead'))
+          ? '<div style="margin-top:10px;padding:12px;border-radius:14px;background:var(--bg-soft,#F4F7FC);border:1px solid var(--line)">' +
+              '<label class="switch-row" style="margin:0"><input type="checkbox" id="notice-also-event" name="also_event"><span class="switch-ui" aria-hidden="true"></span>' +
+                '<span>달력 · 행사판에도 같이 등록<small>켜면 아래 날짜·시간·위치·구글폼으로 일정이 자동 생성돼요.</small></span></label>' +
+              '<div id="notice-event-fields" style="display:none;margin-top:10px">' +
+                '<div class="field-row">' +
+                  '<label class="field" style="margin-top:0"><span>날짜</span><input name="ev_starts_on" type="date"></label>' +
+                  '<label class="field" style="margin-top:0"><span>시간</span><input name="ev_time" maxlength="60" placeholder="예: 18:00 ~ 20:00"></label>' +
+                '</div>' +
+                '<label class="field"><span>위치</span><input name="ev_location" maxlength="100" placeholder="예: 제3공학관 304호"></label>' +
+                '<label class="switch-row" style="margin-top:10px"><input type="checkbox" name="ev_join_enabled"><span class="switch-ui" aria-hidden="true"></span>' +
+                  '<span>참여하기 버튼 활성화<small>구글폼 링크 입력 시 바로 신청 열림</small></span></label>' +
+                '<label class="field"><span>구글폼 참여 링크</span><input name="ev_join_url" type="url" maxlength="300" placeholder="https://forms.gle/..."></label>' +
+              '</div>' +
+            '</div>'
+          : '') +
         '<label class="field"><span>작성자</span><input name="author" maxlength="20" value="' + esc((state.memberObj && state.memberObj.name) || '운영진') + '" placeholder="운영진"></label>' +
         '<label class="switch-row"><input type="checkbox" name="pinned"><span class="switch-ui" aria-hidden="true"></span><span>상단 고정<small>공지 목록 맨 위에 고정돼요.</small></span></label>' +
         '<p class="form-error" data-error></p>' +
@@ -3033,12 +3053,38 @@ async function handleAdminNoticeSubmit(form) {
   if (data.body.length < 5) { showFormError(form, '내용을 5자 이상 적어 주세요.'); return; }
   const btn = form.querySelector('button[type="submit"]');
   setBusy(btn, true, '올리는 중…');
+  const alsoEvent = !!fd.get('also_event');
+  const evStartsOn = str(fd.get('ev_starts_on')) || null;
+  const evTime = str(fd.get('ev_time'));
+  const evLocation = str(fd.get('ev_location'));
+  const evJoinEnabled = !!fd.get('ev_join_enabled');
+  const evJoinUrl = str(fd.get('ev_join_url'));
+  if (alsoEvent) {
+    if (evJoinUrl && !/^https?:\/\//i.test(evJoinUrl)) { showFormError(form, '구글폼 링크는 https:// 로 시작해야 해요.'); return; }
+    if (evJoinEnabled && !evJoinUrl) { showFormError(form, '참여 버튼을 켜려면 구글폼 링크를 입력해 주세요.'); return; }
+  }
   try {
+    if (alsoEvent) {
+      const createdEv = await state.store.createEventAdmin({
+        title: data.title,
+        category: data.category === '학술' ? '학술' : '행사',
+        status: '예정',
+        status_note: '',
+        starts_on: evStartsOn,
+        date_label: evStartsOn ? evStartsOn.replace(/-/g, '.') : '날짜 미정',
+        event_time: evTime,
+        location: evLocation,
+        description: data.body,
+        join_enabled: evJoinEnabled,
+        join_url: evJoinUrl,
+      });
+      if (createdEv && createdEv.id) data.event_id = createdEv.id;
+    }
     await state.store.createNoticeAdmin(data);
     closeSheet();
     await loadAll();
     await refreshAdmin();
-    toast('공지를 올렸어요.', 'success');
+    toast(alsoEvent ? '공지 + 달력 일정까지 한 번에 등록했어요! 🎉' : '공지를 올렸어요.', 'success');
   } catch (e) {
     setBusy(btn, false);
     showFormError(form, friendlyError(e));
@@ -3766,7 +3812,13 @@ function bindEvents() {
     else if (kind === 'club-meetup') handleClubMeetupSubmit(form);
   });
 
-  document.addEventListener('change', async function (e) {
+  document.addEventListener('change', function (e) {
+  if (e.target && e.target.id === 'notice-also-event') {
+    const box = document.getElementById('notice-event-fields');
+    if (box) box.style.display = e.target.checked ? 'block' : 'none';
+  }
+});
+document.addEventListener('change', async function (e) {
   const sel = e.target && e.target.closest ? e.target.closest('select[data-action="set-exec-tier"]') : null;
   if (!sel) return;
   const mid = sel.dataset.id || '';
