@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=207';
+import { CONFIG } from './config.js?v=208';
 
 const APP_VERSION = '2.0.0';
 
@@ -2633,7 +2633,7 @@ function viewHome() {
           '</button>' +
           '<button class="ob-qr" type="button" data-action="open-intro" aria-label="30th HIDRA 히드라 소개 페이지">' + ICON.card + '<span>30th HIDRA</span></button>' +
         '</div>' +
-        '<p class="ob-mcard-msg"><span class="ob-dplus">' + esc(memberDplusLabel()) + '</span> · 현재 모집중 <b>' + openPosts.length + '팀</b>입니다.</p>' +
+        '<p class="ob-mcard-msg"><span class="ob-dplus">' + esc(memberDplusLabel()) + '</span> · ' + esc(nextEventSummary()) + '</p>' +
         '<div class="ob-mcard-stats">' +
           '<button class="ob-stat" type="button" data-action="go-tab" data-tab="recruit"><span>모집</span><b>' + openPosts.length + '</b></button>' +
           '<button class="ob-stat" type="button" data-action="toggle-home-card"><span>스탬프</span><b>' + stampLen + '/10</b></button>' +
@@ -4192,6 +4192,20 @@ function memberDplusLabel() {
   return 'HIDRA💙 D+ ' + String(diff).padStart(2, '0');
 }
 
+
+/* v2.0.8 — 다음 행사 일정 한 줄 요약 */
+function nextEventSummary() {
+  const evs = (state.data && Array.isArray(state.data.events)) ? state.data.events : [];
+  const today = todayStr();
+  const upcoming = evs
+    .filter(function (e) { return e && e.start_date && e.start_date >= today && e.status !== '취소'; })
+    .sort(function (a, b) { return String(a.start_date).localeCompare(String(b.start_date)); });
+  if (!upcoming.length) return '다가오는 일정이 없어요';
+  const ev = upcoming[0];
+  const shortTitle = String(ev.title || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+  const md = ev.start_date.slice(5, 10).replace('-', '/').replace(/^0/, '').replace(/\/0/, '/');
+  return '다음 일정 ' + shortTitle + ' (' + md + ')';
+}
 function discordLiveHtml() {
   const live = state.discordLive;
   const on = !!state.zoomMine;

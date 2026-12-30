@@ -835,7 +835,7 @@ p, h1, h2, h3, h4 { overflow-wrap: anywhere; }
   background: #EEF1F8; color: var(--ink-3); font-size: 12px; font-weight: 800;
 }
 .ms-check .ic { width: 16px; height: 16px; }
-.milestone.done .ms-check { background: linear-gradient(145deg, #D4AF37, #F0D98A); color: #0B1B44; }
+.milestone.done .ms-check { background: linear-gradient(145deg, #FCF3CC, #F3DA7B); color: #0B1B44; }
 .milestone strong { display: block; font-size: 13px; font-weight: 700; letter-spacing: -.02em; }
 .milestone p { margin: 2px 0 0; font-size: 11.5px; color: var(--ink-3); line-height: 1.5; }
 
@@ -1268,7 +1268,7 @@ form { margin: 0; }
 .ob-new-badge {
   display: inline-flex; align-items: center; align-self: flex-start;
   padding: 4px 10px; border-radius: 6px;
-  background: #D4AF37; color: #0B1B44; font-size: 12px; font-weight: 900; letter-spacing: .04em;
+  background: linear-gradient(150deg, #FCF3CC, #F3DA7B); color: #0B1B44; font-size: 12px; font-weight: 900; letter-spacing: .04em;
   margin-bottom: 12px;
 }
 .ob-banner-title {
@@ -1487,7 +1487,7 @@ form { margin: 0; }
 .admin-entry-body small { display: block; margin-top: 1px; font-size: 11px; color: rgba(255, 255, 255, .72); font-weight: 500; }
 .admin-entry-badge {
   flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px;
-  background: #D4AF37; color: #0B1B44; font-size: 9.5px; font-weight: 900; letter-spacing: .08em;
+  background: linear-gradient(150deg, #FCF3CC, #F3DA7B); color: #0B1B44; font-size: 9.5px; font-weight: 900; letter-spacing: .08em;
 }
 .admin-quiet-link {
   appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
@@ -1529,7 +1529,7 @@ form { margin: 0; }
 .admin-hero p { margin: 4px 0 0; font-size: 11.5px; line-height: 1.5; color: rgba(255, 255, 255, .78); }
 .admin-hero-badge {
   flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px;
-  background: #D4AF37; color: #0B1B44; font-size: 9.5px; font-weight: 900; letter-spacing: .08em;
+  background: linear-gradient(150deg, #FCF3CC, #F3DA7B); color: #0B1B44; font-size: 9.5px; font-weight: 900; letter-spacing: .08em;
 }
 
 .admin-lock { margin-top: 4px; }
@@ -2084,8 +2084,8 @@ body.admin-body { background: var(--bg, #EBF1FA); }
 .ob-meeting-scrim { display: none; }
 .ob-meeting-cta {
   position: relative; z-index: 2; margin: 10px 116px 0 14px; padding: 9px 13px;
-  appearance: none; border: 0; border-radius: 999px; cursor: pointer;
-  background: #D4AF37; color: #0B1B44; font-size: 12.5px; font-weight: 900; letter-spacing: -.01em;
+  appearance: none; border: 1px solid #E6C75E; border-radius: 999px; cursor: pointer;
+  background: linear-gradient(150deg, #FCF3CC, #F3DA7B); color: #0B1B44; font-size: 12.5px; font-weight: 900; letter-spacing: -.01em;
   white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
   box-shadow: 0 10px 22px -10px rgba(0, 0, 0, .35);
 }
@@ -2138,5 +2138,5 @@ body.admin-body { background: var(--bg, #EBF1FA); }
 .intro-ev-body strong { font-size: 13.5px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .intro-ev-body small { font-size: 11px; color: var(--ink-3); }
 
-.ob-dplus { color: #1E4FA3; font-weight: 800; letter-spacing: .01em; }
-[data-theme="dark"] .ob-dplus { color: #7AABFF; }
+.ob-dplus { color: #191F28; font-weight: 800; letter-spacing: .01em; }
+[data-theme="dark"] .ob-dplus { color: #EDF2FB; }

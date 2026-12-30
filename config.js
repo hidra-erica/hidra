@@ -41,10 +41,10 @@ export const CONFIG = {
   MODE: 'auto',
 
   // Supabase 프로젝트 URL, 예: 'https://abcdefgh.supabase.co'
-  SUPABASE_URL: '',
+  SUPABASE_URL: 'https://tgyfjporyxhmohlvqncd.supabase.co',
 
   // Supabase anon(public) API 키 (Project Settings → API)
-  SUPABASE_ANON_KEY: '',
+  SUPABASE_ANON_KEY: 'sb_publishable_Aa-iTSdXV4vrOCVHb7eiTg_u84I6XOU',
 
   // 데모 모드 전용 스탬프 적립 체험 코드 (4자리 · 실서버 배포 시 사용되지 않음)
   DEMO_STAMP_CODE: '2701',
