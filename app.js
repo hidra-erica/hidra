@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=211';
+import { CONFIG } from './config.js?v=212';
 
 const APP_VERSION = '2.0.0';
 
@@ -1926,7 +1926,7 @@ const state = {
   events: { seg: 'calendar' },
   comm: { seg: 'contact', anonCat: '전체', anonQ: '' },
   profile: { name: '', student_id: '', major: '', cohort: '30기', dept: '', house: '', interests: [], show_phone: false, flipped: false, stamps: [] },
-  cal: { ym: '2027-02', selected: '' },
+  cal: { ym: '2027-02', selected: '2027-02-25' },
   contact: { dept: '회장단' },
   manage: null,
   anonComments: null,
@@ -2243,7 +2243,7 @@ function eventInfoHtml(ev) {
     ? (ev.date_label || (d ? (d.getMonth() + 1) + '월 예정' : '추후 공지'))
     : (d ? (d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' (' + WEEKDAYS[d.getDay()] + ')') : '추후 공지');
   const timeTxt = ev.event_time ? String(ev.event_time) : '추후 공지';
-  const locTxt = ev.location ? String(ev.location) : (ev.status_note || '추후 공지');
+  const locTxt = ev.location ? String(ev.location) : '추후 공지';
   const descTxt = ev.description ? String(ev.description) : '상세 내용은 공지로 안내돼요.';
   return '' +
     '<div class="ev-info-grid">' +
@@ -2370,7 +2370,7 @@ function calCardHtml() {
       '<div class="cal-preview-title"><strong>' + esc(selLabel) + '</strong><span>' + (selEvents.length ? selEvents.length + '개 일정' : '일정 없음') + '</span></div>' +
       previewHtml +
     '</div>' +
-    '<button class="cal-all" type="button" data-action="go-tab" data-tab="events" data-seg="progress">행사 진행판에서 체크리스트 보기 →</button>' +
+    '<button class="cal-all" type="button" data-action="go-tab" data-tab="events" data-seg="progress">행사 진행판에서 전체 일정 보기 →</button>' +
   '</section>';
 }
 
@@ -3033,7 +3033,7 @@ function viewEvents() {
       evSegBtn('timeline', '타임라인', seg) +
       evSegBtn('notices', '공지', seg) +
     '</div>' +
-    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=211">+ 일정 추가 · 수정 (임원진 전용)</a>' : '');
+    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=212">+ 일정 추가 · 수정 (임원진 전용)</a>' : '');
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
   else if (seg === 'calendar') body = calCardHtml();
