@@ -15,7 +15,7 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=205';
+import { CONFIG } from './config.js?v=206';
 
 const APP_VERSION = '2.0.0';
 
@@ -56,11 +56,11 @@ const ROLE_FILTERS = [
   { key: 'reset_pending', label: '초기화(재등록 대기)' },
 ];
 
-const HOUSES = ['VOLT', 'FLUX', 'GATE'];
+const HOUSES = ['ALPHA', 'DELTA', 'SIGMA'];
 const HOUSE_META = {
-  VOLT: { color: '#1E4FA3', soft: '#E8EFFF' },
-  FLUX: { color: '#165345', soft: '#E2F2EB' },
-  GATE: { color: '#8E2448', soft: '#F9E7EE' },
+  ALPHA: { color: '#1E4FA3', soft: '#E8EFFF' },
+  DELTA: { color: '#165345', soft: '#E2F2EB' },
+  SIGMA: { color: '#8E2448', soft: '#F9E7EE' },
 };
 function houseMeta(h) { return HOUSE_META[h] || { color: '#8B95A1', soft: '#EEF1F8' }; }
 function housePill(h) {
@@ -312,18 +312,18 @@ const LS = {
 
 /* ---------- 데모 체험용 명부 · 계정 (전부 가상의 예시 데이터 — 실제 인적 정보 아님) ---------- */
 const DEMO_SEED_MEMBERS = [
-  { id: 'demo-member-0000', student_id: '2025000000', name: '대표(예시)', phone: '01000000000', role: 'executive', is_owner: true, password: 'exec1234', dept: '', house: 'VOLT' },
-  { id: 'demo-member-0001', student_id: '2025000001', name: '김도윤(예시)', phone: '01000000001', role: 'member', password: '123456', dept: '기획부', house: 'FLUX' },
-  { id: 'demo-member-0003', student_id: '2025000003', name: '박지훈(예시)', phone: '01000000003', role: 'member', password: '123456', dept: '총무부', house: 'VOLT' },
-  { id: 'demo-member-0004', student_id: '2025000004', name: '최수아(예시)', phone: '01000000004', role: 'member', password: '', reset_required: true, dept: '스꺼러', house: 'GATE' },
+  { id: 'demo-member-0000', student_id: '2025000000', name: '대표(예시)', phone: '01000000000', role: 'executive', is_owner: true, password: 'exec1234', dept: '', house: 'ALPHA' },
+  { id: 'demo-member-0001', student_id: '2025000001', name: '김도윤(예시)', phone: '01000000001', role: 'member', password: '123456', dept: '기획부', house: 'DELTA' },
+  { id: 'demo-member-0003', student_id: '2025000003', name: '박지훈(예시)', phone: '01000000003', role: 'member', password: '123456', dept: '총무부', house: 'ALPHA' },
+  { id: 'demo-member-0004', student_id: '2025000004', name: '최수아(예시)', phone: '01000000004', role: 'member', password: '', reset_required: true, dept: '스꺼러', house: 'SIGMA' },
 ];
 
 const DEMO_SEED_ROSTER = [
-  { id: 'demo-roster-0000', student_id: '2025000000', name: '대표(예시)', phone: '01000000000', memo: '대표(오너) · 예시', house: 'VOLT', status: 'registered', member_id: 'demo-member-0000', reset_requested: false },
-  { id: 'demo-roster-0001', student_id: '2025000001', name: '김도윤(예시)', phone: '01000000001', memo: '27-1 기획부 (예시)', house: 'FLUX', status: 'registered', member_id: 'demo-member-0001', reset_requested: false },
-  { id: 'demo-roster-0002', student_id: '2025000002', name: '이서연(예시)', phone: '01000000002', memo: '27-1 홍보부 (예시)', house: 'GATE', status: 'unregistered', member_id: null, reset_requested: false },
-  { id: 'demo-roster-0003', student_id: '2025000003', name: '박지훈(예시)', phone: '01000000003', memo: '27-1 총무부 (예시)', house: 'VOLT', status: 'registered', member_id: 'demo-member-0003', reset_requested: true, reset_note: '폰 바꿔서 비번 까먹었어요' },
-  { id: 'demo-roster-0004', student_id: '2025000004', name: '최수아(예시)', phone: '01000000004', memo: '27-1 스꺼러 (예시)', house: 'FLUX', status: 'reset_pending', member_id: 'demo-member-0004', reset_requested: false, reset_approved_by: '대표(예시)' },
+  { id: 'demo-roster-0000', student_id: '2025000000', name: '대표(예시)', phone: '01000000000', memo: '대표(오너) · 예시', house: 'ALPHA', status: 'registered', member_id: 'demo-member-0000', reset_requested: false },
+  { id: 'demo-roster-0001', student_id: '2025000001', name: '김도윤(예시)', phone: '01000000001', memo: '27-1 기획부 (예시)', house: 'DELTA', status: 'registered', member_id: 'demo-member-0001', reset_requested: false },
+  { id: 'demo-roster-0002', student_id: '2025000002', name: '이서연(예시)', phone: '01000000002', memo: '27-1 홍보부 (예시)', house: 'SIGMA', status: 'unregistered', member_id: null, reset_requested: false },
+  { id: 'demo-roster-0003', student_id: '2025000003', name: '박지훈(예시)', phone: '01000000003', memo: '27-1 총무부 (예시)', house: 'ALPHA', status: 'registered', member_id: 'demo-member-0003', reset_requested: true, reset_note: '폰 바꿔서 비번 까먹었어요' },
+  { id: 'demo-roster-0004', student_id: '2025000004', name: '최수아(예시)', phone: '01000000004', memo: '27-1 스꺼러 (예시)', house: 'DELTA', status: 'reset_pending', member_id: 'demo-member-0004', reset_requested: false, reset_approved_by: '대표(예시)' },
 ];
 
 async function seedDemoDirectory() {
@@ -1482,7 +1482,7 @@ function friendlyError(err) {
   if (low.indexOf('not_found') >= 0) return '대상을 찾을 수 없어요. 이미 삭제됐을 수 있어요.';
   if (low.indexOf('invalid_phone') >= 0) return '전화번호를 010-0000-0000 형식으로 입력해 주세요.';
   if (low.indexOf('phone_taken') >= 0) return '이미 다른 계정에서 쓰고 있는 전화번호예요.';
-  if (low.indexOf('invalid_house') >= 0) return 'HOUSE는 VOLT · FLUX · GATE 중에서 골라 주세요.';
+  if (low.indexOf('invalid_house') >= 0) return 'HOUSE는 ALPHA · DELTA · SIGMA 중에서 골라 주세요.';
   if (low.indexOf('invalid_student_id') >= 0) return '학번은 숫자 8~10자리로 입력해 주세요.';
   if (low.indexOf('student_id_taken') >= 0) return '이미 다른 명부/계정에 연결된 학번이에요.';
   if (low.indexOf('invalid_name') >= 0) return '이름을 입력해 주세요.';
@@ -2016,7 +2016,7 @@ function viewRoster() {
       '<div class="adm-card">' +
         '<form data-form="roster-bulk" autocomplete="off">' +
           '<label class="field" style="margin-top:0"><span>명부 붙여넣기 <b>*</b></span>' +
-            '<textarea id="roster-bulk-input" name="bulk" rows="6" placeholder="이름, 학번, 전화번호[, HOUSE]&#10;예: 김히드라, 2025000010, 010-0000-0010, VOLT&#10;또는: 2025000010, 김히드라, 010-0000-0010&#10;(쉼표 · 탭 · 공백 구분, 한 줄에 한 명)"></textarea></label>' +
+            '<textarea id="roster-bulk-input" name="bulk" rows="6" placeholder="이름, 학번, 전화번호[, HOUSE]&#10;예: 김히드라, 2025000010, 010-0000-0010, ALPHA&#10;또는: 2025000010, 김히드라, 010-0000-0010&#10;(쉼표 · 탭 · 공백 구분, 한 줄에 한 명)"></textarea></label>' +
           '<div id="roster-bulk-preview" class="adm-bulk-preview">' + bulkPreviewHtml() + '</div>' +
           '<p class="form-hint">이름/학번 순서는 숫자 패턴으로 자동 판별해요. 새 학번은 추가, <b>미가입</b> 학번은 정보 갱신, 이미 가입완료·초기화 대기 학번은 건드리지 않고 건너뛰어요.</p>' +
           '<p class="form-error" data-error></p>' +

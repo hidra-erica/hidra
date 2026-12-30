@@ -415,7 +415,7 @@ p, h1, h2, h3, h4 { overflow-wrap: anywhere; }
 .btn:active { transform: scale(.97); }
 .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 .btn-primary { background: var(--cobalt); color: #fff; box-shadow: 0 8px 18px -8px rgba(0, 56, 199, .6); }
-.btn-gold { background: linear-gradient(150deg, #D4AF37, #F0D98A); color: #0B1B44; box-shadow: 0 10px 22px -12px rgba(138, 101, 8, .55); }
+.btn-gold { background: linear-gradient(150deg, #FCF3CC, #F3DA7B); border-color: #E6C75E; color: #0B1B44; box-shadow: 0 8px 18px -10px rgba(168, 130, 18, .45); }
 .btn-ghost { background: var(--surface); border-color: var(--line); color: var(--ink-2); box-shadow: var(--shadow-sm); }
 .btn-soft { background: #EEF3FF; color: #1E48B8; }
 .btn-dark { background: var(--navy); color: #fff; }
@@ -2136,3 +2136,6 @@ body.admin-body { background: var(--bg, #EBF1FA); }
 .intro-ev-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .intro-ev-body strong { font-size: 13.5px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .intro-ev-body small { font-size: 11px; color: var(--ink-3); }
+
+.ob-dplus { color: #1E4FA3; font-weight: 800; letter-spacing: .01em; }
+[data-theme="dark"] .ob-dplus { color: #7AABFF; }

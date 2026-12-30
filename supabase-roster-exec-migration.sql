@@ -163,17 +163,17 @@ create table if not exists public.member_roster (
 alter table public.member_roster add column if not exists house text;
 
 -- ------------------------------------------------------------
--- 1-c. HOUSE (VOLT · FLUX · GATE) CHECK 제약 (멱등)
+-- 1-c. HOUSE (ALPHA · DELTA · SIGMA) CHECK 제약 (멱등)
 -- ------------------------------------------------------------
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'members_house_check') then
     alter table public.members add constraint members_house_check
-      check (house is null or house in ('VOLT', 'FLUX', 'GATE'));
+      check (house is null or house in ('ALPHA', 'DELTA', 'SIGMA'));
   end if;
   if not exists (select 1 from pg_constraint where conname = 'member_roster_house_check') then
     alter table public.member_roster add constraint member_roster_house_check
-      check (house is null or house in ('VOLT', 'FLUX', 'GATE'));
+      check (house is null or house in ('ALPHA', 'DELTA', 'SIGMA'));
   end if;
 end $$;
 create index if not exists member_roster_status_idx on public.member_roster(status);
@@ -1023,7 +1023,7 @@ begin
   v_m := public.member_from_token(p_token);
   -- v2.0 보안 잠금: 회원은 이름 · 학번 · 전화번호를 바꿀 수 없습니다 (임원진 명부에서만 변경).
   --   회원이 바꿀 수 있는 것은 dept · house · show_phone 뿐입니다.
-  if v_house is not null and v_house not in ('VOLT', 'FLUX', 'GATE') then
+  if v_house is not null and v_house not in ('ALPHA', 'DELTA', 'SIGMA') then
     raise exception 'invalid_house';
   end if;
   update public.members
@@ -1287,7 +1287,7 @@ begin
   if v_sid !~ '^[0-9]{6,12}$' then raise exception 'invalid_student_id'; end if;
   if length(v_name) < 1 then raise exception 'invalid_name'; end if;
   if v_phone !~ '^01[016789][0-9]{7,8}$' then raise exception 'invalid_phone'; end if;
-  if v_house is not null and v_house not in ('VOLT', 'FLUX', 'GATE') then raise exception 'invalid_house'; end if;
+  if v_house is not null and v_house not in ('ALPHA', 'DELTA', 'SIGMA') then raise exception 'invalid_house'; end if;
   v_name := left(v_name, 30);
 
   if p_roster_id is not null then
@@ -1378,7 +1378,7 @@ begin
       v_phone := regexp_replace(coalesce(v_item->>'phone', ''), '[^0-9]', '', 'g');
       v_memo := nullif(left(btrim(coalesce(v_item->>'memo', '')), 120), '');
       v_house := nullif(upper(btrim(coalesce(v_item->>'house', ''))), '');
-      if v_house is not null and v_house not in ('VOLT', 'FLUX', 'GATE') then v_house := null; end if;
+      if v_house is not null and v_house not in ('ALPHA', 'DELTA', 'SIGMA') then v_house := null; end if;
 
       if v_sid !~ '^[0-9]{6,12}$' or length(v_name) < 1 or v_phone !~ '^01[016789][0-9]{7,8}$' then
         n_skipped := n_skipped + 1;

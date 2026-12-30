@@ -44,7 +44,7 @@ create table if not exists public.members (
   name text not null,
   student_id text,
   dept text,
-  house text check (house is null or house in ('VOLT', 'FLUX', 'GATE')),
+  house text check (house is null or house in ('ALPHA', 'DELTA', 'SIGMA')),
   role text not null default 'member' check (role in ('member', 'executive')),
   show_phone boolean not null default false,
   password_reset_required boolean not null default false,
@@ -76,7 +76,7 @@ create table if not exists public.member_roster (
   name text not null,
   phone text not null check (phone ~ '^01[016789][0-9]{7,8}$'),
   memo text,
-  house text check (house is null or house in ('VOLT', 'FLUX', 'GATE')),
+  house text check (house is null or house in ('ALPHA', 'DELTA', 'SIGMA')),
   status text not null default 'unregistered' check (status in ('unregistered', 'registered', 'reset_pending')),
   member_id uuid references public.members(id) on delete set null,
   registered_at timestamptz,
@@ -556,7 +556,7 @@ begin
   v_m := public.member_from_token(p_token);
   -- v2.0 보안 잠금: 회원은 이름 · 학번 · 전화번호를 바꿀 수 없습니다 (임원진 명부에서만 변경).
   --   회원이 바꿀 수 있는 것은 dept · house · show_phone 뿐입니다.
-  if v_house is not null and v_house not in ('VOLT', 'FLUX', 'GATE') then
+  if v_house is not null and v_house not in ('ALPHA', 'DELTA', 'SIGMA') then
     raise exception 'invalid_house';
   end if;
   update public.members
@@ -2489,7 +2489,7 @@ begin
   if v_sid !~ '^[0-9]{6,12}$' then raise exception 'invalid_student_id'; end if;
   if length(v_name) < 1 then raise exception 'invalid_name'; end if;
   if v_phone !~ '^01[016789][0-9]{7,8}$' then raise exception 'invalid_phone'; end if;
-  if v_house is not null and v_house not in ('VOLT', 'FLUX', 'GATE') then raise exception 'invalid_house'; end if;
+  if v_house is not null and v_house not in ('ALPHA', 'DELTA', 'SIGMA') then raise exception 'invalid_house'; end if;
   v_name := left(v_name, 30);
 
   if p_roster_id is not null then
@@ -2580,7 +2580,7 @@ begin
       v_phone := regexp_replace(coalesce(v_item->>'phone', ''), '[^0-9]', '', 'g');
       v_memo := nullif(left(btrim(coalesce(v_item->>'memo', '')), 120), '');
       v_house := nullif(upper(btrim(coalesce(v_item->>'house', ''))), '');
-      if v_house is not null and v_house not in ('VOLT', 'FLUX', 'GATE') then v_house := null; end if;
+      if v_house is not null and v_house not in ('ALPHA', 'DELTA', 'SIGMA') then v_house := null; end if;
 
       if v_sid !~ '^[0-9]{6,12}$' or length(v_name) < 1 or v_phone !~ '^01[016789][0-9]{7,8}$' then
         n_skipped := n_skipped + 1;

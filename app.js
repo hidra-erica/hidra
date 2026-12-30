@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=205';
+import { CONFIG } from './config.js?v=206';
 
 const APP_VERSION = '2.0.0';
 
@@ -82,11 +82,11 @@ const DEPARTMENTS = [
 const CARD_DEPTS = ['회장단', '총무부', '기획부', '홍보부', '스꺼러', '일반 회원'];
 
 /* v2.0 — HOUSE (학회원증 표시 · 부서 칩 대체) & 고정 기수 */
-const HOUSES = ['VOLT', 'FLUX', 'GATE'];
+const HOUSES = ['ALPHA', 'DELTA', 'SIGMA'];
 const HOUSE_META = {
-  VOLT: { color: '#1E4FA3', soft: '#E8EFFF' },
-  FLUX: { color: '#165345', soft: '#E2F2EB' },
-  GATE: { color: '#8E2448', soft: '#F9E7EE' },
+  ALPHA: { color: '#1E4FA3', soft: '#E8EFFF', sym: 'Α' },
+  DELTA: { color: '#165345', soft: '#E2F2EB', sym: 'Δ' },
+  SIGMA: { color: '#8E2448', soft: '#F9E7EE', sym: 'Σ' },
 };
 const HOUSE_NONE = { color: '#8B95A1', soft: '#EEF1F8' };
 const FIXED_COHORT = '30기';
@@ -409,8 +409,8 @@ const SEED_SPORT_MEETUPS = [
   { id: 'seed-book-1', club: '독서클럽', sport: '전공·기술서', title: '이달의 책 《클린 코드》 함께 읽기 (예시)', meet_date: '2027-03-15', meet_time: '21:00', place: '온라인 Zoom (예시)', capacity: 8, joined_base: 3, creator_name: '예시 회원', creator_year: '25학번', description: '예시 독서 모임입니다. 실제 일정이 아니에요.\n• 범위: 1~3장\n• 모임 전 한 줄 평 남기기', is_sample: true, created_at: '2026-12-28T18:00:00+09:00' },
   { id: 'seed-book-2', club: '독서클럽', sport: '에세이', title: '이달의 책 《어떻게 살 것인가》 한 줄 평 (예시)', meet_date: '2027-04-12', meet_time: '21:00', place: '온라인 Zoom (예시)', capacity: 8, joined_base: 1, creator_name: '예시 회원', creator_year: '25학번', description: '예시 독서 모임입니다. 실제 일정이 아니에요.', is_sample: true, created_at: '2026-12-24T18:00:00+09:00' },
   /* 디스코드 공부방 (DB 값 club = '줌공') */
-  { id: 'seed-zoom-1', club: '줌공', sport: '줌스터디', title: '1월 공부방 · 12월 공부 공유 (예시)', meet_date: '2027-01-16', meet_time: '21:00', place: 'Discord 공부방 (예시)', capacity: 20, joined_base: 5, creator_name: '예시 회원', creator_year: '25학번', zoom_link: 'https://discord.gg/example-invite (예시)', description: '예시 공부방 일정입니다. 실제 일정이 아니에요. 디스코드 공부방에서 각자 공부한 내용을 짧게 공유해요.', is_sample: true, created_at: '2026-12-28T22:00:00+09:00' },
-  { id: 'seed-zoom-2', club: '줌공', sport: '줌스터디', title: '2월 공부방 · 싱글사이클 CPU 톺아보기 (예시)', meet_date: '2027-02-13', meet_time: '21:00', place: 'Discord 공부방 (예시)', capacity: 20, joined_base: 2, creator_name: '예시 회원', creator_year: '25학번', zoom_link: 'https://discord.gg/example-invite (예시)', description: '예시 공부방 일정입니다. 실제 일정이 아니에요.', is_sample: true, created_at: '2026-12-20T22:00:00+09:00' },
+  { id: 'seed-zoom-1', club: '줌공', sport: '줌스터디', title: '1월 공부방 · 12월 공부 공유 (예시)', meet_date: '2027-01-16', meet_time: '21:00', place: 'Discord 공부방 (예시)', capacity: 20, joined_base: 5, creator_name: '예시 회원', creator_year: '25학번', zoom_link: 'https://discord.gg/jXc49vQkd4', description: '예시 공부방 일정입니다. 실제 일정이 아니에요. 디스코드 공부방에서 각자 공부한 내용을 짧게 공유해요.', is_sample: true, created_at: '2026-12-28T22:00:00+09:00' },
+  { id: 'seed-zoom-2', club: '줌공', sport: '줌스터디', title: '2월 공부방 · 싱글사이클 CPU 톺아보기 (예시)', meet_date: '2027-02-13', meet_time: '21:00', place: 'Discord 공부방 (예시)', capacity: 20, joined_base: 2, creator_name: '예시 회원', creator_year: '25학번', zoom_link: 'https://discord.gg/jXc49vQkd4', description: '예시 공부방 일정입니다. 실제 일정이 아니에요.', is_sample: true, created_at: '2026-12-20T22:00:00+09:00' },
   /* 번개 (즉흥 모임) */
   { id: 'seed-imp-1', club: '번개', sport: '밥약', title: '개강 전 학식 같이 먹을 사람 (예시)', meet_date: '2027-03-05', meet_time: '12:30', place: '학생회관 식당 앞 (예시)', capacity: 4, joined_base: 2, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 약속이 아니에요. 가볍게 밥 먹고 헤어져요.', is_sample: true, created_at: '2026-12-28T12:00:00+09:00' },
   { id: 'seed-imp-2', club: '번개', sport: '카공', title: '중앙도서관 카공 2시간 (예시)', meet_date: '2027-03-10', meet_time: '14:00', place: '중앙도서관 3층 (예시)', capacity: 5, joined_base: 1, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 약속이 아니에요. 조용히 각자 공부해요.', is_sample: true, created_at: '2026-12-27T12:00:00+09:00' },
@@ -757,18 +757,18 @@ function randomHex(bytes) {
 
 /* ---------- v2.0 데모 체험용 명부 · 계정 (전부 가상의 예시 데이터 — 실제 인적 정보 아님) ---------- */
 const DEMO_SEED_MEMBERS = [
-  { id: 'demo-member-0000', student_id: '2025000000', name: '대표(예시)', phone: '01000000000', role: 'executive', is_owner: true, password: 'exec1234', dept: '', house: 'VOLT' },
-  { id: 'demo-member-0001', student_id: '2025000001', name: '김도윤(예시)', phone: '01000000001', role: 'member', password: '123456', dept: '기획부', house: 'FLUX' },
-  { id: 'demo-member-0003', student_id: '2025000003', name: '박지훈(예시)', phone: '01000000003', role: 'member', password: '123456', dept: '총무부', house: 'VOLT' },
-  { id: 'demo-member-0004', student_id: '2025000004', name: '최수아(예시)', phone: '01000000004', role: 'member', password: '', reset_required: true, dept: '스꺼러', house: 'GATE' },
+  { id: 'demo-member-0000', student_id: '2025000000', name: '대표(예시)', phone: '01000000000', role: 'executive', is_owner: true, password: 'exec1234', dept: '', house: 'ALPHA', created_at: '2026-12-30T00:00:00+09:00' },
+  { id: 'demo-member-0001', student_id: '2025000001', name: '김도윤(예시)', phone: '01000000001', role: 'member', password: '123456', dept: '기획부', house: 'DELTA' },
+  { id: 'demo-member-0003', student_id: '2025000003', name: '박지훈(예시)', phone: '01000000003', role: 'member', password: '123456', dept: '총무부', house: 'ALPHA' },
+  { id: 'demo-member-0004', student_id: '2025000004', name: '최수아(예시)', phone: '01000000004', role: 'member', password: '', reset_required: true, dept: '스꺼러', house: 'SIGMA' },
 ];
 
 const DEMO_SEED_ROSTER = [
-  { id: 'demo-roster-0000', student_id: '2025000000', name: '대표(예시)', phone: '01000000000', memo: '대표(오너) · 예시', house: 'VOLT', status: 'registered', member_id: 'demo-member-0000', reset_requested: false },
-  { id: 'demo-roster-0001', student_id: '2025000001', name: '김도윤(예시)', phone: '01000000001', memo: '27-1 기획부 (예시)', house: 'FLUX', status: 'registered', member_id: 'demo-member-0001', reset_requested: false },
-  { id: 'demo-roster-0002', student_id: '2025000002', name: '이서연(예시)', phone: '01000000002', memo: '27-1 홍보부 (예시)', house: 'GATE', status: 'unregistered', member_id: null, reset_requested: false },
-  { id: 'demo-roster-0003', student_id: '2025000003', name: '박지훈(예시)', phone: '01000000003', memo: '27-1 총무부 (예시)', house: 'VOLT', status: 'registered', member_id: 'demo-member-0003', reset_requested: true, reset_note: '폰 바꿔서 비번 까먹었어요' },
-  { id: 'demo-roster-0004', student_id: '2025000004', name: '최수아(예시)', phone: '01000000004', memo: '27-1 스꺼러 (예시)', house: 'FLUX', status: 'reset_pending', member_id: 'demo-member-0004', reset_requested: false, reset_approved_by: '대표(예시)' },
+  { id: 'demo-roster-0000', student_id: '2025000000', name: '대표(예시)', phone: '01000000000', memo: '대표(오너) · 예시', house: 'ALPHA', status: 'registered', member_id: 'demo-member-0000', reset_requested: false },
+  { id: 'demo-roster-0001', student_id: '2025000001', name: '김도윤(예시)', phone: '01000000001', memo: '27-1 기획부 (예시)', house: 'DELTA', status: 'registered', member_id: 'demo-member-0001', reset_requested: false },
+  { id: 'demo-roster-0002', student_id: '2025000002', name: '이서연(예시)', phone: '01000000002', memo: '27-1 홍보부 (예시)', house: 'SIGMA', status: 'unregistered', member_id: null, reset_requested: false },
+  { id: 'demo-roster-0003', student_id: '2025000003', name: '박지훈(예시)', phone: '01000000003', memo: '27-1 총무부 (예시)', house: 'ALPHA', status: 'registered', member_id: 'demo-member-0003', reset_requested: true, reset_note: '폰 바꿔서 비번 까먹었어요' },
+  { id: 'demo-roster-0004', student_id: '2025000004', name: '최수아(예시)', phone: '01000000004', memo: '27-1 스꺼러 (예시)', house: 'DELTA', status: 'reset_pending', member_id: 'demo-member-0004', reset_requested: false, reset_approved_by: '대표(예시)' },
 ];
 
 async function seedDemoDirectory() {
@@ -1532,18 +1532,9 @@ class DemoStore {
     this.write(LS.eventBoardContacts, contacts);
     return true;
   }
-  /* v2.0 — Discord 공부방 실시간 현황 (데모: [예시] 미리보기 카드) */
+  /* v2.0.6 — Discord 서버 위젯 실시간 자동 연동 (봇 서버 없이 무료·24시간 live) */
   async getDiscordStudyLive() {
-    const now = Date.now();
-    return {
-      demo: true, configured: true, invite_url: '', total_count: 3,
-      participants: [
-        { display_name: '예시 공부러 A', channel_name: '📚 공부방 1', joined_at: new Date(now - 42 * 60000).toISOString(), minutes: 42 },
-        { display_name: '예시 공부러 B', channel_name: '📚 공부방 1', joined_at: new Date(now - 25 * 60000).toISOString(), minutes: 25 },
-        { display_name: '예시 공부러 C', channel_name: '🔇 집중 공부방', joined_at: new Date(now - 8 * 60000).toISOString(), minutes: 8 },
-      ],
-      updated_at: new Date(now).toISOString(),
-    };
+    return fetchDiscordWidgetLive();
   }
   async listZoomCheckinCount() {
     const today = todayStr();
@@ -1855,7 +1846,15 @@ class SupabaseStore {
     return this.rpc('create_sport_note', { p_token: this.token(), p_club: p.club || '스꺼러', p_kind: p.kind, p_title: p.title, p_body: p.body });
   }
   /* v2.0 — Discord 공부방 실시간 현황 (supabase-discord-migration.sql 미실행이면 조용히 실패 → 카드 숨김) */
-  getDiscordStudyLive() { return this.rpc('get_discord_study_live', {}); }
+  async getDiscordStudyLive() {
+    const w = await fetchDiscordWidgetLive();
+    try {
+      const db = await this.rpc('get_discord_study_live', {});
+      if (db && db.invite_url) w.invite_url = db.invite_url;
+      if (db && Number(db.total_count) > 0 && (!w.participants || !w.participants.length)) return db;
+    } catch (_) {}
+    return w;
+  }
   /* v2.0 인앱 알림 — 본인 계정 알림만 (서버 member_from_token) */
   listMyNotifications() { return this.rpc('get_my_notifications', { p_token: this.token() }); }
   markNotificationsRead(notificationId) {
@@ -2634,7 +2633,7 @@ function viewHome() {
           '</button>' +
           '<button class="ob-qr" type="button" data-action="open-intro" aria-label="30th HIDRA 히드라 소개 페이지">' + ICON.card + '<span>30th HIDRA</span></button>' +
         '</div>' +
-        '<p class="ob-mcard-msg">현재 모집중 <b>' + openPosts.length + '팀</b> · 개총 <b>' + esc(gaechongLabel) + '</b>입니다.</p>' +
+        '<p class="ob-mcard-msg"><span class="ob-dplus">' + esc(memberDplusLabel()) + '</span> · 현재 모집중 <b>' + openPosts.length + '팀</b>입니다.</p>' +
         '<div class="ob-mcard-stats">' +
           '<button class="ob-stat" type="button" data-action="go-tab" data-tab="recruit"><span>모집</span><b>' + openPosts.length + '</b></button>' +
           '<button class="ob-stat" type="button" data-action="toggle-home-card"><span>스탬프</span><b>' + stampLen + '/10</b></button>' +
@@ -3681,12 +3680,12 @@ function viewProfile() {
 /* v2.0 — 30기 HIDRA 소개: 하우스 3종 · 27-1 주요 일정 요약 */
 function introHousesHtml() {
   const rows = [
-    { key: 'VOLT', ko: '전압 · 회로설계', desc: '아날로그·디지털 회로 설계, IC 설계 트랙' },
-    { key: 'FLUX', ko: '자속 · 펌웨어·AI', desc: 'FPGA/Verilog · 펌웨어/MCU · AI/SW 트랙' },
-    { key: 'GATE', ko: '게이트 · 기획·발표', desc: '기획 · 발표 · 디자인 · 대회·학술제 주도' },
+    { key: 'ALPHA', ko: 'Α · 알파 하우스', desc: '제30대(30기) HIDRA 공식 하우스 · 임원진 배정' },
+    { key: 'DELTA', ko: 'Δ · 델타 하우스', desc: '제30대(30기) HIDRA 공식 하우스 · 임원진 배정' },
+    { key: 'SIGMA', ko: 'Σ · 시그마 하우스', desc: '제30대(30기) HIDRA 공식 하우스 · 임원진 배정' },
   ];
   return '<section class="section intro-houses">' +
-    '<div class="section-head"><h2>HOUSE</h2><span class="section-meta">VOLT · FLUX · GATE · 3개 하우스</span></div>' +
+    '<div class="section-head"><h2>HOUSE</h2><span class="section-meta">ALPHA · DELTA · SIGMA · 3개 하우스</span></div>' +
     '<p class="hint" style="margin:0 2px 8px">학회원증에 표시되는 <b>HOUSE</b>예요. 프로필 → <b>HOUSE (학회원증 표시)</b>에서 언제든 바꿀 수 있어요.</p>' +
     '<div class="house-grid">' + rows.map(function (h) {
       const hm = houseMeta(h.key);
@@ -4142,6 +4141,57 @@ function sportNoteHtml(n) {
     '</article>';
 }
 
+/* v2.0.6 — Discord 공식 서버 위젯 실시간 조회 (24/7 자동 · 봇 서버/토큰 불필요) */
+const DISCORD_GUILD_ID = '1587824117346734134';
+const DISCORD_INVITE_URL = 'https://discord.gg/jXc49vQkd4';
+const DISCORD_WIDGET_URL = 'https://discord.com/api/guilds/' + DISCORD_GUILD_ID + '/widget.json';
+
+async function fetchDiscordWidgetLive() {
+  const base = {
+    demo: false, configured: true, source: 'widget',
+    invite_url: DISCORD_INVITE_URL, total_count: 0, online_count: 0,
+    channels: [], participants: [], updated_at: new Date().toISOString(),
+  };
+  try {
+    const res = await fetch(DISCORD_WIDGET_URL, { cache: 'no-store' });
+    if (!res.ok) return base;
+    const j = await res.json();
+    const chMap = {};
+    const chList = Array.isArray(j.channels) ? j.channels : [];
+    chList.forEach(function (c) { chMap[String(c.id)] = c.name || '음성 채널'; });
+    const members = Array.isArray(j.members) ? j.members : [];
+    const voice = members.filter(function (m) { return !!m.channel_id; }).map(function (m) {
+      return {
+        display_name: m.username || '공부러',
+        channel_name: chMap[String(m.channel_id)] || '음성 채널',
+        status: m.status || 'online',
+        avatar_url: m.avatar_url || '',
+      };
+    });
+    base.invite_url = j.instant_invite || DISCORD_INVITE_URL;
+    base.channels = chList.map(function (c) { return c.name || '음성 채널'; });
+    base.online_count = Number(j.presence_count) || members.length || 0;
+    base.participants = voice;
+    base.total_count = voice.length;
+    return base;
+  } catch (_) {
+    return base;
+  }
+}
+
+/* v2.0.6 — 어플 가입일 기준 디데이 (예: HIDRA💙 D+ 00) */
+function memberDplusLabel() {
+  const m = state.memberObj;
+  const raw = m && m.created_at ? Date.parse(m.created_at) : NaN;
+  if (!Number.isFinite(raw)) return 'HIDRA💙 D+ 00';
+  const kstDay = function (ms) {
+    const d = new Date(ms + 9 * 3600000);
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  };
+  const diff = Math.max(0, Math.floor((kstDay(Date.now()) - kstDay(raw)) / 86400000));
+  return 'HIDRA💙 D+ ' + String(diff).padStart(2, '0');
+}
+
 function discordLiveHtml() {
   const live = state.discordLive;
   const on = !!state.zoomMine;
@@ -4157,44 +4207,37 @@ function discordLiveHtml() {
   if (parts.length) {
     listHtml = '<div class="discord-live-list">' + parts.map(function (p) {
       const mins = Number(p.minutes) || 0;
-      const mtxt = mins >= 60 ? (Math.floor(mins / 60) + '시간 ' + (mins % 60) + '분') : (mins + '분');
+      const rightTxt = mins > 0 ? (mins >= 60 ? (Math.floor(mins / 60) + '시간 ' + (mins % 60) + '분') : (mins + '분')) : '공부 중';
       return '<div class="discord-live-row">' +
         '<span class="discord-live-dot" aria-hidden="true"></span>' +
         '<span class="discord-live-name">' + esc(p.display_name || '공부러') + '</span>' +
         '<span class="discord-live-ch">' + esc(p.channel_name || '') + '</span>' +
-        '<span class="discord-live-min">' + esc(mtxt) + '</span>' +
+        '<span class="discord-live-min">' + esc(rightTxt) + '</span>' +
       '</div>';
     }).join('') + '</div>';
   }
 
-  let headline = '';
-  let subline = '';
-  if (isDemo) {
-    headline = '지금 공부 중 <b>' + total + '명</b> <span class="discord-sample">[예시]</span>';
-    subline = '디스코드 공부방 실시간 현황 예시예요. 실제 배포에서는 Discord 봇과 24시간 연동돼요.';
-  } else if (hasLive) {
-    headline = total > 0 ? ('지금 공부 중 <b>' + total + '명</b>') : '지금은 공부 중인 사람이 없어요';
-    subline = total > 0 ? '24시간 상시 음성·화상 스터디 · Discord 실시간 연동' : '언제든 입장해서 첫 공부를 시작해 보세요!';
-  } else {
-    headline = on ? '지금 공부방 참여중' : '오늘 공부방에 참여 중인가요?';
-    subline = '오늘 참여 표시 <b>' + cnt + '명</b> · 버튼을 눌러 참여 상태를 표시해요.';
-  }
+  const onlineCnt = Number(live && live.online_count) || 0;
+  const headline = total > 0
+    ? ('지금 공부 중 <b>' + total + '명</b>')
+    : '지금은 공부 중인 사람이 없어요';
+  const subline = total > 0
+    ? 'Discord 음성 채널에 들어오면 자동으로 집계돼요.'
+    : ('서버 온라인 <b>' + onlineCnt + '명</b> · 음성 채널에 들어오면 자동으로 여기에 떠요.');
 
-  const joinLabel = isDemo ? 'Discord 입장 [예시]' : (canJoin ? 'Discord 입장' : 'Discord 입장 링크 없음');
-  const joinBtn = '<button class="btn btn-dark btn-block discord-join-btn' + (canJoin || isDemo ? '' : ' is-off') + '" type="button" data-action="discord-join">' + ICON.video + '<span>' + esc(joinLabel) + '</span></button>';
+  const joinBtn = '<button class="btn btn-dark btn-block discord-join-btn" type="button" data-action="discord-join">' + ICON.video + '<span>Discord 공부방 입장</span></button>';
 
   return '' +
     '<section class="zoom-check discord-card" aria-live="polite">' +
       '<div class="zoom-check-in">' +
-        '<span class="zoom-dot' + ((on || total > 0) ? ' on' : '') + '"></span>' +
-        '<div><p class="zoom-eye">DISCORD STUDY · 24시간 상시</p>' +
+        '<span class="zoom-dot' + (total > 0 ? ' on' : '') + '"></span>' +
+        '<div><p class="zoom-eye">DISCORD STUDY · 24시간 자동 연동</p>' +
         '<h3>' + headline + '</h3>' +
         '<p class="zoom-sub">' + subline + '</p></div>' +
       '</div>' +
       listHtml +
       joinBtn +
-      '<button class="btn ' + (on ? 'btn-ghost' : 'btn-soft') + ' btn-block" type="button" data-action="zoom-checkin">' + (on ? '참여 표시 해제하기' : '지금 공부방 참여중으로 표시') + '</button>' +
-      '<p class="zoom-note">공부방 초대 링크는 게시판 글의 <b>Discord 초대 링크</b>에서도 볼 수 있어요. (로그인 후)</p>' +
+      '<p class="zoom-note">따로 버튼을 누를 필요 없이 <b>음성 채널 입장 시 자동 반영</b>돼요. (오프라인 표시·최대 5분 반영 지연 가능)</p>' +
     '</section>';
 }
 
@@ -4539,7 +4582,7 @@ function friendlyError(err) {
   if (low.indexOf('roster_mismatch') >= 0 || low.indexOf('roster_not_found') >= 0) return '명부 정보(학번·이름·전화번호)와 일치하는 학회원을 찾지 못했어요.';
   if (low.indexOf('already_registered') >= 0) return "이미 가입 완료된 학번이에요. '로그인' 탭으로 들어가거나 비밀번호 분실 요청을 이용해 주세요.";
   if (low.indexOf('invalid_student_id') >= 0) return '학번은 숫자 8~10자리로 입력해 주세요.';
-  if (low.indexOf('invalid_house') >= 0) return 'HOUSE는 VOLT · FLUX · GATE 중에서 골라 주세요.';
+  if (low.indexOf('invalid_house') >= 0) return 'HOUSE는 ALPHA · DELTA · SIGMA 중에서 골라 주세요.';
   if (low.indexOf('invalid_tag') >= 0) return '분류를 선택해 주세요.';
   if (low.indexOf('invalid_contact_type') >= 0) return '연락 방법을 선택해 주세요.';
   if (low.indexOf('invalid_contact') >= 0) return '연락처를 입력해 주세요.';
@@ -5506,8 +5549,8 @@ async function handleAction(action, el) {
   if (action === 'discord-join') {
     const live = state.discordLive || {};
     const url = String(live.invite_url || '');
-    if (live.demo) { toast('데모 [예시] 화면이에요 — 실제 배포에서는 Discord 공부방 초대 링크로 연결돼요.'); return; }
-    if (/^https?:\/\//i.test(url)) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
+    const targetUrl = /^https?:\/\//i.test(url) ? url : DISCORD_INVITE_URL;
+    if (/^https?:\/\//i.test(targetUrl)) { window.open(targetUrl, '_blank', 'noopener,noreferrer'); return; }
     const anyLink = (state.data.sportMeetups || []).filter(function (m) { return meetupClub(m) === '줌공' && m.zoom_link; })[0];
     if (anyLink && /^https?:\/\//i.test(String(anyLink.zoom_link))) { window.open(String(anyLink.zoom_link), '_blank', 'noopener,noreferrer'); return; }
     toast('아직 Discord 공부방 초대 링크가 설정되지 않았어요. 임원진에게 문의해 주세요.', 'error');
