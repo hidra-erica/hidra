@@ -7,15 +7,15 @@
    - 새 버전 배포 시 CACHE 이름의 버전을 올려 주세요.
 ============================================================ */
 
-const CACHE = 'hidra-hub-v2.1.6';
+const CACHE = 'hidra-hub-v2.1.7';
 const SHELL = [
   './',
   './index.html',
   './admin.html',
-  './styles.css?v=216',
-  './config.js?v=216',
-  './app.js?v=216',
-  './admin.js?v=216',
+  './styles.css?v=217',
+  './config.js?v=217',
+  './app.js?v=217',
+  './admin.js?v=217',
   './manifest.json',
   './admin-manifest.json',
   './assets/icon-192.png',

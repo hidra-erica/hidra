@@ -15,7 +15,7 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=216';
+import { CONFIG } from './config.js?v=217';
 
 const APP_VERSION = '2.0.0';
 
@@ -825,6 +825,12 @@ class AdminDemoStore {
       return String(b.created_at || '').localeCompare(String(a.created_at || ''));
     });
   }
+  async setExecTier(memberId, tier) {
+    const list = this.read(LS.members, []);
+    list.forEach(function (m) { if (m.id === memberId) m.exec_tier = tier; });
+    this.write(LS.members, list);
+    return { ok: true, exec_tier: tier };
+  }
   async setMemberRole(memberId, role) {
     if (role !== 'member' && role !== 'executive') throw new Error('invalid_role');
     const members = this.read(LS.members, []);
@@ -1261,6 +1267,9 @@ class AdminSupabaseStore {
     return this.rpc('admin_revoke_exec_code', { p_token: this.token(), p_code_id: id });
   }
   listMembers() { return this.rpc('admin_list_members', { p_token: this.token() }); }
+  setExecTier(memberId, tier) {
+    return this.rpc('admin_set_exec_tier', { p_token: this.token(), p_member_id: memberId, p_tier: tier });
+  }
   setMemberRole(memberId, role) {
     return this.rpc('admin_set_member_role', { p_token: this.token(), p_member_id: memberId, p_role: role });
   }
@@ -2304,11 +2313,18 @@ function viewExec() {
     return '<article class="adm-row">' +
       '<div class="adm-row-main">' +
         '<div class="adm-row-title"><strong>' + esc(m.name || '(이름 없음)') + '</strong>' +
-          (m.is_owner ? '<span class="adm-pill exec">대표(오너)</span>' : '<span class="adm-pill exec">임원진</span>') +
+          (m.is_owner ? '<span class="adm-pill exec">대표 · 회장단</span>' : '<span class="adm-pill exec">' + (m.exec_tier === 'president' ? '회장단' : (m.exec_tier === 'lead' ? '부장단' : '임원진(일반)')) + '</span>') +
           '<span class="chip-ghost">' + esc(m.student_id || '학번 미입력') + '</span></div>' +
         '<p class="adm-row-sub">' + esc(m.phone_masked || '') + (m.dept ? ' · ' + esc(m.dept) : '') + ' · 가입 ' + esc(fmtShortDate(m.created_at)) + '</p>' +
       '</div>' +
-      '<div class="adm-row-actions">' +
+      '<div class="adm-row-actions" style="flex-wrap:wrap;gap:6px">' +
+        ((isOwner && !m.is_owner)
+          ? '<select class="btn btn-ghost btn-sm" data-action="set-exec-tier" data-id="' + esc(m.id) + '" aria-label="직급 선택" style="padding-right:8px">' +
+              '<option value="president"' + (m.exec_tier === 'president' ? ' selected' : '') + '>회장단</option>' +
+              '<option value="lead"' + (m.exec_tier === 'lead' ? ' selected' : '') + '>부장단</option>' +
+              '<option value="staff"' + (!m.exec_tier || m.exec_tier === 'staff' ? ' selected' : '') + '>임원진(일반)</option>' +
+            '</select>'
+          : '') +
         (m.is_owner
           ? '<span class="adm-pill member">대표(오너) 보호</span>'
           : '<button class="btn btn-ghost btn-sm" type="button" data-action="member-demote-open" data-id="' + esc(m.id) + '" data-name="' + esc(m.name || '') + '">회원으로 내리기</button>') +
@@ -2467,8 +2483,10 @@ function viewEvents() {
     '</article>';
   }).join('');
 
+  const canEditEvents = !!(state.memberObj && (state.memberObj.is_owner || state.memberObj.exec_tier === 'president' || state.memberObj.exec_tier === 'lead'));
   const eventCard = '<section class="section">' +
-    '<div class="section-head"><h2>행사 · 달력 관리</h2><button class="btn btn-primary btn-sm" type="button" data-action="admin-event-add">+ 일정 추가</button></div>' +
+    '<div class="section-head"><h2>행사 · 달력 관리</h2>' + (canEditEvents ? '<button class="btn btn-primary btn-sm" type="button" data-action="admin-event-add">+ 일정 추가</button>' : '<span class="section-meta">회장단·부장단 전용</span>') + '</div>' +
+    (!canEditEvents ? '<div class="adm-card" style="margin-bottom:10px"><p class="adm-note" style="margin:0">' + ICON.lock + '<span>행사 진행판 일정 작성·수정은 <b>회장단·부장단</b>만 가능해요.</span></p></div>' : '') +
     '<div class="stack">' + (eventCards || '<div class="adm-empty">등록된 행사가 없어요.</div>') + '</div>' +
     '<p class="hint">상태·상태 메모·날짜·날짜 라벨·설명을 수정하고, 준비 체크리스트를 추가·토글·삭제할 수 있어요. (일반 어플에서는 읽기 전용)</p>' +
   '</section>';
@@ -3748,7 +3766,20 @@ function bindEvents() {
     else if (kind === 'club-meetup') handleClubMeetupSubmit(form);
   });
 
-  document.addEventListener('input', function (e) {
+  document.addEventListener('change', async function (e) {
+  const sel = e.target && e.target.closest ? e.target.closest('select[data-action="set-exec-tier"]') : null;
+  if (!sel) return;
+  const mid = sel.dataset.id || '';
+  const tier = sel.value || 'staff';
+  try {
+    await state.store.setExecTier(mid, tier);
+    await refreshAdmin();
+    toast('직급을 ' + (tier === 'president' ? '회장단' : (tier === 'lead' ? '부장단' : '임원진(일반)')) + '(으)로 바꿨어요.', 'success');
+  } catch (err) {
+    toast('변경하지 못했어요: ' + friendlyError(err), 'error');
+  }
+});
+document.addEventListener('input', function (e) {
     const t = e.target;
     if (!t) return;
     if (t.id === 'roster-search') {

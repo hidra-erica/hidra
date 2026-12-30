@@ -3,7 +3,7 @@
    Hanyang IC Design Research Association — 통합 웹앱 (PWA)
    - Zero build step. Vanilla ES Module.
    - 5 tabs: 홈 / 조원 찾기 / 익명 게시판 / 행사판 / 프로필
-   - 임원진 전용 어플은 별도 PWA: admin.html + admin.js (같은 저장소 · 같은 Supabase)
+   - 회장단·부장단 전용 어플은 별도 PWA: admin.html + admin.js (같은 저장소 · 같은 Supabase)
    - 로그인: 학번 + 비밀번호 ('첫 로그인 · 비밀번호 설정'으로 명부 확인 후 가입완료)
    - 공지 · 행사 · 체크리스트 · 모임 공지 · 독서클럽 모임은 임원진만 수정 (일반 어플은 읽기 전용)
    - DataStore: 데모(localStorage) ↔ Supabase(REST/RPC) 자동 전환
@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=216';
+import { CONFIG } from './config.js?v=217';
 
 const APP_VERSION = '2.0.0';
 
@@ -1247,7 +1247,7 @@ class DemoStore {
     return true;
   }
 
-  /* ----- 공지 · 행사 · 체크리스트 (v2.0: 임원진 전용 — 일반 어플에서는 읽기만) ----- */
+  /* ----- 공지 · 행사 · 체크리스트 (v2.0: 회장단·부장단 전용 — 일반 어플에서는 읽기만) ----- */
   async createNotice(p) {
     this._requireExecContent();
     const notices = this.read(LS.notices, []);
@@ -1268,7 +1268,7 @@ class DemoStore {
     return true;
   }
 
-  /* ----- 행사 진행판 (v2.0: 체크리스트·상태 변경은 임원진 전용) ----- */
+  /* ----- 행사 진행판 (v2.0: 체크리스트·상태 변경은 회장단·부장단 전용) ----- */
   async createEventTask(eventId, title) {
     this._requireExecContent();
     const tasks = this.read(LS.tasks, []);
@@ -1468,7 +1468,7 @@ class DemoStore {
     return item;
   }
   async createSportNote(p) {
-    this._requireExecContent(); /* v2.0 — 모임 공지·기록은 임원진 전용 */
+    this._requireExecContent(); /* v2.0 — 모임 공지·기록은 회장단·부장단 전용 */
     const list = this.read(LS.sportNotes, []);
     const item = { id: uid(), club: p.club || '스꺼러', kind: p.kind, title: p.title, body: p.body, is_sample: false, created_at: new Date().toISOString() };
     list.unshift(item);
@@ -3032,7 +3032,7 @@ function viewEvents() {
       evSegBtn('timeline', '타임라인', seg) +
       evSegBtn('notices', '공지', seg) +
     '</div>' +
-    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=216">+ 일정 추가 · 수정 (임원진 전용)</a>' : '');
+    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=217">+ 일정 추가 · 수정 (회장단·부장단 전용)</a>' : '');
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
   else if (seg === 'calendar') body = calCardHtml();
@@ -6617,7 +6617,7 @@ function bindEvents() {
   window.addEventListener('hashchange', function () {
     const h = String(location.hash || '').replace('#', '');
     if (h === 'admin') {
-      /* v2.0 — 옛 #admin 북마크 → 임원진 전용 어플 */
+      /* v2.0 — 옛 #admin 북마크 → 회장단·부장단 전용 어플 */
       location.href = './admin.html';
     } else if (['home', 'recruit', 'anon', 'events', 'comm', 'profile'].indexOf(h) >= 0) {
       if (state.subview || state.tab !== h) switchTab(h);
