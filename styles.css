@@ -2151,3 +2151,68 @@ body.admin-body { background: var(--bg, #EBF1FA); }
 .ev-join-btn.is-disabled { background: #E9EEF5; color: #8B95A1; border-color: #D9E1EC; cursor: not-allowed; }
 [data-theme="dark"] .ev-info-grid { background: #17233B; border-color: #263657; }
 [data-theme="dark"] .ev-join-btn.is-disabled { background: #1A2438; color: #64748B; border-color: #263657; }
+
+/* v2.1.3 — 회원 앱 스티커 읽기 전용 잠금 + 임원진 1~10 개별 편집 */
+.stamp.is-readonly {
+  cursor: default;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.sticker-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 10px;
+}
+.sticker-edit-btn {
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  border: 2px solid #D8E0EE;
+  background: #FFFFFF;
+  color: #191F28;
+  font-weight: 800;
+  font-size: 15px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  transition: transform .12s ease, background .14s ease, border-color .14s ease, color .14s ease;
+}
+.sticker-edit-btn small {
+  font-size: 9px;
+  font-weight: 700;
+  color: #8B95A1;
+}
+.sticker-edit-btn.is-gift {
+  background: #FCF3CC;
+  border-color: #E7CD66;
+}
+.sticker-edit-btn.is-final {
+  background: #F3DA7B;
+  border-color: #C9A227;
+}
+.sticker-edit-btn.is-on {
+  background: #0B1B44;
+  border-color: #E7CD66;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(11, 27, 68, .25);
+}
+.sticker-edit-btn.is-on small { color: #F5E199; }
+.sticker-edit-btn:active { transform: scale(.93); }
+.ro-sticker-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #EEF3FC;
+  color: #1E4FA3;
+  font-size: 11px;
+  font-weight: 700;
+}

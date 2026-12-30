@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=212';
+import { CONFIG } from './config.js?v=213';
 
 const APP_VERSION = '2.0.0';
 
@@ -2649,7 +2649,7 @@ function viewHome() {
               '<button class="btn btn-gold" type="button" data-action="flip-card">' + (state.profile.flipped ? '앞면 보기' : '카드 뒤집기 (스탬프)') + '</button>' +
               '<button class="btn btn-primary" type="button" data-action="open-stamp-add">' + ICON.camera + '<span>스탬프 적립</span></button>' +
             '</div>' +
-            '<p class="hint center" style="margin:8px 0 0">' + esc(cardProgressText()) + ' · 카드를 눌러 앞/뒤 뒤집기</p>' +
+            '<p class="hint center" style="margin:8px 0 0">' + esc(cardProgressText()) + ' · 임원진이 스티커를 적립해요 · 카드 눌러 뒤집기</p>' +
           '</div>' +
         '</div>' +
       '</div>'
@@ -3033,7 +3033,7 @@ function viewEvents() {
       evSegBtn('timeline', '타임라인', seg) +
       evSegBtn('notices', '공지', seg) +
     '</div>' +
-    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=212">+ 일정 추가 · 수정 (임원진 전용)</a>' : '');
+    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=213">+ 일정 추가 · 수정 (임원진 전용)</a>' : '');
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
   else if (seg === 'calendar') body = calCardHtml();
@@ -3487,9 +3487,9 @@ function stampHtml(n) {
   const final = (n === 10);
   const cls = 'stamp' + (special ? ' is-gift' : '') + (final ? ' is-final' : '') + (done ? ' done' : '');
   const tag = special ? '<span class="stamp-tag">상품</span>' : (final ? '<span class="stamp-tag">뱃지</span>' : '');
-  return '<button type="button" class="' + cls + '" data-action="toggle-stamp" data-n="' + n + '" aria-label="' + n + '번 스탬프" aria-pressed="' + done + '">' +
+  return '<div class="' + cls + ' is-readonly" role="img" aria-label="' + n + '번 스탬프 ' + (done ? '적립됨' : '미적립') + '">' +
     '<span class="stamp-num">' + (done ? '✓' : String(n)) + '</span>' + tag +
-  '</button>';
+  '</div>';
 }
 
 function cardProgressText() {
@@ -4776,6 +4776,11 @@ async function applySession(result) {
   p.house = result.member.house || '';
   p.cohort = FIXED_COHORT;
   p.show_phone = !!result.member.show_phone;
+  if (Array.isArray(result.member.sticker_slots)) {
+    p.stamps = result.member.sticker_slots.map(Number).filter(function (n) { return Number.isInteger(n) && n >= 1 && n <= 10; })
+      .filter(function (n, i, arr) { return arr.indexOf(n) === i; })
+      .sort(function (a, b) { return a - b; });
+  } else if (!isDemo()) { p.stamps = []; }
   saveProfile();
   await loadMyStuff();
   const pending = state.pending;
@@ -4892,6 +4897,7 @@ async function logoutMember() {
   state.myPosts = [];
   state.myApplications = [];
   state.myInquiries = [];
+  if (!isDemo()) state.profile.stamps = [];
   state.myRsvps = [];
   state.myAnonLikes = [];
   state.mySportRsvps = [];
@@ -5334,7 +5340,11 @@ function updateCardProgressDom() {
   if (m) m.innerHTML = cardMilestonesHtml();
 }
 
-function toggleStamp(n) {
+function toggleStamp() {
+  toast('스탬프는 임원진만 적립·수정할 수 있어요.', 'info');
+  return;
+}
+function _unusedToggleStamp(n) {
   if (!(n >= 1 && n <= 10)) return;
   const idx = state.profile.stamps.indexOf(n);
   if (idx >= 0) state.profile.stamps.splice(idx, 1);
@@ -5806,7 +5816,7 @@ async function handleAction(action, el) {
 
   /* 프로필 */
   if (action === 'flip-card') { toggleFlip(); return; }
-  if (action === 'toggle-stamp') { toggleStamp(Number(el.dataset.n)); return; }
+  if (action === 'toggle-stamp') { toast('스탬프는 임원진만 적립·수정할 수 있어요.', 'info'); return; }
   if (action === 'edit-profile') { openProfileSheet(); return; }
 
   /* 백업 · 설치 */
@@ -6428,6 +6438,11 @@ async function restoreSession() {
       if (m.dept) state.profile.dept = m.dept;
       state.profile.house = m.house || '';
       state.profile.cohort = FIXED_COHORT;
+      if (Array.isArray(m.sticker_slots)) {
+        state.profile.stamps = m.sticker_slots.map(Number).filter(function (n) { return Number.isInteger(n) && n >= 1 && n <= 10; })
+          .filter(function (n, i, arr) { return arr.indexOf(n) === i; })
+          .sort(function (a, b) { return a - b; });
+      } else if (!isDemo()) { state.profile.stamps = []; }
     } else {
       state.sessionToken = '';
       try { localStorage.removeItem(LS.session); } catch (e) { /* ignore */ }

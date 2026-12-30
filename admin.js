@@ -15,7 +15,7 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=212';
+import { CONFIG } from './config.js?v=213';
 
 const APP_VERSION = '2.0.0';
 
@@ -733,6 +733,14 @@ class AdminDemoStore {
     this.write(LS.roster, roster.filter(function (x) { return x.id !== id; }));
     return { ok: true };
   }
+  async setMemberStickers(memberId, slots) {
+    const clean = (slots || []).map(Number).filter(function (n) { return Number.isInteger(n) && n >= 1 && n <= 10; })
+      .filter(function (n, i, a) { return a.indexOf(n) === i; }).sort(function (a, b) { return a - b; });
+    const members = this.read(LS.members, []);
+    members.forEach(function (m) { if (m.id === memberId) m.sticker_slots = clean; });
+    this.write(LS.members, members);
+    return clean;
+  }
   async resetMemberPassword(id) {
     const roster = this.read(LS.roster, []);
     const r = roster.filter(function (x) { return x.id === id; })[0];
@@ -1211,6 +1219,9 @@ class AdminSupabaseStore {
   }
   deleteRoster(id) {
     return this.rpc('admin_delete_roster', { p_token: this.token(), p_roster_id: id });
+  }
+  setMemberStickers(memberId, slots) {
+    return this.rpc('admin_set_member_stickers', { p_token: this.token(), p_member_id: memberId, p_slots: slots });
   }
   resetMemberPassword(id) {
     return this.rpc('admin_reset_member_password', { p_token: this.token(), p_roster_id: id });
@@ -1931,7 +1942,7 @@ function rosterCardHtml(r) {
   return '<article class="adm-row ro-item' + (pending ? ' is-pending' : '') + '">' +
     '<div class="adm-row-main">' +
       '<div class="adm-row-title"><strong>' + esc(r.name || '(이름 없음)') + '</strong>' +
-        '<span class="chip-ghost">' + esc(r.student_id || '') + '</span>' + housePill(r.house) + rosterStatusBadges(r) + '</div>' +
+        '<span class="chip-ghost">' + esc(r.student_id || '') + '</span>' + housePill(r.house) + rosterStatusBadges(r) + (r.member_id ? '<span class="ro-sticker-pill">스티커 ' + ((Array.isArray(r.sticker_slots) ? r.sticker_slots.length : 0)) + '/10</span>' : '') + '</div>' +
       '<p class="adm-row-sub">' + esc(formatPhone(r.phone || '')) + (r.memo ? ' · ' + esc(r.memo) : '') + '</p>' +
       '<p class="adm-row-sub">명부 등록 ' + esc(fmtShortDate(r.created_at)) + regTxt + resetTxt + '</p>' +
       (pending
@@ -1939,6 +1950,7 @@ function rosterCardHtml(r) {
         : '') +
     '</div>' +
     '<div class="adm-row-actions">' +
+      (r.member_id ? '<button class="btn btn-soft btn-sm" type="button" data-action="roster-sticker-open" data-id="' + esc(r.id) + '">스티커 설정</button>' : '') +
       resetBtn +
       '<button class="btn btn-ghost btn-sm" type="button" data-action="roster-edit-open" data-id="' + esc(r.id) + '">수정</button>' +
       '<button class="btn btn-danger-ghost btn-sm" type="button" data-action="roster-delete-open" data-id="' + esc(r.id) + '" data-name="' + esc(r.name || '') + '">삭제</button>' +
@@ -1965,6 +1977,38 @@ function houseOptionsHtml(selected) {
   return '<option value=""' + (!cur ? ' selected' : '') + '>미배정</option>' + HOUSES.map(function (h) {
     return '<option value="' + esc(h) + '"' + (cur === h ? ' selected' : '') + '>' + esc(h) + '</option>';
   }).join('');
+}
+
+
+function openRosterStickerSheet(rosterId) {
+  const r = (state.roster || []).filter(function (x) { return x.id === rosterId; })[0];
+  if (!r || !r.member_id) { toast('아직 가입하지 않은 학회원이에요. 가입 후 스티커를 줄 수 있어요.', 'info'); return; }
+  const cur = Array.isArray(r.sticker_slots) ? r.sticker_slots.map(Number).filter(function (n) { return n >= 1 && n <= 10; }) : [];
+  state.stickerDraft = { rosterId: r.id, memberId: r.member_id, name: r.name || '', studentId: r.student_id || '', slots: cur.slice() };
+  renderRosterStickerSheet();
+}
+
+function renderRosterStickerSheet() {
+  const d = state.stickerDraft;
+  if (!d) return;
+  const grid = [1,2,3,4,5,6,7,8,9,10].map(function (n) {
+    const on = d.slots.indexOf(n) >= 0;
+    const isGift = (n === 4 || n === 7);
+    const isFinal = (n === 10);
+    const cls = 'sticker-edit-btn' + (isGift ? ' is-gift' : '') + (isFinal ? ' is-final' : '') + (on ? ' is-on' : '');
+    const sub = isGift ? '<small>상품</small>' : (isFinal ? '<small>뱃지</small>' : '');
+    return '<button type="button" class="' + cls + '" data-action="sticker-toggle-slot" data-n="' + n + '"><span>' + (on ? '✓ ' + n : n) + '</span>' + sub + '</button>';
+  }).join('');
+  openSheet(
+    esc(d.name) + ' · 스티커 설정',
+    '<p class="adm-note" style="margin-top:0"><span>' + esc(d.studentId) + ' · 현재 <b>' + d.slots.length + ' / 10개</b><br>누르면 1~10번 개별 적립/해제돼요. 일반 앱에서는 회원이 직접 누를 수 없고 여기 값만 보여요.</span></p>' +
+    '<div class="sticker-edit-grid">' + grid + '</div>' +
+    '<div class="form-actions" style="display:flex;gap:8px;margin-top:12px">' +
+      '<button class="btn btn-ghost" type="button" data-action="sticker-clear-all">전체 해제</button>' +
+      '<button class="btn btn-soft" type="button" data-action="sticker-add-next">+ 다음 1개</button>' +
+      '<button class="btn btn-primary" type="button" data-action="sticker-save" style="flex:1">저장</button>' +
+    '</div>'
+  );
 }
 
 function viewRoster() {
@@ -3136,6 +3180,42 @@ async function handleAction(action, el) {
   }
   if (action === 'roster-filter') { state.rosterFilter = el.dataset.filter || 'all'; render(); return; }
   if (action === 'roster-edit-open') { openRosterEditSheet(id); return; }
+  if (action === 'roster-sticker-open') { openRosterStickerSheet(id); return; }
+  if (action === 'sticker-toggle-slot' && state.stickerDraft) {
+    const n = Number(el.dataset.n);
+    const arr = state.stickerDraft.slots;
+    const i = arr.indexOf(n);
+    if (i >= 0) arr.splice(i, 1); else arr.push(n);
+    arr.sort(function (a, b) { return a - b; });
+    renderRosterStickerSheet();
+    return;
+  }
+  if (action === 'sticker-add-next' && state.stickerDraft) {
+    const arr = state.stickerDraft.slots;
+    for (let k = 1; k <= 10; k++) { if (arr.indexOf(k) < 0) { arr.push(k); break; } }
+    arr.sort(function (a, b) { return a - b; });
+    renderRosterStickerSheet();
+    return;
+  }
+  if (action === 'sticker-clear-all' && state.stickerDraft) {
+    state.stickerDraft.slots = [];
+    renderRosterStickerSheet();
+    return;
+  }
+  if (action === 'sticker-save' && state.stickerDraft) {
+    const d = state.stickerDraft;
+    try {
+      const saved = await state.store.setMemberStickers(d.memberId, d.slots);
+      closeSheet();
+      state.stickerDraft = null;
+      state.roster = (await state.store.listRoster('all', null)) || [];
+      render();
+      toast(d.name + ' 스티커 ' + (Array.isArray(saved) ? saved.length : d.slots.length) + '/10 저장됐어요.', 'success');
+    } catch (e) {
+      toast('스티커 저장에 실패했어요: ' + (e.message || e), 'error');
+    }
+    return;
+  }
   if (action === 'roster-reset-open') { openRosterResetSheet(id); return; }
   if (action === 'confirm-roster-reset') {
     try {
