@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=215';
+import { CONFIG } from './config.js?v=216';
 
 const APP_VERSION = '2.0.0';
 
@@ -3032,7 +3032,7 @@ function viewEvents() {
       evSegBtn('timeline', '타임라인', seg) +
       evSegBtn('notices', '공지', seg) +
     '</div>' +
-    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=215">+ 일정 추가 · 수정 (임원진 전용)</a>' : '');
+    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=216">+ 일정 추가 · 수정 (임원진 전용)</a>' : '');
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
   else if (seg === 'calendar') body = calCardHtml();
@@ -5170,7 +5170,11 @@ function openProfileSheet() {
       '<div class="panel profile-locked" style="box-shadow:none;border-color:var(--line);padding:2px 14px;margin-top:10px">' + lockedRows + '</div>' +
       '<p class="form-hint" style="margin-top:8px">이름 · 학번 · 전화번호 · <b>HOUSE</b> · 기수는 <b>임원진이 명부에서 배정하는 값</b>이라 회원은 변경할 수 없어요.</p>' +
       '<form data-form="profile">' +
-        '<label class="field"><span>전공</span><input name="major" maxlength="24" placeholder="예: 전자공학부" value="' + esc(p.major) + '"></label>' +
+        '<label class="field"><span>전공</span><select name="major">' +
+          ['', '전자공학부', '라이언스컬리지 (전계열)', '라이언스컬리지 (자연계열)'].map(function (m) {
+            return '<option value="' + esc(m) + '"' + ((p.major || '') === m ? ' selected' : '') + '>' + (m ? esc(m) : '전공을 선택해 주세요') + '</option>';
+          }).join('') +
+        '</select></label>' +
         '<div class="field"><span>관심분야</span><div class="chip-wrap">' + ROLES.map(function (r) {
           return '<label class="chip-check"><input type="checkbox" name="interests" value="' + esc(r) + '"' + (p.interests.indexOf(r) >= 0 ? ' checked' : '') + '><span>' + esc(r) + '</span></label>';
         }).join('') + '</div></div>' +

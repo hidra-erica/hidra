@@ -15,7 +15,7 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=215';
+import { CONFIG } from './config.js?v=216';
 
 const APP_VERSION = '2.0.0';
 
@@ -891,21 +891,48 @@ class AdminDemoStore {
     this.write(LS.notices, this.read(LS.notices, []).filter(function (n) { return n.id !== id; }));
     return true;
   }
+  async createEventAdmin(data) {
+    const list = this.read(LS.events, []);
+    const item = {
+      id: uid(), title: data.title, category: data.category || '행사', status: data.status || '예정',
+      status_note: data.status_note || null, starts_on: data.starts_on || null,
+      date_label: data.date_label || (data.starts_on ? data.starts_on.replace(/-/g, '.') : '날짜 미정'),
+      date_precision: data.starts_on ? 'day' : 'month',
+      event_time: data.event_time || null, location: data.location || null,
+      description: data.description || null,
+      join_enabled: !!data.join_enabled, join_url: data.join_url || null,
+      sort_order: list.length + 1,
+    };
+    list.push(item);
+    this.write(LS.events, list);
+    return item;
+  }
   async updateEvent(id, data) {
     const list = this.read(LS.events, []);
     let found = null;
     list.forEach(function (e) {
       if (e.id !== id) return;
+      if (data.title) e.title = data.title;
+      if (data.category) e.category = data.category;
       if (data.status) e.status = data.status;
       e.status_note = data.status_note ? data.status_note : null;
-      if (data.starts_on) e.starts_on = data.starts_on;
-      e.date_label = data.date_label ? data.date_label : null;
+      e.starts_on = data.starts_on || null;
+      e.date_label = data.date_label ? data.date_label : (data.starts_on ? data.starts_on.replace(/-/g, '.') : e.date_label);
+      e.date_precision = data.starts_on ? 'day' : 'month';
+      e.event_time = data.event_time ? data.event_time : null;
+      e.location = data.location ? data.location : null;
       e.description = data.description ? data.description : null;
+      e.join_enabled = !!data.join_enabled;
+      e.join_url = data.join_url ? data.join_url : null;
       found = e;
     });
     if (!found) throw new Error('not_found');
     this.write(LS.events, list);
     return found;
+  }
+  async deleteEventAdmin(id) {
+    this.write(LS.events, this.read(LS.events, []).filter(function (e) { return e.id !== id; }));
+    return { ok: true };
   }
   async addEventTask(eventId, title) {
     const tasks = this.read(LS.tasks, []);
@@ -1255,12 +1282,28 @@ class AdminSupabaseStore {
   deleteNoticeAdmin(id) {
     return this.rpc('admin_delete_notice', { p_token: this.token(), p_notice_id: id });
   }
+  createEventAdmin(data) {
+    return this.rpc('admin_create_event', {
+      p_token: this.token(), p_title: data.title, p_category: data.category || '행사',
+      p_status: data.status || '예정', p_status_note: data.status_note || '',
+      p_starts_on: data.starts_on || null, p_date_label: data.date_label || '',
+      p_event_time: data.event_time || '', p_location: data.location || '',
+      p_description: data.description || '',
+      p_join_enabled: !!data.join_enabled, p_join_url: data.join_url || '',
+    });
+  }
   updateEvent(id, data) {
     return this.rpc('admin_update_event', {
-      p_token: this.token(), p_event_id: id, p_status: data.status || null,
+      p_token: this.token(), p_event_id: id, p_title: data.title || null,
+      p_category: data.category || null, p_status: data.status || null,
       p_status_note: data.status_note || '', p_starts_on: data.starts_on || null,
-      p_date_label: data.date_label || '', p_description: data.description || '',
+      p_date_label: data.date_label || '', p_event_time: data.event_time || '',
+      p_location: data.location || '', p_description: data.description || '',
+      p_join_enabled: !!data.join_enabled, p_join_url: data.join_url || '',
     });
+  }
+  deleteEventAdmin(id) {
+    return this.rpc('admin_delete_event', { p_token: this.token(), p_event_id: id });
   }
   addEventTask(eventId, title) {
     return this.rpc('admin_create_event_task', { p_token: this.token(), p_event_id: eventId, p_title: title });
@@ -1999,16 +2042,18 @@ function renderRosterStickerSheet() {
     const sub = isGift ? '<small>상품</small>' : (isFinal ? '<small>뱃지</small>' : '');
     return '<button type="button" class="' + cls + '" data-action="sticker-toggle-slot" data-n="' + n + '"><span>' + (on ? '✓ ' + n : n) + '</span>' + sub + '</button>';
   }).join('');
-  openSheet(
-    esc(d.name) + ' · 스티커 설정',
-    '<p class="adm-note" style="margin-top:0"><span>' + esc(d.studentId) + ' · 현재 <b>' + d.slots.length + ' / 10개</b><br>누르면 1~10번 개별 적립/해제돼요. 일반 앱에서는 회원이 직접 누를 수 없고 여기 값만 보여요.</span></p>' +
-    '<div class="sticker-edit-grid">' + grid + '</div>' +
-    '<div class="form-actions" style="display:flex;gap:8px;margin-top:12px">' +
-      '<button class="btn btn-ghost" type="button" data-action="sticker-clear-all">전체 해제</button>' +
-      '<button class="btn btn-soft" type="button" data-action="sticker-add-next">+ 다음 1개</button>' +
-      '<button class="btn btn-primary" type="button" data-action="sticker-save" style="flex:1">저장</button>' +
-    '</div>'
-  );
+  openSheet({
+    eyebrow: 'ADMIN · STICKER',
+    title: esc(d.name) + ' · 스티커 설정',
+    bodyHtml:
+      '<p class="adm-note" style="margin-top:0"><span>' + esc(d.studentId) + ' · 현재 <b>' + d.slots.length + ' / 10개</b><br>누르면 1~10번 개별 적립/해제돼요. 일반 앱에서는 회원이 직접 누를 수 없고 여기 값만 보여요.</span></p>' +
+      '<div class="sticker-edit-grid">' + grid + '</div>' +
+      '<div class="form-actions" style="display:flex;gap:8px;margin-top:12px">' +
+        '<button class="btn btn-ghost" type="button" data-action="sticker-clear-all">전체 해제</button>' +
+        '<button class="btn btn-soft" type="button" data-action="sticker-add-next">+ 다음 1개</button>' +
+        '<button class="btn btn-primary" type="button" data-action="sticker-save" style="flex:1">저장</button>' +
+      '</div>',
+  });
 }
 
 function viewRoster() {
@@ -2218,16 +2263,19 @@ function viewExec() {
       '</section>'
     : '';
 
+  const isOwner = !!(state.memberObj && state.memberObj.is_owner);
   const issueForm = '<section class="section">' +
-    '<div class="section-head"><h2>임원진 초대 코드 발급</h2><span class="section-meta">1회용 · 해시만 저장</span></div>' +
+    '<div class="section-head"><h2>임원진 초대 코드 발급</h2><span class="section-meta">대표(오너) 전용 · 1회용</span></div>' +
     '<div class="adm-card">' +
-      '<form data-form="exec-code-create" autocomplete="off">' +
+      (!isOwner
+        ? '<p class="adm-note" style="margin:0">' + ICON.lock + '<span>임원진 가입 코드는 <b>대표(오너)만 발급·폐기</b>할 수 있어요.</span></p>'
+        : '<form data-form="exec-code-create" autocomplete="off">' +
         '<label class="field" style="margin-top:0"><span>받는 사람 메모 (선택 · 예: 이건희 기획부장)</span><input name="label" maxlength="60" placeholder="예: 이건희 기획부장"></label>' +
         '<label class="field"><span>유효기간</span><select name="days"><option value="1">1일</option><option value="7" selected>7일</option><option value="30">30일</option><option value="0">무기한 (사용 전까지)</option></select></label>' +
         '<p class="form-hint">코드를 받은 사람은 [임원진 코드로 가입] 탭에서 이름·학번·전화번호·새 비밀번호를 입력해 임원진 계정을 만들어요. 코드는 <b>딱 한 번</b>만 쓸 수 있어요.</p>' +
         '<p class="form-error" data-error></p>' +
         '<div class="form-actions"><button class="btn btn-dark btn-block" type="submit">HDEX 임원진 코드 발급</button></div>' +
-      '</form>' +
+      '</form>') +
     '</div>' +
   '</section>';
 
@@ -2397,11 +2445,12 @@ function viewEvents() {
         '<div class="adm-row-main">' +
           '<div class="adm-row-title"><span class="adm-pill ' + ((ev.status === '완료') ? 'done' : (ev.status === '조정중' || ev.status === '준비중' ? 'open' : 'member')) + '">' + esc(ev.status || '예정') + '</span><span class="chip-ghost">' + esc(ev.category || '') + '</span>' + (ev.status_note ? '<span class="status-note">' + esc(ev.status_note) + '</span>' : '') + '</div>' +
           '<h3 class="adm-row-h">' + esc(ev.title) + '</h3>' +
-          '<p class="adm-row-sub">' + esc(dateTxt) + (ev.date_label ? ' · ' + esc(ev.date_label) : '') + ' · 체크리스트 ' + doneCnt + '/' + tasks.length + '</p>' +
+          '<p class="adm-row-sub">' + esc(dateTxt) + (ev.event_time ? ' · ' + esc(ev.event_time) : '') + (ev.location ? ' · ' + esc(ev.location) : '') + ' · 참여버튼 ' + (ev.join_enabled ? '<b style="color:#165345">활성(ON)</b>' : '비활성(OFF)') + '</p>' +
           (ev.description ? '<p class="adm-row-body">' + esc(ev.description) + '</p>' : '') +
         '</div>' +
         '<div class="adm-row-actions">' +
           '<button class="btn btn-soft btn-sm" type="button" data-action="admin-event-edit" data-id="' + esc(ev.id) + '">수정</button>' +
+          '<button class="btn btn-danger-ghost btn-sm" type="button" data-action="admin-event-delete" data-id="' + esc(ev.id) + '" data-title="' + esc(ev.title) + '">삭제</button>' +
         '</div>' +
       '</div>' +
       '<div class="adm-task-list">' +
@@ -2419,7 +2468,7 @@ function viewEvents() {
   }).join('');
 
   const eventCard = '<section class="section">' +
-    '<div class="section-head"><h2>행사 관리</h2><span class="section-meta">' + events.length + '개 · 27-1 일정</span></div>' +
+    '<div class="section-head"><h2>행사 · 달력 관리</h2><button class="btn btn-primary btn-sm" type="button" data-action="admin-event-add">+ 일정 추가</button></div>' +
     '<div class="stack">' + (eventCards || '<div class="adm-empty">등록된 행사가 없어요.</div>') + '</div>' +
     '<p class="hint">상태·상태 메모·날짜·날짜 라벨·설명을 수정하고, 준비 체크리스트를 추가·토글·삭제할 수 있어요. (일반 어플에서는 읽기 전용)</p>' +
   '</section>';
@@ -2527,26 +2576,40 @@ function openAdminNoticeSheet() {
 }
 
 function openAdminEventSheet(eventId) {
-  const ev = (state.data.events || []).filter(function (e) { return e.id === eventId; })[0];
+  const isAdd = !eventId;
+  const ev = isAdd
+    ? { id: '', title: '', category: '행사', status: '예정', status_note: '', starts_on: '', date_label: '', event_time: '', location: '', description: '', join_enabled: false, join_url: '' }
+    : (state.data.events || []).filter(function (e) { return e.id === eventId; })[0];
   if (!ev) { toast('행사를 찾을 수 없어요.'); return; }
   openSheet({
-    eyebrow: 'ADMIN · EVENT',
-    title: '행사 수정',
+    eyebrow: isAdd ? 'ADMIN · NEW EVENT' : 'ADMIN · EVENT',
+    title: isAdd ? '새 일정 추가' : '행사 수정',
     bodyHtml: '' +
-      '<p class="form-hint" style="margin-top:4px"><b>' + esc(ev.title) + '</b></p>' +
-      '<form data-form="admin-event" data-id="' + esc(ev.id) + '">' +
-        '<label class="field"><span>상태 <b>*</b></span><select name="status">' + EVENT_STATUSES.map(function (s) {
-          return '<option value="' + esc(s) + '"' + (ev.status === s ? ' selected' : '') + '>' + esc(s) + '</option>';
-        }).join('') + '</select></label>' +
-        '<label class="field"><span>상태 메모</span><input name="status_note" maxlength="80" placeholder="예: 장소 미정" value="' + esc(ev.status_note || '') + '"></label>' +
+      '<form data-form="admin-event" data-id="' + esc(ev.id || '') + '" data-mode="' + (isAdd ? 'add' : 'edit') + '">' +
+        '<label class="field" style="margin-top:0"><span>행사명 <b>*</b></span><input name="title" maxlength="80" placeholder="예: 27-1 개강총회" value="' + esc(ev.title || '') + '" required></label>' +
+        '<div class="field-row">' +
+          '<label class="field"><span>분류 <b>*</b></span><select name="category">' + ['행사', '학술', '견학', '친목'].map(function (c) {
+            return '<option value="' + c + '"' + ((ev.category || '행사') === c ? ' selected' : '') + '>' + c + '</option>';
+          }).join('') + '</select></label>' +
+          '<label class="field"><span>상태 <b>*</b></span><select name="status">' + EVENT_STATUSES.map(function (s) {
+            return '<option value="' + esc(s) + '"' + (ev.status === s ? ' selected' : '') + '>' + esc(s) + '</option>';
+          }).join('') + '</select></label>' +
+        '</div>' +
         '<div class="field-row">' +
           '<label class="field"><span>날짜</span><input name="starts_on" type="date" value="' + esc(ev.starts_on ? String(ev.starts_on).slice(0, 10) : '') + '"></label>' +
           '<label class="field"><span>날짜 라벨</span><input name="date_label" maxlength="40" placeholder="예: 4월 예정" value="' + esc(ev.date_label || '') + '"></label>' +
         '</div>' +
-        '<label class="field"><span>설명</span><textarea name="description" maxlength="600" rows="4">' + esc(ev.description || '') + '</textarea></label>' +
-        '<p class="form-hint">날짜를 비우면 기존 날짜가 유지돼요. 상태 메모·날짜 라벨·설명을 비우면 지워져요.</p>' +
+        '<div class="field-row">' +
+          '<label class="field"><span>시간</span><input name="event_time" maxlength="60" placeholder="예: 18:00 ~ 20:00" value="' + esc(ev.event_time || '') + '"></label>' +
+          '<label class="field"><span>위치</span><input name="location" maxlength="100" placeholder="예: 제3공학관 304호" value="' + esc(ev.location || '') + '"></label>' +
+        '</div>' +
+        '<label class="field"><span>상태 메모 (선택)</span><input name="status_note" maxlength="80" placeholder="예: 2/25 신환회 이후" value="' + esc(ev.status_note || '') + '"></label>' +
+        '<label class="field"><span>내용</span><textarea name="description" maxlength="600" rows="3" placeholder="참가 안내, 준비물 등">' + esc(ev.description || '') + '</textarea></label>' +
+        '<label class="switch-row" style="margin-top:12px"><input type="checkbox" name="join_enabled"' + (ev.join_enabled ? ' checked' : '') + '><span class="switch-ui" aria-hidden="true"></span>' +
+          '<span>참여하기 버튼 활성화<small>켜면 일반 앱 행사 카드의 [참여하기] 버튼이 열려요.</small></span></label>' +
+        '<label class="field"><span>구글폼 참여 링크 (https://...)</span><input name="join_url" type="url" maxlength="300" placeholder="https://forms.gle/..." value="' + esc(ev.join_url || '') + '"></label>' +
         '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">행사 정보 저장</button></div>' +
+        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">' + (isAdd ? '일정 등록하기' : '행사 정보 저장') + '</button></div>' +
       '</form>',
   });
 }
@@ -2966,24 +3029,35 @@ async function handleAdminNoticeSubmit(form) {
 
 async function handleAdminEventSubmit(form) {
   const id = form.dataset.id || '';
+  const isAdd = form.dataset.mode === 'add' || !id;
   const fd = new FormData(form);
   const data = {
+    title: str(fd.get('title')),
+    category: str(fd.get('category')) || '행사',
     status: str(fd.get('status')),
     status_note: str(fd.get('status_note')),
     starts_on: str(fd.get('starts_on')) || null,
     date_label: str(fd.get('date_label')),
+    event_time: str(fd.get('event_time')),
+    location: str(fd.get('location')),
     description: str(fd.get('description')),
+    join_enabled: !!fd.get('join_enabled'),
+    join_url: str(fd.get('join_url')),
   };
+  if (data.title.length < 1) { showFormError(form, '행사명을 입력해 주세요.'); return; }
   if (EVENT_STATUSES.indexOf(data.status) < 0) { showFormError(form, '상태를 선택해 주세요.'); return; }
   if (data.starts_on && !/^\d{4}-\d{2}-\d{2}$/.test(data.starts_on)) { showFormError(form, '날짜를 올바르게 선택해 주세요.'); return; }
+  if (data.join_url && !/^https?:\/\//i.test(data.join_url)) { showFormError(form, '구글폼 링크는 https:// 로 시작해야 해요.'); return; }
+  if (data.join_enabled && !data.join_url) { showFormError(form, '참여 버튼을 켜려면 구글폼 링크를 입력해 주세요.'); return; }
   const btn = form.querySelector('button[type="submit"]');
   setBusy(btn, true, '저장 중…');
   try {
-    await state.store.updateEvent(id, data);
+    if (isAdd) await state.store.createEventAdmin(data);
+    else await state.store.updateEvent(id, data);
     closeSheet();
     await loadAll();
     await refreshAdmin();
-    toast('행사 정보를 저장했어요.', 'success');
+    toast(isAdd ? '새 일정을 등록했어요. 일반 앱 달력에 바로 반영돼요!' : '행사 정보를 저장했어요.', 'success');
   } catch (e) {
     setBusy(btn, false);
     showFormError(form, friendlyError(e));
@@ -3356,7 +3430,29 @@ async function handleAction(action, el) {
     }
     return;
   }
+  if (action === 'admin-event-add') { openAdminEventSheet(''); return; }
   if (action === 'admin-event-edit') { openAdminEventSheet(id); return; }
+  if (action === 'admin-event-delete') {
+    openConfirmSheet({
+      eyebrow: 'DELETE EVENT', title: '일정 삭제',
+      message: '일정 <b>' + esc(el.dataset.title || '') + '</b>을(를) 달력과 행사판에서 삭제해요.',
+      confirmLabel: '삭제하기', danger: true, action: 'confirm-event-delete', attrs: { id: id },
+    });
+    return;
+  }
+  if (action === 'confirm-event-delete') {
+    try {
+      await state.store.deleteEventAdmin(id);
+      closeSheet();
+      await loadAll();
+      await refreshAdmin();
+      toast('일정을 삭제했어요.');
+    } catch (err) {
+      closeSheet();
+      toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
+    }
+    return;
+  }
   if (action === 'admin-task-add') { openAdminTaskSheet(id, el.dataset.title || ''); return; }
   if (action === 'admin-task-toggle') {
     const nextDone = el.dataset.done !== 'true';
