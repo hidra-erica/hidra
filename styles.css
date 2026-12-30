@@ -1740,8 +1740,9 @@ form { margin: 0; }
   display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #FFF4D6;
   color: #8A6508; font-size: 9.5px; font-weight: 800; letter-spacing: .02em; vertical-align: middle;
 }
-.discord-join-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 8px; }
+.discord-join-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 4px; background: #5865F2 !important; color: #FFFFFF !important; border-color: #4752C4 !important; }
 .discord-join-btn.is-off { opacity: .55; }
+[data-theme="dark"] .btn-dark { background: #1E3566; color: #FFFFFF; border-color: #2E4A87; }
 
 /* ---------- HOUSE (프로필 · 학회원증 · 명부) ---------- */
 .house-tag { background: var(--house-soft, #EEF1F8) !important; color: var(--house, #5B6785) !important; font-weight: 800; }

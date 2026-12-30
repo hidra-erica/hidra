@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=206';
+import { CONFIG } from './config.js?v=207';
 
 const APP_VERSION = '2.0.0';
 

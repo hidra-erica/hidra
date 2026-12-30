@@ -15,7 +15,7 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=206';
+import { CONFIG } from './config.js?v=207';
 
 const APP_VERSION = '2.0.0';
 
