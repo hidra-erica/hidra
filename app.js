@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=203';
+import { CONFIG } from './config.js?v=204';
 
 const APP_VERSION = '2.0.0';
 
@@ -1055,15 +1055,12 @@ class DemoStore {
   async updateMemberProfile(token, data) {
     const me = await this.getSession(token);
     if (!me) throw new Error('invalid_session');
-    /* v2.0 — 이름 · 학번 · 전화번호는 임원진 명부에서만 바뀝니다 (회원은 수정 불가). house · dept · show_phone 만 허용 */
-    const house = data.house == null ? null : String(data.house).trim().toUpperCase();
-    if (house && HOUSES.indexOf(house) < 0) throw new Error('invalid_house');
+    /* v2.0.4 — 이름 · 학번 · 전화번호 · HOUSE 는 모두 임원진 명부에서만 변경 가능 (회원은 수정 불가) */
     const members = this.read(LS.members, []);
     let out = null;
     members.forEach(function (m) {
       if (m.id === me.id) {
         if (data.dept != null) m.dept = String(data.dept).trim();
-        if (data.house != null) m.house = house || null;
         if (data.show_phone != null) m.show_phone = !!data.show_phone;
         m.updated_at = new Date().toISOString();
         out = m;
@@ -1071,11 +1068,6 @@ class DemoStore {
     });
     this.write(LS.members, members);
     if (!out) throw new Error('not_found');
-    if (data.house != null) {
-      const roster = this.read(LS.roster, []);
-      roster.forEach(function (r) { if (r.member_id === out.id) r.house = out.house || null; });
-      this.write(LS.roster, roster);
-    }
     return this._publicMember(out);
   }
   _setShowPhone(memberId, show) {
@@ -1917,6 +1909,7 @@ const state = {
   club: { seg: '스꺼러' },
   eventBoard: { tag: '전체' },
   hero: { idx: 0 },
+  theme: 'light',
   homeCardOpen: false,
   zoomCount: 0,
   zoomMine: false,
@@ -3672,7 +3665,13 @@ function viewProfile() {
         : '<p class="hint">로그인 후 JSON·CSV 백업을 내려받을 수 있어요.</p>') +
     '</section>';
 
-  return head + profileHead + stats + summary + cardSection + introLink + backup;
+  const settingsCard = '' +
+    '<section class="section">' +
+      '<div class="section-head"><h2>화면 설정</h2><span class="section-meta">다크모드</span></div>' +
+      '<div class="panel">' + themePickerHtml() + '</div>' +
+    '</section>';
+
+  return head + profileHead + stats + summary + cardSection + settingsCard + introLink + backup;
 }
 
 /* ============================================================
@@ -3838,12 +3837,10 @@ function introContentHtml() {
 
   const emblems = '' +
     '<section class="section">' +
-      '<div class="section-head"><h2>HIDRA 공식 엠블럼</h2><span class="section-meta">30주년 · 4종</span></div>' +
-      '<div class="emblem-grid">' +
-        '<div class="emblem-tile dark"><img src="./assets/emblem-round.png" alt="A안 네이비·골드 엠블럼" width="76" height="76"><span>A안 · 네이비×골드</span></div>' +
-        '<div class="emblem-tile"><img src="./assets/emblem-ivory.png" alt="B안 아이보리·네이비 엠블럼" width="76" height="76"><span>B안 · 아이보리×네이비</span></div>' +
-        '<div class="emblem-tile sky"><img src="./assets/emblem-navy-line.png" alt="C안 투명 네이비 라인 엠블럼" width="76" height="76"><span>C안 · 투명 네이비</span></div>' +
-        '<div class="emblem-tile dark"><img src="./assets/emblem-gold.png" alt="D안 투명 골드 라인 엠블럼" width="76" height="76"><span>D안 · 투명 골드</span></div>' +
+      '<div class="section-head"><h2>HIDRA 공식 로고</h2><span class="section-meta">원본 2종</span></div>' +
+      '<div class="emblem-grid" style="grid-template-columns:repeat(2,1fr)">' +
+        '<div class="emblem-tile"><img src="./assets/logo-blue.png" alt="HIDRA 공식 로고 블루" style="width:auto;max-width:120px;height:52px;object-fit:contain"><span>공식 블루 (밝은 배경)</span></div>' +
+        '<div class="emblem-tile dark"><img src="./assets/logo-white.png" alt="HIDRA 공식 로고 화이트" style="width:auto;max-width:120px;height:52px;object-fit:contain"><span>공식 화이트 (어두운 배경)</span></div>' +
       '</div>' +
     '</section>';
 
@@ -4678,6 +4675,7 @@ function openAccountSheet() {
       '<div class="info-row"><span class="info-k">전화번호 공개</span><span class="info-v">' + (m.show_phone ? '공개 허용' : '비공개 (기본)') + '</span></div>' +
     '</div>' +
     '<p class="form-hint">로그인 상태는 이 기기의 세션 토큰으로 유지돼요. 비밀번호는 저장되지 않아요.</p>' +
+    '<div class="field" style="margin-top:12px"><span>화면 테마</span>' + themePickerHtml() + '</div>' +
     '<div class="form-actions">' +
       '<button class="btn btn-ghost btn-block" type="button" data-action="open-profile-edit">프로필 · 전화번호 공개 설정</button>' +
       '<button class="btn btn-danger-ghost btn-block" type="button" data-action="logout">로그아웃</button>' +
@@ -5060,23 +5058,17 @@ function openProfileSheet() {
     ? '<div class="info-row"><span class="info-k">이름</span><span class="info-v">' + esc(m.name || '-') + '</span></div>' +
       '<div class="info-row"><span class="info-k">학번</span><span class="info-v">' + esc(m.student_id || '-') + (yt ? ' (' + esc(yt) + ')' : '') + '</span></div>' +
       '<div class="info-row"><span class="info-k">전화번호</span><span class="info-v">' + esc(formatPhone(m.phone || '') || '-') + '</span></div>' +
+      '<div class="info-row"><span class="info-k">HOUSE</span><span class="info-v">' + esc(m.house || p.house || '미배정') + '</span></div>' +
       '<div class="info-row"><span class="info-k">기수</span><span class="info-v">' + esc(FIXED_COHORT) + '</span></div>'
-    : '<div class="info-row"><span class="info-k">이름 · 학번 · 전화번호</span><span class="info-v">로그인 후 임원진 명부와 연동</span></div>' +
+    : '<div class="info-row"><span class="info-k">이름 · 학번 · 전화번호 · HOUSE</span><span class="info-v">로그인 후 임원진 명부와 연동</span></div>' +
       '<div class="info-row"><span class="info-k">기수</span><span class="info-v">' + esc(FIXED_COHORT) + '</span></div>';
   openSheet({
     eyebrow: 'PROFILE',
     title: '프로필 · 학회원증 정보',
     bodyHtml: '' +
       '<div class="panel profile-locked" style="box-shadow:none;border-color:var(--line);padding:2px 14px;margin-top:10px">' + lockedRows + '</div>' +
-      '<p class="form-hint" style="margin-top:8px">이름 · 학번 · 전화번호 · 기수는 <b>임원진이 명부에서 등록한 값</b>이라 회원은 수정할 수 없어요. 바꿔야 하면 임원진에게 요청해 주세요.</p>' +
+      '<p class="form-hint" style="margin-top:8px">이름 · 학번 · 전화번호 · <b>HOUSE</b> · 기수는 <b>임원진이 명부에서 배정하는 값</b>이라 회원은 변경할 수 없어요.</p>' +
       '<form data-form="profile">' +
-        '<div class="field"><span>HOUSE (학회원증 표시)</span><div class="chip-wrap house-chips">' +
-          '<label class="chip-check house-check"><input type="radio" name="house" value=""' + (!p.house ? ' checked' : '') + '><span>미배정</span></label>' +
-          HOUSES.map(function (h) {
-            const hm = HOUSE_META[h];
-            return '<label class="chip-check house-check"><input type="radio" name="house" value="' + esc(h) + '"' + (p.house === h ? ' checked' : '') + '><span style="--house:' + hm.color + ';--house-soft:' + hm.soft + '">' + esc(h) + '</span></label>';
-          }).join('') +
-        '</div></div>' +
         '<label class="field"><span>전공</span><input name="major" maxlength="24" placeholder="예: 전자공학부" value="' + esc(p.major) + '"></label>' +
         '<div class="field"><span>관심분야</span><div class="chip-wrap">' + ROLES.map(function (r) {
           return '<label class="chip-check"><input type="checkbox" name="interests" value="' + esc(r) + '"' + (p.interests.indexOf(r) >= 0 ? ' checked' : '') + '><span>' + esc(r) + '</span></label>';
@@ -5375,17 +5367,15 @@ async function handleApplySubmit(form) {
 async function handleProfileSubmit(form) {
   const fd = new FormData(form);
   const p = state.profile;
-  /* v2.0 — 이름 · 학번 · 전화번호는 명부 연동 값이라 여기서 수정하지 않아요. (HOUSE · 전공 · 관심분야 · 전화번호 공개만) */
+  /* v2.0.4 — 이름 · 학번 · 전화번호 · HOUSE 는 명부 연동 고정 값이라 여기서 수정하지 않아요. */
   p.major = str(fd.get('major')).slice(0, 24);
-  const house = str(fd.get('house')).toUpperCase();
-  p.house = HOUSES.indexOf(house) >= 0 ? house : '';
   p.interests = fd.getAll('interests').map(String).filter(function (x) { return ROLES.indexOf(x) >= 0; });
   p.show_phone = !!fd.get('show_phone');
   p.cohort = FIXED_COHORT;
   saveProfile();
   if (state.member && state.memberObj) {
     try {
-      const m = await state.store.updateMemberProfile({ dept: state.memberObj.dept || '', house: p.house, show_phone: p.show_phone });
+      const m = await state.store.updateMemberProfile({ dept: state.memberObj.dept || '', show_phone: p.show_phone });
       if (m && m.id) {
         state.memberObj = m;
         p.house = m.house || '';
@@ -5608,6 +5598,19 @@ async function handleAction(action, el) {
       toast('이벤트 글을 삭제했어요.');
     } catch (err) {
       toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
+    }
+    return;
+  }
+
+  /* 테마 (라이트 / 다크 / 시스템) */
+  if (action === 'set-theme') {
+    applyTheme(el.dataset.theme || 'light', true);
+    render();
+    const btns = document.querySelectorAll('.theme-opt[data-theme]');
+    for (let i = 0; i < btns.length; i++) {
+      const on = btns[i].dataset.theme === state.theme;
+      btns[i].classList.toggle('active', on);
+      btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
     }
     return;
   }
@@ -6101,6 +6104,43 @@ async function promptInstall() {
    19. 데이터 로드 · 초기화
 ============================================================ */
 
+function loadTheme() {
+  let m = 'light';
+  try {
+    const saved = localStorage.getItem('hidra_theme');
+    if (saved === 'light' || saved === 'dark' || saved === 'system') m = saved;
+  } catch (e) { /* ignore */ }
+  applyTheme(m, false);
+}
+
+function applyTheme(mode, save) {
+  const m = (mode === 'dark' || mode === 'system') ? mode : 'light';
+  state.theme = m;
+  if (save) {
+    try { localStorage.setItem('hidra_theme', m); } catch (e) { /* ignore */ }
+  }
+  const sysDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const dark = m === 'dark' || (m === 'system' && sysDark);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  const mt = document.getElementById('meta-theme-color');
+  if (mt) mt.setAttribute('content', dark ? '#0A101E' : '#EBF1FA');
+}
+
+function themePickerHtml() {
+  const cur = state.theme || 'light';
+  const opts = [
+    { id: 'light', label: '라이트' },
+    { id: 'dark', label: '다크' },
+    { id: 'system', label: '시스템' },
+  ];
+  return '<div class="theme-seg" role="group" aria-label="화면 테마 선택">' +
+    opts.map(function (o) {
+      const on = cur === o.id;
+      return '<button type="button" class="theme-opt' + (on ? ' active' : '') + '" data-action="set-theme" data-theme="' + o.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(o.label) + '</button>';
+    }).join('') +
+  '</div>';
+}
+
 function loadProfile() {
   try {
     const raw = localStorage.getItem(LS.profile);
@@ -6464,6 +6504,14 @@ function bindEvents() {
 ============================================================ */
 
 async function boot() {
+  loadTheme();
+  try {
+    if (window.matchMedia) {
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+        if (state.theme === 'system') applyTheme('system', false);
+      });
+    }
+  } catch (e) { /* ignore */ }
   loadProfile();
   loadHiddenAnon();
   state.deviceKey = getDeviceKey();
