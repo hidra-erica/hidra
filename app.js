@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=201';
+import { CONFIG } from './config.js?v=202';
 
 const APP_VERSION = '2.0.0';
 
@@ -2621,14 +2621,18 @@ function viewHome() {
   /* v2.0 — 홈 흰 카드: 왼쪽 '{YY}학번 {이름}님 ›' → 프로필 · 오른쪽 '30th HIDRA' → 소개 페이지 · 하단 바 → 바로 아래 학회원증·스탬프 열기 */
   const yrTag = formatYearTag((state.memberObj && state.memberObj.student_id) || state.profile.student_id);
   const tierName = state.member ? ((yrTag ? yrTag + ' ' : '') + userName + '님') : '로그인 후 이용 가능';
-  const drawerHtml = state.member && state.homeCardOpen
-    ? '<div class="ob-card-drawer" id="home-card-drawer">' +
-        buildMemberCardFacesHtml() +
-        '<div class="card-tools" style="margin-top:12px">' +
-          '<button class="btn btn-gold" type="button" data-action="flip-card">' + (state.profile.flipped ? '앞면 보기' : '카드 뒤집기 (스탬프)') + '</button>' +
-          '<button class="btn btn-primary" type="button" data-action="open-stamp-add">' + ICON.camera + '<span>스탬프 적립</span></button>' +
+  const drawerHtml = state.member
+    ? '<div class="ob-card-drawer' + (state.homeCardOpen ? ' is-open' : '') + '" id="home-card-drawer" aria-hidden="' + (state.homeCardOpen ? 'false' : 'true') + '">' +
+        '<div class="ob-card-drawer-inner">' +
+          '<div class="ob-card-drawer-pad">' +
+            buildMemberCardFacesHtml() +
+            '<div class="card-tools" style="margin-top:12px">' +
+              '<button class="btn btn-gold" type="button" data-action="flip-card">' + (state.profile.flipped ? '앞면 보기' : '카드 뒤집기 (스탬프)') + '</button>' +
+              '<button class="btn btn-primary" type="button" data-action="open-stamp-add">' + ICON.camera + '<span>스탬프 적립</span></button>' +
+            '</div>' +
+            '<p class="hint center" style="margin:8px 0 0">' + esc(cardProgressText()) + ' · 카드를 눌러 앞/뒤 뒤집기</p>' +
+          '</div>' +
         '</div>' +
-        '<p class="hint center" style="margin:8px 0 0">' + esc(cardProgressText()) + ' · 카드를 눌러 앞/뒤 뒤집기</p>' +
       '</div>'
     : '';
   const memberCard = state.member
@@ -2645,9 +2649,9 @@ function viewHome() {
           '<button class="ob-stat" type="button" data-action="toggle-home-card"><span>스탬프</span><b>' + stampLen + '/10</b></button>' +
           '<button class="ob-stat" type="button" data-action="go-tab" data-tab="events"><span>과방</span><b>B107</b></button>' +
         '</div>' +
-        '<button class="ob-freq-bar" type="button" data-action="toggle-home-card" aria-expanded="' + (state.homeCardOpen ? 'true' : 'false') + '">' +
-          '<span>' + (state.homeCardOpen ? '학회원증 · 스탬프 닫기 <b>⌃</b>' : '스탬프 · 학회원증 보기 <b>⌄</b>') + '</span>' +
-          ICON.bolt +
+        '<button class="ob-freq-bar' + (state.homeCardOpen ? ' is-open' : '') + '" id="home-card-toggle" type="button" data-action="toggle-home-card" aria-expanded="' + (state.homeCardOpen ? 'true' : 'false') + '">' +
+          '<span id="home-card-toggle-label">' + (state.homeCardOpen ? '학회원증 · 스탬프 닫기' : '스탬프 · 학회원증 보기') + '</span>' +
+          '<span class="ob-chev" aria-hidden="true">⌄</span>' +
         '</button>' +
         drawerHtml +
       '</section>'
@@ -5639,11 +5643,23 @@ async function handleAction(action, el) {
   if (action === 'logout') { await logoutMember(); return; }
   if (action === 'open-notifs') { openNotifsSheet(); return; }
 
-  /* 홈 — 학회원증 아코디언 / 캘린더 */
+  /* 홈 — 학회원증 부드러운 아코디언 (스크롤 이동 없음) / 캘린더 */
   if (action === 'toggle-home-card') {
     state.homeCardOpen = !state.homeCardOpen;
-    render();
-    if (state.homeCardOpen) setTimeout(function () { scrollToId('home-card-drawer'); }, 60);
+    const drawer = document.getElementById('home-card-drawer');
+    const toggleBtn = document.getElementById('home-card-toggle');
+    const toggleLbl = document.getElementById('home-card-toggle-label');
+    if (drawer) {
+      drawer.classList.toggle('is-open', state.homeCardOpen);
+      drawer.setAttribute('aria-hidden', state.homeCardOpen ? 'false' : 'true');
+      if (toggleBtn) {
+        toggleBtn.classList.toggle('is-open', state.homeCardOpen);
+        toggleBtn.setAttribute('aria-expanded', state.homeCardOpen ? 'true' : 'false');
+      }
+      if (toggleLbl) toggleLbl.textContent = state.homeCardOpen ? '학회원증 · 스탬프 닫기' : '스탬프 · 학회원증 보기';
+    } else {
+      render();
+    }
     return;
   }
   if (action === 'go-card') {
