@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=217';
+import { CONFIG } from './config.js?v=218';
 
 const APP_VERSION = '2.0.0';
 
@@ -3032,7 +3032,7 @@ function viewEvents() {
       evSegBtn('timeline', '타임라인', seg) +
       evSegBtn('notices', '공지', seg) +
     '</div>' +
-    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=217">+ 일정 추가 · 수정 (회장단·부장단 전용)</a>' : '');
+    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=218">+ 일정 추가 · 수정 (회장단·부장단 전용)</a>' : '');
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
   else if (seg === 'calendar') body = calCardHtml();
@@ -4435,6 +4435,7 @@ function readImageThumb(file, maxSide, cb) {
 }
 
 function openStampSheet() {
+  if (!state.member) { requireMember('스탬프 적립은 로그인 후 가능해요.', { type: 'stamp-add' }); return; }
   const pending = (state.stampRequests || []).length;
   const demo = state.store && state.store.mode === 'demo';
   openSheet({
@@ -4943,6 +4944,8 @@ function runPending(pending) {
   else if (pending.type === 'meetup-join') joinMeetupFlow(pending.meetupId);
   else if (pending.type === 'meetup-form') openMeetupFormSheet();
   else if (pending.type === 'zoom-checkin') handleZoomCheckin();
+  else if (pending.type === 'stamp-add') openStampSheet();
+  else if (pending.type === 'edit-profile') openProfileSheet();
   else if (pending.type === 'event-post-form') openEventPostSheet();
   else if (pending.type === 'event-contact') openEventContact(pending.postId);
 }
@@ -5644,7 +5647,7 @@ async function handleAction(action, el) {
   /* 소모임 (스꺼러 · 독서클럽 · 줌공 · 번개) */
   if (action === 'join-meetup') { requireMember('참가 신청은 로그인 후 가능해요.', { type: 'meetup-join', meetupId: id }); return; }
   if (action === 'open-meetup-form') { requireMember('번개를 열려면 로그인 후 가능해요.', { type: 'meetup-form' }); return; }
-  if (action === 'open-stamp-add') { openStampSheet(); return; }
+  if (action === 'open-stamp-add') { requireMember('스탬프 적립은 로그인 후 가능해요.', { type: 'stamp-add' }); return; }
 
   /* 홈 배너 캐러셀 · 개강총회 안내글 바로가기 (v2.0) */
   if (action === 'hero-dot') { heroPauseUntil = Date.now() + 9000; heroGoTo(toInt(el.dataset.idx)); return; }
@@ -5848,7 +5851,7 @@ async function handleAction(action, el) {
   /* 프로필 */
   if (action === 'flip-card') { toggleFlip(); return; }
   if (action === 'toggle-stamp') { toast('스탬프는 임원진만 적립·수정할 수 있어요.', 'info'); return; }
-  if (action === 'edit-profile') { openProfileSheet(); return; }
+  if (action === 'edit-profile') { requireMember('프로필 수정은 로그인 후 가능해요.', { type: 'edit-profile' }); return; }
 
   /* 백업 · 설치 */
   if (action === 'export-json') { exportJson(); return; }
@@ -6082,6 +6085,7 @@ async function handleMeetupSubmit(form) {
 }
 
 async function handleStampCodeSubmit(form) {
+  if (!state.member) { requireMember('스탬프 적립은 로그인 후 가능해요.', { type: 'stamp-add' }); return; }
   const code = str(new FormData(form).get('code'));
   if (code.replace(/\D/g, '').length < 4) { showFormError(form, '4자리 행사 코드를 입력해 주세요.'); return; }
   const btn = form.querySelector('button[type="submit"]');
@@ -6106,6 +6110,7 @@ async function handleStampCodeSubmit(form) {
 }
 
 function handleStampPhotoSubmit(form) {
+  if (!state.member) { requireMember('스탬프 적립은 로그인 후 가능해요.', { type: 'stamp-add' }); return; }
   const fd = new FormData(form);
   const note = str(fd.get('note'));
   const input = document.getElementById('stamp-photo-input');
