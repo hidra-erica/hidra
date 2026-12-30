@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=202';
+import { CONFIG } from './config.js?v=203';
 
 const APP_VERSION = '2.0.0';
 
@@ -2404,7 +2404,7 @@ function buzzRowHtml(p) {
      탭이 숨겨졌을 때(document.hidden) · 감속 모션(prefers-reduced-motion) 도 건너뛰어요.
 ============================================================ */
 
-var HERO_INTERVAL_MS = 5000;
+var HERO_INTERVAL_MS = 4500;
 var heroTimer = null;
 var heroScrollRaf = 0;
 var heroPauseUntil = 0;
@@ -2440,7 +2440,6 @@ function heroAdvance() {
   try {
     if (document.hidden) return;
     if (Date.now() < heroPauseUntil) return;
-    if (heroReducedMotion()) return;
     const el = document.getElementById('ob-carousel');
     if (!el) return;
     const n = el.querySelectorAll('.ob-slide').length;
@@ -2476,7 +2475,7 @@ function initHeroCarousel() {
       });
     }, { passive: true });
 
-    const pause = function () { heroPauseUntil = Date.now() + 9000; };
+    const pause = function () { heroPauseUntil = Date.now() + 5000; };
     el.addEventListener('pointerdown', function (e) {
       pause();
       heroDrag.x = e.clientX || 0;
@@ -2496,7 +2495,6 @@ function initHeroCarousel() {
       if (Math.abs(cx - heroDrag.x) > 8) heroDrag.moved = true;
     }, { passive: true });
     el.addEventListener('wheel', pause, { passive: true });
-    el.addEventListener('mouseenter', pause, { passive: true });
     /* 스와이프 직후의 클릭이 슬라이드 1 의 '행사판 이동' 을 잘못 실행하지 않도록 */
     el.addEventListener('click', function (e) {
       if (heroDrag.moved) {
@@ -3637,24 +3635,16 @@ function viewProfile() {
       '<div class="cb-bottom" id="card-progress">' + esc(cardProgressText()) + '</div>' +
     '</div>';
 
+  /* 프로필 탭: 학회원증은 홈 카드 드로어로 이동 — 여기는 스탬프 혜택 · 정보 수정 · 적립만 유지 */
   const cardSection = '' +
     '<section class="section" id="member-card-section">' +
-      '<div class="section-head"><h2>27-1 디지털 학회원증</h2><span class="section-meta">제30대(30기)</span></div>' +
-      '<div class="card-scene">' +
-        '<div class="card3d' + (p.flipped ? ' flipped' : '') + '" id="member-card" data-action="flip-card" title="눌러서 앞면·뒷면 뒤집기">' +
-          front + back +
-        '</div>' +
-      '</div>' +
-      '<div class="card-tools">' +
-        '<button class="btn btn-gold" type="button" data-action="flip-card">' + (p.flipped ? '앞면 보기' : '카드 뒤집기 (스탬프)') + '</button>' +
-        '<button class="btn btn-ghost" type="button" data-action="edit-profile">정보 수정</button>' +
-      '</div>' +
-      '<button class="btn btn-primary btn-block" type="button" data-action="open-stamp-add" style="margin-top:8px">' + ICON.camera + '<span>스탬프 적립 · 사진 인증</span></button>' +
-      '<p class="hint center">앞면·뒷면을 눌러 뒤집고, 뒷면 스탬프를 눌러 활동을 기록해 보세요. 스탬프는 이 기기에 저장돼요.</p>' +
-    '</section>' +
-    '<section class="section">' +
       '<div class="section-head"><h2>활동 스탬프 혜택</h2><span class="section-meta" id="stamp-count">' + p.stamps.length + ' / 10</span></div>' +
       '<div class="panel" id="card-milestones">' + cardMilestonesHtml() + '</div>' +
+      '<div class="card-tools" style="margin-top:10px">' +
+        '<button class="btn btn-primary" type="button" data-action="open-stamp-add">' + ICON.camera + '<span>스탬프 적립 · 사진 인증</span></button>' +
+        '<button class="btn btn-ghost" type="button" data-action="edit-profile">정보 수정</button>' +
+      '</div>' +
+      '<button class="cal-all" type="button" data-action="go-card" style="margin-top:10px">홈에서 학회원증 열기 →</button>' +
     '</section>';
 
   const introLink = '' +
@@ -5663,14 +5653,14 @@ async function handleAction(action, el) {
     return;
   }
   if (action === 'go-card') {
-    switchTab('profile');
-    setTimeout(function () { scrollToId('member-card-section'); }, 90);
+    state.homeCardOpen = true;
+    switchTab('home');
     return;
   }
   if (action === 'go-stamp') {
-    if (!state.profile.flipped) state.profile.flipped = true;
-    switchTab('profile');
-    setTimeout(function () { scrollToId('member-card-section'); }, 90);
+    state.homeCardOpen = true;
+    state.profile.flipped = true;
+    switchTab('home');
     return;
   }
   if (action === 'cal-day') { state.cal.selected = el.dataset.date; render(); return; }
