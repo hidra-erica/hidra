@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=204';
+import { CONFIG } from './config.js?v=205';
 
 const APP_VERSION = '2.0.0';
 
@@ -3543,7 +3543,7 @@ function viewProfile() {
       '</div>' +
     '</section>' +
     '<div class="quick-actions">' +
-      '<button class="qa" type="button" data-action="edit-profile"><span class="qa-ic">' + ICON.edit + '</span><div><strong>프로필 수정</strong><small>HOUSE · 전공 · 관심분야</small></div></button>' +
+      '<button class="qa" type="button" data-action="edit-profile"><span class="qa-ic">' + ICON.edit + '</span><div><strong>프로필 수정</strong><small>전공 · 관심분야 · 공개 설정</small></div></button>' +
       '<button class="qa" type="button" data-action="go-tab" data-tab="recruit" data-sub="activity"><span class="qa-ic">' + ICON.users + '</span><div><strong>내 모집·지원 관리</strong><small>지원자 관리 · 지원 현황</small></div></button>' +
     '</div>';
 

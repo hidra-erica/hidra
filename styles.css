@@ -1869,6 +1869,25 @@ body.admin-body { background: var(--bg, #EBF1FA); }
   border-top-color: #23324D;
 }
 [data-theme="dark"] .tabbar .tab { color: #7E8FA9; }
+[data-theme="dark"] .ob-tier,
+[data-theme="dark"] .ob-tier span,
+[data-theme="dark"] .ob-tier b,
+[data-theme="dark"] .ob-qr,
+[data-theme="dark"] .ob-qr span,
+[data-theme="dark"] .ob-qr .ic { color: #EDF2FB !important; }
+[data-theme="dark"] .ob-tier .ob-dot { background: #E6C96E; box-shadow: 0 0 0 3px rgba(230,201,110,.22); }
+[data-theme="dark"] .bell-btn { background: #18253E !important; border: 1px solid #2A3D61 !important; color: #DCE6F7 !important; }
+[data-theme="dark"] .bell-btn .ic { color: #DCE6F7 !important; }
+[data-theme="dark"] .ob-float-pill { background: #172642 !important; color: #EDF2FB !important; border: 1px solid #2B426E !important; box-shadow: 0 6px 18px rgba(0,0,0,.38); }
+[data-theme="dark"] .ob-float-pill .ic { color: #7AABFF !important; }
+[data-theme="dark"] .tabbar button[aria-current="page"],
+[data-theme="dark"] .tabbar button.active,
+[data-theme="dark"] .tabbar .tab.active,
+[data-theme="dark"] .tabbar .active { color: #7AABFF !important; }
+[data-theme="dark"] .tabbar button { color: #7E8FA9; }
+[data-theme="dark"] .ob-tile-ic { background: #1A2B4C !important; color: #8FB8FF !important; }
+[data-theme="dark"] .ob-tile-ic.anon { background: #1D3566 !important; color: #F3DD96 !important; }
+[data-theme="dark"] .ob-tile-ic.sport { background: #3A2519 !important; color: #F6A672 !important; }
 [data-theme="dark"] .tabbar .tab.active { color: #7AABFF; }
 [data-theme="dark"] .btn-soft,
 [data-theme="dark"] .btn-ghost {
