@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=209';
+import { CONFIG } from './config.js?v=210';
 
 const APP_VERSION = '2.0.0';
 
@@ -2234,6 +2234,35 @@ function eventShortName(ev) {
   return t.slice(0, 5);
 }
 
+
+/* v2.1.0 — 행사 상세 4줄 (날짜·시간·위치·내용) + 구글폼 참여 버튼 (활성화 시 오픈) */
+function eventInfoHtml(ev) {
+  const isMonth = ev.date_precision === 'month';
+  const d = ev.starts_on ? parseDate(ev.starts_on) : null;
+  const dateTxt = isMonth
+    ? (ev.date_label || (d ? (d.getMonth() + 1) + '월 예정' : '추후 공지'))
+    : (d ? (d.getFullYear() + '.' + pad2(d.getMonth() + 1) + '.' + pad2(d.getDate()) + ' (' + WEEKDAYS[d.getDay()] + ')') : '추후 공지');
+  const timeTxt = ev.event_time ? String(ev.event_time) : '추후 공지';
+  const locTxt = ev.location ? String(ev.location) : (ev.status_note || '추후 공지');
+  const descTxt = ev.description ? String(ev.description) : '상세 내용은 공지로 안내돼요.';
+  return '' +
+    '<div class="ev-info-grid">' +
+      '<div class="ev-info-row"><span class="ev-info-k">날짜</span><span class="ev-info-v">' + esc(dateTxt) + '</span></div>' +
+      '<div class="ev-info-row"><span class="ev-info-k">시간</span><span class="ev-info-v">' + esc(timeTxt) + '</span></div>' +
+      '<div class="ev-info-row"><span class="ev-info-k">위치</span><span class="ev-info-v">' + esc(locTxt) + '</span></div>' +
+      '<div class="ev-info-row"><span class="ev-info-k">내용</span><span class="ev-info-v">' + esc(descTxt) + '</span></div>' +
+    '</div>';
+}
+
+function eventJoinBtnHtml(ev) {
+  const url = String(ev.join_url || '').trim();
+  const active = !!ev.join_enabled && /^https?:\/\//i.test(url);
+  if (active) {
+    return '<a class="ev-join-btn is-active" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">참여하기 (구글폼) ↗</a>';
+  }
+  return '<button class="ev-join-btn is-disabled" type="button" disabled>' + (ev.join_enabled ? '참여 링크 준비 중' : '참여 오픈 전 (비활성)') + '</button>';
+}
+
 function calDetailHtml(ev) {
   const d = parseDate(ev.starts_on);
   const isMonth = ev.date_precision === 'month';
@@ -2256,8 +2285,8 @@ function calDetailHtml(ev) {
           (ev.status_note ? '<span class="status-note">' + esc(ev.status_note) + '</span>' : '') + ddayHtml +
         '</div>' +
         '<h3>' + esc(ev.title) + '</h3>' +
-        (ev.description ? '<p>' + esc(ev.description) + '</p>' : '') +
-        taskHtml +
+        eventInfoHtml(ev) +
+        '<div style="margin-top:10px">' + eventJoinBtnHtml(ev) + '</div>' +
       '</div>' +
     '</article>';
 }
@@ -3004,7 +3033,7 @@ function viewEvents() {
       evSegBtn('timeline', '타임라인', seg) +
       evSegBtn('notices', '공지', seg) +
     '</div>' +
-    (isExecutive() ? '<button class="btn btn-primary btn-block" type="button" style="margin:10px 0 2px" onclick="location.href='./admin.html?v=209'">+ 일정 추가 · 수정 (임원진 전용)</button>' : '');
+    (isExecutive() ? '<button class="btn btn-primary btn-block" type="button" style="margin:10px 0 2px" onclick="location.href='./admin.html?v=210'">+ 일정 추가 · 수정 (임원진 전용)</button>' : '');
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
   else if (seg === 'calendar') body = calCardHtml();
@@ -3030,14 +3059,12 @@ function eventProgressHtml() {
         '<p class="nb-kicker">다음 행사 · ' + esc(fmtShortDate(next.starts_on)) + ' (' + WEEKDAYS[parseDate(next.starts_on).getDay()] + ') · ' + esc(next.status || '예정') + '</p>' +
         '<h3>' + esc(next.title) + '</h3>' +
         (next.status_note ? '<p>' + esc(next.status_note) + '</p>' : '') +
-        (tasks.length
-          ? '<div class="nb-progress"><i style="width:' + pct + '%"></i></div><p>준비 체크리스트 ' + done + ' / ' + tasks.length + ' 완료</p>'
-          : '') +
+
       '</div>' +
     '</div>';
   }
 
-  html += '<p class="hint" style="margin:0 2px 10px">행사별 준비 체크리스트와 참여 관심을 확인해요. 공지·행사·체크리스트는 임원진이 관리하고, 참여 관심 표시는 로그인 후 가능해요.</p>';
+  html += '<p class="hint" style="margin:0 2px 10px">행사별 <b>날짜 · 시간 · 위치 · 내용</b>을 확인하고, 임원진이 참여 버튼을 열면 구글폼으로 바로 신청할 수 있어요.</p>';
   html += sportBannerHtml();
 
   const cards = list.map(eventCardHtml).join('');
@@ -3086,18 +3113,12 @@ function eventCardHtml(ev) {
             (ev.status_note ? '<span class="status-note">' + esc(ev.status_note) + '</span>' : '') + ddayHtml +
           '</div>' +
           '<h3>' + esc(ev.title) + '</h3>' +
-          (ev.description ? '<p class="ev-desc">' + esc(ev.description) + '</p>' : '') +
         '</div>' +
       '</div>' +
-      '<div class="ev-tasks">' +
-        '<div class="ev-tasks-head"><strong>준비 체크리스트</strong><span>' + doneCnt + ' / ' + tasks.length + ' 완료</span></div>' +
-        tasksHtml +
-      '</div>' +
+      eventInfoHtml(ev) +
       linkedHtml +
       '<div class="ev-foot">' +
-        '<button class="rsvp-btn' + (rsvpOn ? ' on' : '') + '" type="button" data-action="toggle-rsvp" data-id="' + esc(ev.id) + '" aria-pressed="' + rsvpOn + '">' +
-          ICON.star + '<span>참여 관심 ' + rsvpCount + '</span>' +
-        '</button>' +
+        eventJoinBtnHtml(ev) +
       '</div>' +
     '</article>';
 }

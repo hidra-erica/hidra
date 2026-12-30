@@ -2140,3 +2140,14 @@ body.admin-body { background: var(--bg, #EBF1FA); }
 
 .ob-dplus { color: #191F28; font-weight: 800; letter-spacing: .01em; }
 [data-theme="dark"] .ob-dplus { color: #EDF2FB; }
+
+/* v2.1.0 — 행사 정보 4줄 (날짜·시간·위치·내용) & 구글폼 참여 버튼 */
+.ev-info-grid { margin-top: 12px; padding: 11px 13px; border-radius: 14px; background: var(--bg-soft, #F5F7FC); border: 1px solid var(--line); display: grid; gap: 6px; }
+.ev-info-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 12.5px; line-height: 1.45; }
+.ev-info-k { font-weight: 800; color: var(--ink-3); font-size: 11.5px; }
+.ev-info-v { color: var(--ink); word-break: keep-all; }
+.ev-join-btn { width: 100%; min-height: 44px; border-radius: 12px; border: 1px solid transparent; font-size: 13.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; text-decoration: none; }
+.ev-join-btn.is-active { background: #1E4FA3; color: #FFFFFF; box-shadow: 0 8px 18px -10px rgba(30, 79, 163, .6); }
+.ev-join-btn.is-disabled { background: #E9EEF5; color: #8B95A1; border-color: #D9E1EC; cursor: not-allowed; }
+[data-theme="dark"] .ev-info-grid { background: #17233B; border-color: #263657; }
+[data-theme="dark"] .ev-join-btn.is-disabled { background: #1A2438; color: #64748B; border-color: #263657; }
