@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=208';
+import { CONFIG } from './config.js?v=209';
 
 const APP_VERSION = '2.0.0';
 
@@ -1923,10 +1923,10 @@ const state = {
   hiddenAnon: [],
   notifSeen: '',
   recruit: { q: '', category: '전체', onlyOpen: false, sort: 'deadline', sub: 'board' },
-  events: { seg: 'progress' },
+  events: { seg: 'calendar' },
   comm: { seg: 'contact', anonCat: '전체', anonQ: '' },
   profile: { name: '', student_id: '', major: '', cohort: '30기', dept: '', house: '', interests: [], show_phone: false, flipped: false, stamps: [] },
-  cal: { ym: '', selected: '' },
+  cal: { ym: '2027-02', selected: '' },
   contact: { dept: '회장단' },
   manage: null,
   anonComments: null,
@@ -2652,7 +2652,7 @@ function viewHome() {
           '</button>' +
           '<button class="ob-qr" type="button" data-action="open-intro" aria-label="30th HIDRA 히드라 소개 페이지">' + ICON.card + '<span>30th HIDRA</span></button>' +
         '</div>' +
-        '<p class="ob-mcard-msg"><b>로그인 후 더 많은</b> 활동과 익명 게시판을 이용할 수 있어요.</p>' +
+        '<p class="ob-mcard-msg"><b>로그인 후 더 많은</b> 활동과 게시판을 이용할 수 있어요.</p>' +
         '<div class="ob-mcard-stats">' +
           '<button class="ob-stat" type="button" data-action="go-tab" data-tab="recruit"><span>모집</span><b>' + openPosts.length + '</b></button>' +
           '<button class="ob-stat" type="button" data-action="go-tab" data-tab="events" data-seg="calendar"><span>개총</span><b>' + esc(gaechongLabel) + '</b></button>' +
@@ -2702,7 +2702,7 @@ function viewHome() {
         '<span class="ob-tile-ic navy">' + ICON.calendar + '</span>' +
       '</button>' +
       '<button class="ob-tile" type="button" data-action="go-tab" data-tab="anon">' +
-        '<span class="ob-tile-en">ANONYMOUS</span><span class="ob-tile-ko">익명 게시판 · 회원</span>' +
+        '<span class="ob-tile-en">BOARD</span><span class="ob-tile-ko">게시판 · 회원</span>' +
         '<span class="ob-tile-ic gold">' + ICON.lock + '</span>' +
       '</button>' +
       '<button class="ob-tile" type="button" data-action="open-club" data-club="스꺼러">' +
@@ -2747,14 +2747,14 @@ function viewHome() {
 
   const buzzSec = state.member
     ? '<section class="section">' +
-        '<div class="section-head"><h2>익명 게시판 <span class="head-lock-inline">학회원 전용</span></h2>' +
+        '<div class="section-head"><h2>게시판 <span class="head-lock-inline">학회원 전용</span></h2>' +
           '<button class="link-btn" type="button" data-action="go-tab" data-tab="anon">더 보기 →</button></div>' +
         (anon.length
           ? '<div class="stack">' + anon.map(buzzRowHtml).join('') + '</div>'
           : '<div class="empty-mini"><strong>아직 익명 글이 없어요.</strong>첫 이야기를 남겨 보세요.</div>') +
       '</section>'
     : '<section class="section">' +
-        '<div class="section-head"><h2>익명 게시판 <span class="head-lock-inline">학회원 전용</span></h2>' +
+        '<div class="section-head"><h2>게시판 <span class="head-lock-inline">학회원 전용</span></h2>' +
           '<button class="link-btn" type="button" data-action="go-tab" data-tab="anon">열기 →</button></div>' +
         '<div class="anon-home-lock">' +
           '<span class="anon-home-lock-ic">' + ICON.lock + '</span>' +
@@ -2999,11 +2999,12 @@ function viewEvents() {
     '</header>';
   const segs = '' +
     '<div class="seg seg-4" role="tablist" aria-label="행사 진행판 하위 메뉴">' +
+      evSegBtn('calendar', '달력', seg) +
       evSegBtn('progress', '진행 현황', seg) +
       evSegBtn('timeline', '타임라인', seg) +
-      evSegBtn('calendar', '달력', seg) +
       evSegBtn('notices', '공지', seg) +
-    '</div>';
+    '</div>' +
+    (isExecutive() ? '<button class="btn btn-primary btn-block" type="button" style="margin:10px 0 2px" onclick="location.href='./admin.html?v=209'">+ 일정 추가 · 수정 (임원진 전용)</button>' : '');
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
   else if (seg === 'calendar') body = calCardHtml();
@@ -3205,14 +3206,14 @@ function viewComm() {
 function viewAnon() {
   const head = '' +
     '<header class="page-head">' +
-      '<div><p class="eyebrow">MEMBERS ONLY</p><h1>익명 게시판</h1></div>' +
+      '<div><p class="eyebrow">MEMBERS ONLY</p><h1>게시판</h1></div>' +
       '<span class="head-chip">학회원 전용</span>' +
     '</header>';
   if (!state.member) {
     return head +
       '<div class="locked-panel anon-lock-panel">' +
         '<div class="locked-icon">' + ICON.lock + '</div>' +
-        '<strong>익명 게시판은 학회원만 볼 수 있어요</strong>' +
+        '<strong>게시판은 학회원만 볼 수 있어요</strong>' +
         '<p>글 목록·본문·댓글 모두 로그인한 학회원에게만 공개됩니다.<br><b>익명 작성 시 이름·학번·계정 정보가 아예 저장되지 않아 임원진·운영자 누구도 작성자를 알 수 없어요.</b></p>' +
         '<div class="anon-lock-actions">' +
           '<button class="btn btn-primary btn-block" type="button" data-action="open-auth">로그인 · 학회원 가입</button>' +
@@ -3349,7 +3350,7 @@ function anonBoardHtml() {
     '<p class="anon-rule">' + ICON.lock + '<span><b>완전 익명 보장:</b> 익명 작성 시 이름·학번·계정 정보가 저장되지 않아 임원진·운영자 누구도 작성자를 알 수 없어요. (상호 존중 · 실명 비방 금지)</span></p>' +
     '<div class="search-wrap">' +
       '<span class="search-ic">' + ICON.search + '</span>' +
-      '<input id="anon-search" class="search-input" type="search" placeholder="익명 게시판 검색" value="' + esc(c.anonQ) + '" autocomplete="off" aria-label="익명 게시판 검색">' +
+      '<input id="anon-search" class="search-input" type="search" placeholder="게시판 검색" value="' + esc(c.anonQ) + '" autocomplete="off" aria-label="게시판 검색">' +
     '</div>' +
     '<div class="chip-scroll">' + chips + '</div>' +
     '<div id="anon-list" class="stack">' + anonListHtml() + '</div>' +
@@ -3422,7 +3423,7 @@ function renderAnonSheet(post) {
       '</div>' +
       '<h3 class="detail-title">' + esc(post.title) + '</h3>' +
       '<div class="detail-block" style="margin-top:10px"><p class="detail-desc">' + esc(post.body) + '</p></div>' +
-      (post.is_sample ? '<p class="sample-note">예시 글입니다. 실제 익명 게시판 글이 아니에요.</p>' : '') +
+      (post.is_sample ? '<p class="sample-note">예시 글입니다. 실제 게시판 글이 아니에요.</p>' : '') +
       '<div class="anon-foot" style="border-top:0;padding-top:0;margin-top:12px">' +
         '<button class="like-btn' + (liked ? ' on' : '') + '" type="button" data-action="toggle-anon-like" data-id="' + esc(post.id) + '" aria-pressed="' + liked + '">' +
           ICON.heart + '<span>공감 ' + (Number(post.likes) || 0) + '</span></button>' +
@@ -3432,12 +3433,12 @@ function renderAnonSheet(post) {
       '<div class="detail-actions"><button class="btn btn-ghost" type="button" data-action="close-sheet">닫기</button></div>' +
     '</div>';
 
-  openSheet({ eyebrow: '익명 게시판', title: '익명 글', bodyHtml: bodyHtml });
+  openSheet({ eyebrow: '게시판', title: '익명 글', bodyHtml: bodyHtml });
 }
 
 async function openAnonSheet(postId) {
   if (!state.member) {
-    requireMember('익명 게시판은 로그인한 학회원만 볼 수 있어요.');
+    requireMember('게시판은 로그인한 학회원만 볼 수 있어요.');
     return;
   }
   const post = findAnonPost(postId);
@@ -3796,7 +3797,7 @@ function introContentHtml() {
           '<div>' +
             '<strong>' + (state.member ? '로그인됨' : '로그아웃 상태') + '</strong>' +
             '<p>' + (state.member
-              ? '조원 모집글 작성 · 지원 · 문의 · 익명 게시판 글쓰기·댓글 · 지원자 연락처 확인이 가능해요.'
+              ? '조원 모집글 작성 · 지원 · 문의 · 게시판 글쓰기·댓글 · 지원자 연락처 확인이 가능해요.'
               : '구경은 누구나! 글쓰기·지원·문의·익명 글쓰기·연락처 확인은 로그인이 필요해요.') + '</p>' +
           '</div>' +
         '</div>' +
@@ -4198,12 +4199,13 @@ function nextEventSummary() {
   const evs = (state.data && Array.isArray(state.data.events)) ? state.data.events : [];
   const today = todayStr();
   const upcoming = evs
-    .filter(function (e) { return e && e.start_date && e.start_date >= today && e.status !== '취소'; })
-    .sort(function (a, b) { return String(a.start_date).localeCompare(String(b.start_date)); });
+    .filter(function (e) { return e && e.starts_on && e.date_precision !== 'month' && String(e.starts_on).slice(0, 10) >= today && e.status !== '취소'; })
+    .sort(function (a, b) { return String(a.starts_on).localeCompare(String(b.starts_on)); });
   if (!upcoming.length) return '다가오는 일정이 없어요';
   const ev = upcoming[0];
   const shortTitle = String(ev.title || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim();
-  const md = ev.start_date.slice(5, 10).replace('-', '/').replace(/^0/, '').replace(/\/0/, '/');
+  const d = String(ev.starts_on).slice(5, 10);
+  const md = d.replace('-', '/').replace(/^0/, '').replace(/\/0/, '/');
   return '다음 일정 ' + shortTitle + ' (' + md + ')';
 }
 function discordLiveHtml() {
@@ -4940,13 +4942,13 @@ function openNotifsSheet() {
 function openMemberMenuSheet() {
   let body = '';
   if (state.member) {
-    body = '<p class="form-hint" style="margin-top:4px">로그인되어 있어요. 조원 모집글 작성·지원·문의·익명 게시판 글쓰기·댓글이 가능합니다.</p>' +
+    body = '<p class="form-hint" style="margin-top:4px">로그인되어 있어요. 조원 모집글 작성·지원·문의·게시판 글쓰기·댓글이 가능합니다.</p>' +
       '<div class="form-actions">' +
         '<button class="btn btn-ghost btn-block" type="button" data-action="go-tab" data-tab="profile">프로필로 이동</button>' +
         '<button class="btn btn-danger-ghost btn-block" type="button" data-action="logout">로그아웃</button>' +
       '</div>';
   } else {
-    body = '<p class="form-hint" style="margin-top:4px">구경은 누구나! 글쓰기·지원·문의·익명 게시판 글쓰기는 로그인하면 열려요.</p>' +
+    body = '<p class="form-hint" style="margin-top:4px">구경은 누구나! 글쓰기·지원·문의·게시판 글쓰기는 로그인하면 열려요.</p>' +
       '<div class="form-actions"><button class="btn btn-primary btn-block" type="button" data-action="open-auth">로그인 · 첫 비밀번호 설정</button></div>' +
       (state.store && state.store.mode === 'demo' ? '<p class="hint hint-code">데모 체험 로그인: <b>' + esc(CONFIG.DEMO_MEMBER_ID) + '</b> / <b>' + esc(CONFIG.DEMO_MEMBER_PW) + '</b> (데모 전용)</p>' : '');
   }
