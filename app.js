@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=213';
+import { CONFIG } from './config.js?v=214';
 
 const APP_VERSION = '2.0.0';
 
@@ -1924,7 +1924,7 @@ const state = {
   notifSeen: '',
   recruit: { q: '', category: '전체', onlyOpen: false, sort: 'deadline', sub: 'board' },
   events: { seg: 'calendar' },
-  comm: { seg: 'contact', anonCat: '전체', anonQ: '' },
+  comm: { seg: 'contact', anonCat: '전체', boardSeg: 'anon', anonQ: '' },
   profile: { name: '', student_id: '', major: '', cohort: '30기', dept: '', house: '', interests: [], show_phone: false, flipped: false, stamps: [] },
   cal: { ym: '2027-02', selected: '2027-02-25' },
   contact: { dept: '회장단' },
@@ -2743,7 +2743,6 @@ function viewHome() {
       '<button class="ob-mini q-pill-book" type="button" data-action="open-club" data-club="독서클럽"><span class="q-ic">' + ICON.book + '</span><span>독서클럽</span></button>' +
       '<button class="ob-mini q-pill-zoom" type="button" data-action="open-club" data-club="줌공"><span class="q-ic">' + ICON.video + '</span><span>공부방</span></button>' +
       '<button class="ob-mini q-pill-imp" type="button" data-action="open-club" data-club="번개"><span class="q-ic">' + ICON.chat + '</span><span>번개</span></button>' +
-      '<button class="ob-mini q-pill-event" type="button" data-action="open-club" data-club="이벤트"><span class="q-ic">' + ICON.sparkle + '</span><span>이벤트</span></button>' +
       '<button class="ob-mini" type="button" data-action="go-tab" data-tab="comm" data-seg="contact"><span class="q-ic">' + ICON.mail + '</span><span>임원진 연락</span></button>' +
     '</section>';
 
@@ -3033,7 +3032,7 @@ function viewEvents() {
       evSegBtn('timeline', '타임라인', seg) +
       evSegBtn('notices', '공지', seg) +
     '</div>' +
-    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=213">+ 일정 추가 · 수정 (임원진 전용)</a>' : '');
+    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=214">+ 일정 추가 · 수정 (임원진 전용)</a>' : '');
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
   else if (seg === 'calendar') body = calCardHtml();
@@ -3242,7 +3241,13 @@ function viewAnon() {
         '<p class="hint center" style="margin-top:10px">체험 모드 가입 코드: <b>HIDRA27</b></p>' +
       '</div>';
   }
-  return head + anonBoardHtml();
+  const bseg = state.comm.boardSeg === 'event' ? 'event' : 'anon';
+  const btabs = '' +
+    '<div class="seg seg-2" role="tablist" aria-label="게시판 종류" style="margin-bottom:14px">' +
+      '<button class="seg-btn' + (bseg === 'anon' ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (bseg === 'anon') + '" data-action="board-seg" data-seg="anon">익명 게시판</button>' +
+      '<button class="seg-btn' + (bseg === 'event' ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (bseg === 'event') + '" data-action="board-seg" data-seg="event">자유 · 이벤트</button>' +
+    '</div>';
+  return head + btabs + (bseg === 'event' ? eventBoardHtml() : anonBoardHtml());
 }
 
 function contactBodyHtml() {
@@ -4075,7 +4080,7 @@ async function handleEventPostSubmit(form) {
 function sportBannerHtml() {
   return '<button class="sport-banner" type="button" data-action="open-club" data-club="스꺼러">' +
     '<span class="sport-banner-ic">' + ICON.bolt + '</span>' +
-    '<span class="sport-banner-body"><strong>모임 · 스꺼러 · 독서클럽 · 디스코드 공부방 · 번개 · 이벤트</strong><small>운동(스꺼러부) · 독서클럽 · 디스코드 공부방(24시간) · 번개 · 이벤트(족보·밥약) 보드</small></span>' +
+    '<span class="sport-banner-body"><strong>모임 · 스꺼러 · 독서클럽 · 디스코드 공부방 · 번개</strong><small>운동(스꺼러부) · 독서클럽 · 디스코드 공부방(24시간) · 번개 보드</small></span>' +
     '<span class="sport-banner-arrow">›</span>' +
   '</button>';
 }
@@ -4288,8 +4293,8 @@ function viewSport() {
     '</header>';
 
   const segs = '' +
-    '<div class="seg seg-5 club-seg" role="tablist" aria-label="소모임 · 이벤트 선택">' +
-      ['스꺼러', '독서클럽', '줌공', '번개', '이벤트'].map(function (k) {
+    '<div class="seg seg-4 club-seg" role="tablist" aria-label="소모임 선택">' +
+      ['스꺼러', '독서클럽', '줌공', '번개'].map(function (k) {
         const c = CLUBS[k];
         return '<button class="seg-btn' + (seg === k ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (seg === k) + '" data-action="club-seg" data-seg="' + esc(k) + '" style="--club-c:' + c.color + '">' + esc(clubTabLabel(k)) + '</button>';
       }).join('') +
@@ -4537,6 +4542,15 @@ function openIntro(target) {
 }
 
 function openSport(clubKey) {
+  if (clubKey === '이벤트') {
+    state.subview = '';
+    state.comm.boardSeg = 'event';
+    state.tab = 'anon';
+    closeSheet();
+    try { location.hash = '#anon'; } catch (e) { /* ignore */ }
+    render();
+    return;
+  }
   state.subview = 'sport';
   state.club.seg = CLUBS[clubKey] ? clubKey : '스꺼러';
   state.sport.sport = '전체';
@@ -5583,7 +5597,19 @@ async function handleAction(action, el) {
   /* 서브뷰 — 히드라 소개 */
   if (action === 'open-intro') { openIntro(el.dataset.target || ''); return; }
   if (action === 'open-sport') { openSport('스꺼러'); return; }
-  if (action === 'open-club') { openSport(el.dataset.club || '스꺼러'); return; }
+  if (action === 'board-seg') { state.comm.boardSeg = el.dataset.seg === 'event' ? 'event' : 'anon'; render(); return; }
+  if (action === 'open-club') {
+    if ((el.dataset.club || '') === '이벤트') {
+      state.subview = '';
+      state.comm.boardSeg = 'event';
+      state.tab = 'anon';
+      try { location.hash = '#anon'; } catch (e) { /* ignore */ }
+      render();
+      return;
+    }
+    openSport(el.dataset.club || '스꺼러');
+    return;
+  }
   if (action === 'club-seg') {
     const k = CLUBS[el.dataset.seg] ? el.dataset.seg : '스꺼러';
     state.club.seg = k;
