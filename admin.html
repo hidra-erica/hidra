@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>HIDRA 임원진 — 학회 관리</title>
+  <meta name="description" content="HIDRA 임원진 전용 앱 — 학회원 명부, 가입 승인, 비밀번호 분실 초기화, 임원진 코드, 공지·행사·스탬프·글 관리">
+  <meta name="theme-color" content="#0B1B44">
+  <meta name="color-scheme" content="light">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="HIDRA 임원진">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
+
+  <link rel="manifest" href="./admin-manifest.json">
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
+
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="./styles.css?v=201">
+</head>
+<body class="admin-body">
+  <a class="skip-link" href="#admin-view">본문으로 건너뛰기</a>
+
+  <div id="admin-app" class="app-shell admin-shell">
+    <main id="admin-view" class="view admin-view" aria-live="polite">
+      <div class="boot-screen">
+        <img src="./assets/emblem-gold.png" alt="" width="88" height="88">
+        <p class="boot-brand">HIDRA 임원진</p>
+        <p class="boot-sub">불러오는 중…</p>
+      </div>
+    </main>
+  </div>
+
+  <div id="sheet-root" class="sheet-root" aria-live="polite"></div>
+  <div id="toast-root" class="toast-root" aria-live="assertive"></div>
+
+  <noscript>
+    <div class="noscript">HIDRA 임원진 앱을 사용하려면 브라우저에서 JavaScript 를 켜 주세요.</div>
+  </noscript>
+
+  <script type="module" src="./admin.js?v=201"></script>
+</body>
+</html>

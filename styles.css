@@ -1215,6 +1215,16 @@ form { margin: 0; }
 .ob-freq-bar b { color: #F3DD96; font-weight: 500; margin-left: 2px; }
 .ob-freq-bar .ic { width: 18px; height: 18px; color: #F3DD96; }
 .ob-freq-bar:active { filter: brightness(1.08); }
+.ob-card-drawer {
+  padding: 14px 12px 16px;
+  background: #F8FAFD;
+  border-top: 1px solid #E5EBF5;
+  animation: drawerIn .2s ease-out;
+}
+@keyframes drawerIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
 .ob-banner-wrap { position: relative; margin-top: 16px; }
 .ob-banner {
@@ -1649,3 +1659,279 @@ form { margin: 0; }
   .h-stat b { font-size: 11px; }
   .q-pill { font-size: 11px; padding: 0 9px; }
 }
+
+/* ==========================================================================
+   HIDRA Hub v2.0.0 — 듀얼 앱(일반 · 임원진) · 명부 · 이벤트 게시판 · HOUSE
+   ========================================================================== */
+
+/* ---------- 공통: 5분할 세그먼트 · 3분할 인증 탭 ---------- */
+.seg-5 .seg-btn { font-size: 11px; padding: 0 1px; letter-spacing: -.02em; }
+.seg-auth .seg-btn { font-size: 11.5px; padding: 0 2px; line-height: 1.25; white-space: normal; }
+@media (max-width: 359px) {
+  .seg-5 .seg-btn { font-size: 10px; }
+  .seg-auth .seg-btn { font-size: 10.5px; }
+}
+
+/* ---------- 인증 시트: 비밀번호 분실 링크 · 안내 배너 ---------- */
+.auth-forgot {
+  display: block; width: 100%; margin: 10px 0 2px; padding: 6px 4px; background: transparent; border: 0;
+  font-size: 12.5px; font-weight: 700; color: var(--cobalt); text-decoration: underline; text-underline-offset: 3px; text-align: center;
+}
+.auth-notice {
+  margin: 0 0 10px; padding: 10px 12px; border-radius: 14px; background: #FFF4D6; color: #7A5C0B;
+  font-size: 12px; font-weight: 700; line-height: 1.5;
+}
+.hint-code { padding: 8px 12px; border-radius: 12px; background: #EEF3FF; color: #1E48B8; font-size: 11.5px; text-align: center; }
+.task-check.is-readonly { pointer-events: none; opacity: .9; }
+.club-readonly-note {
+  margin: 16px 0 8px; padding: 12px 14px; border-radius: 16px; background: #E2F2EB; color: #165345;
+  font-size: 12px; line-height: 1.55; text-align: center;
+}
+.link { color: var(--cobalt); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- 이벤트 게시판 (일반 어플) ---------- */
+.event-card.is-closed { opacity: .72; }
+.event-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.event-contact-btn { display: inline-flex; align-items: center; gap: 6px; }
+.event-contact-btn .ic { width: 15px; height: 15px; }
+.event-mine { display: inline-flex; gap: 6px; margin-left: auto; }
+.q-pill-event { background: transparent; color: #191F28; }
+.q-pill-event .q-ic { background: #F9E7EE; color: #8E2448; }
+
+/* ---------- 디스코드 공부방 라이브 카드 ---------- */
+.discord-card .zoom-eye { color: #5865F2; }
+.discord-live-list { display: flex; flex-direction: column; gap: 4px; margin: 2px 0 10px; }
+.discord-live-row {
+  display: flex; align-items: center; gap: 7px; padding: 7px 10px; border-radius: 10px;
+  background: #F3F4FF; font-size: 11.5px; color: var(--ink-2);
+}
+.discord-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #23A55A; flex: none; }
+.discord-live-name { font-weight: 800; color: var(--ink); flex: none; }
+.discord-live-ch { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); }
+.discord-live-min { flex: none; font-weight: 700; color: #4549C9; }
+.discord-sample {
+  display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #FFF4D6;
+  color: #8A6508; font-size: 9.5px; font-weight: 800; letter-spacing: .02em; vertical-align: middle;
+}
+.discord-join-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 8px; }
+.discord-join-btn.is-off { opacity: .55; }
+
+/* ---------- HOUSE (프로필 · 학회원증 · 명부) ---------- */
+.house-tag { background: var(--house-soft, #EEF1F8) !important; color: var(--house, #5B6785) !important; font-weight: 800; }
+.house-check input:checked + span {
+  background: var(--house-soft, #EEF3FF); border-color: var(--house, var(--cobalt)); color: var(--house, #1E48B8);
+  box-shadow: 0 0 0 1px var(--house, var(--cobalt)) inset;
+}
+.profile-locked .info-v { font-weight: 700; }
+.cf-dept-badge.cf-house-badge { letter-spacing: .04em; }
+.house-pill {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px;
+  background: var(--house-soft, #EEF1F8); color: var(--house, #5B6785); font-size: 10px; font-weight: 800; letter-spacing: .04em;
+}
+
+/* ---------- 임원진 전용 어플 (admin.html · admin.js) ---------- */
+body.admin-body { background: var(--bg, #F2F4F6); }
+.admin-shell { padding-bottom: 40px; }
+.admin-view { padding-top: 8px; }
+.admin-who {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: -4px 2px 12px;
+  font-size: 12px; font-weight: 700; color: var(--ink-2);
+}
+.admin-who .adm-pill { margin-left: 2px; }
+
+.admin-auth { padding-top: 6px; }
+.admin-auth-hero { text-align: center; padding: 18px 10px 8px; }
+.admin-auth-hero img { margin: 0 auto 8px; display: block; }
+.admin-auth-kicker { margin: 0 0 4px; font-size: 10px; font-weight: 800; letter-spacing: .18em; color: var(--cobalt); }
+.admin-auth-hero h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.03em; color: var(--navy); }
+.admin-auth-hero p { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
+.admin-demo-banner { margin-top: 12px; }
+
+.adm-alert {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 12px; padding: 13px 14px;
+  border: 0; border-radius: 18px; text-align: left; cursor: pointer;
+  background: linear-gradient(135deg, #8E1F3C 0%, #C2415E 100%); color: #fff;
+  box-shadow: 0 14px 26px -14px rgba(142, 31, 60, .7);
+  animation: admAlertPulse 1.8s ease-in-out infinite;
+}
+.adm-alert-ic { flex: none; width: 34px; height: 34px; border-radius: 12px; display: grid; place-items: center; background: rgba(255, 255, 255, .18); }
+.adm-alert-ic .ic { width: 19px; height: 19px; }
+.adm-alert-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.adm-alert-body strong { font-size: 14px; font-weight: 800; letter-spacing: -.02em; }
+.adm-alert-body small { font-size: 11px; line-height: 1.4; color: rgba(255, 255, 255, .86); }
+@keyframes admAlertPulse {
+  0%, 100% { box-shadow: 0 14px 26px -14px rgba(142, 31, 60, .7), 0 0 0 0 rgba(194, 65, 94, .38); }
+  50% { box-shadow: 0 14px 26px -14px rgba(142, 31, 60, .7), 0 0 0 7px rgba(194, 65, 94, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .adm-alert { animation: none; } }
+
+.adm-search { margin: 2px 0 0; }
+.adm-search input {
+  width: 100%; height: 44px; padding: 0 14px; border-radius: 14px; border: 1.5px solid var(--line, #E3E8F0);
+  background: #fff; font-size: 13px; color: var(--ink); outline: none;
+}
+.adm-search input:focus { border-color: var(--cobalt); }
+.adm-quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* 명부 상태 · 비번 분실 요청 배지 */
+.ro-pill-alert { border-color: #C2415E !important; color: #8E1F3C !important; background: #FDEEF2 !important; font-weight: 800; }
+.ro-dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: #C2415E; animation: roDot 1.3s ease-in-out infinite; }
+@keyframes roDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.8); } }
+.adm-pill.ro-alert { background: #FDEEF2; color: #8E1F3C; }
+.adm-pill.ro-alert .ro-dot { margin-right: 4px; background: #C2415E; }
+.ro-item.is-pending { border-color: #F3B8C6 !important; background: #FFF8FA !important; }
+.ro-reset-note {
+  margin-top: 8px; padding: 9px 11px; border-radius: 12px; background: #FDEEF2; color: #7C1B36;
+  font-size: 11.5px; line-height: 1.5; white-space: pre-line;
+}
+.ro-reset-note strong { font-weight: 800; }
+
+/* 일괄 등록 (엑셀 · 카톡 붙여넣기) */
+.adm-bulk-preview { margin: 8px 0 2px; padding: 9px 11px; border-radius: 12px; background: #F3F6FB; font-size: 11.5px; color: var(--ink-2); line-height: 1.5; }
+.adm-bulk-empty { color: var(--ink-3); }
+.adm-bulk-bad { color: #8E1F3C; font-weight: 700; }
+.adm-bulk-result { margin-top: 10px; padding: 10px 11px; border-radius: 14px; background: #EAF7F0; border: 1px solid #B9E2CB; }
+.adm-bulk-errors { margin: 8px 0 0; padding-left: 16px; font-size: 11.5px; color: #7C1B36; line-height: 1.6; }
+
+/* 임원진 초대 코드 공개 카드 */
+.code-reveal { border: 1.5px solid #D4AF37 !important; background: #FFFDF5 !important; }
+.code-reveal-num {
+  margin: 10px 0 4px; padding: 14px 10px; border-radius: 14px; background: #0B1B44; color: #F3DD96;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 800;
+  font-size: 22px; letter-spacing: .08em; text-align: center; user-select: all; word-break: break-all;
+}
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-row .btn { flex: 1; }
+
+/* 임원진 앱 공통 보정 */
+.admin-shell .section { margin-top: 16px; }
+.admin-shell .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 2px 8px; }
+.admin-shell .section-head h2 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: -.02em; }
+.admin-shell .section-meta { font-size: 11px; font-weight: 700; color: var(--ink-3); }
+.admin-shell .stack { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---------- v2.0: 조원 찾기 필터 pill 줄바꿈(왼쪽 잘림 방지) · 알림 배지/패널 ---------- */
+.chip-scroll.chips-wrap {
+  flex-wrap: wrap; overflow-x: visible; margin: 0; padding: 2px 0 8px; gap: 6px; scrollbar-width: auto;
+}
+.chip-scroll.chips-wrap::-webkit-scrollbar { display: none; }
+.chip-scroll.chips-wrap .chip { flex: none; }
+
+.tab-badge {
+  position: absolute; top: 6px; right: calc(50% - 22px); min-width: 16px; height: 16px; padding: 0 4px;
+  border-radius: 999px; background: #C2415E; color: #fff; font-style: normal; font-size: 9.5px; font-weight: 800;
+  display: inline-grid; place-items: center; line-height: 1; box-shadow: 0 2px 6px rgba(142, 31, 60, .4);
+}
+.tab-badge[hidden] { display: none; }
+.tab-btn { position: relative; }
+.badge.badge-danger { background: #C2415E; color: #fff; }
+
+.head-actions { display: flex; align-items: center; gap: 6px; }
+.bell-btn {
+  position: relative; width: 36px; height: 36px; border-radius: 999px; border: 0; background: #fff; color: var(--navy);
+  display: inline-grid; place-items: center; cursor: pointer; box-shadow: 0 6px 14px -8px rgba(11, 27, 68, .35);
+}
+.bell-btn .ic { width: 18px; height: 18px; }
+.bell-btn.has-unread { background: #FDEEF2; color: #8E1F3C; }
+.bell-dot {
+  position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
+  background: #C2415E; color: #fff; font-style: normal; font-size: 9.5px; font-weight: 800;
+  display: inline-grid; place-items: center; line-height: 1;
+}
+
+.notif-panel .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.notif-sheet-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 10px; font-size: 12px; color: var(--ink-2); }
+.notif-row {
+  padding: 12px 13px; border-radius: 16px; background: #fff; border: 1.5px solid var(--line, #E3E8F0);
+}
+.notif-row.is-unread { border-color: #F3B8C6; background: #FFF8FA; }
+.notif-top { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.notif-kind { padding: 1px 7px; border-radius: 999px; background: #E8EFFF; color: #1E48B8; font-size: 10px; font-weight: 800; }
+.notif-new { padding: 1px 6px; border-radius: 999px; background: #C2415E; color: #fff; font-size: 9px; font-weight: 800; letter-spacing: .04em; }
+.notif-top .mini-date { margin-left: auto; }
+.notif-title { display: block; font-size: 13.5px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
+.notif-body { margin: 4px 0 0; font-size: 12px; line-height: 1.55; color: var(--ink-2); word-break: break-word; }
+.notif-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.notif-actions .btn { min-height: 34px; }
+.applicant-contact { flex-wrap: wrap; gap: 6px; }
+
+/* ==========================================================================
+   v2.0 — 홈 배너 캐러셀 (2슬라이드 · 가로 스와이프 + 5초 자동 넘김 + 점 페이지)
+   Slide 1: 30th HIDRA OPENING (기존 그대로) · Slide 2: 개강총회 artwork + 안내글 바로가기
+   ========================================================================== */
+.ob-carousel {
+  display: flex; align-items: stretch; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; scroll-behavior: smooth; -webkit-overflow-scrolling: touch;
+  scrollbar-width: none; -ms-overflow-style: none; border-radius: 22px; gap: 0;
+  touch-action: pan-x pan-y;
+}
+.ob-carousel::-webkit-scrollbar { display: none; }
+.ob-slide { flex: 0 0 100%; width: 100%; min-width: 100%; scroll-snap-align: center; scroll-snap-stop: always; }
+.ob-slide.ob-banner { padding-bottom: 40px; border-radius: 22px; }
+
+.ob-banner-meeting {
+  position: relative; overflow: hidden; border-radius: 22px; min-height: 224px; padding: 0 0 34px;
+  background: linear-gradient(145deg, #07122E 0%, #0B1B44 58%, #163D94 100%);
+  color: #FFFFFF; box-shadow: 0 12px 26px -14px rgba(11, 27, 68, .55);
+  display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start;
+}
+.ob-meeting-art {
+  display: block; width: 100%; height: 190px; object-fit: cover; object-position: center;
+  border-radius: 22px 22px 0 0; pointer-events: none; flex: none;
+}
+.ob-meeting-scrim { display: none; }
+.ob-meeting-cta {
+  position: relative; z-index: 2; margin: 10px 116px 0 14px; padding: 9px 13px;
+  appearance: none; border: 0; border-radius: 999px; cursor: pointer;
+  background: #D4AF37; color: #0B1B44; font-size: 12.5px; font-weight: 900; letter-spacing: -.01em;
+  white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;
+  box-shadow: 0 10px 22px -10px rgba(0, 0, 0, .35);
+}
+.ob-meeting-cta span { font-size: 16px; line-height: 1; margin-top: -2px; }
+.ob-meeting-cta:active { transform: translateY(1px); }
+
+.ob-dots {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 6;
+  display: flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px;
+  background: rgba(7, 18, 46, .40); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.ob-dot {
+  width: 7px; height: 7px; padding: 0; border: 0; border-radius: 999px;
+  background: rgba(255, 255, 255, .45); cursor: pointer;
+  transition: width .2s ease, background .2s ease;
+}
+.ob-dot.active { width: 18px; background: #F3DD96; }
+
+@media (max-width: 359px) {
+  .ob-meeting-art { height: 164px; }
+  .ob-meeting-cta { margin: 8px 104px 0 10px; font-size: 11.5px; padding: 8px 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ob-carousel { scroll-behavior: auto; }
+  .ob-dot { transition: none; }
+}
+
+/* ---------- v2.0: 홈 학회원증 카드 라벨(YY학번 이름님 · 30th HIDRA) + 30기 HIDRA 소개 페이지 ---------- */
+.ob-mcard-top { gap: 8px; }
+.ob-tier { flex: 1 1 auto; min-width: 0; }
+.ob-tier span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-qr { flex: none; white-space: nowrap; }
+
+.intro-about { margin: 12px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-2); word-break: keep-all; }
+.house-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.house-card {
+  border-radius: 18px; padding: 13px 11px 12px; background: var(--house-soft, #EEF1F8);
+  border-top: 4px solid var(--house, #0B1B44);
+}
+.house-card-en { margin: 0; font-size: 17px; font-weight: 900; letter-spacing: .04em; color: var(--house, #0B1B44); }
+.house-card-ko { margin: 3px 0 0; font-size: 10.5px; font-weight: 800; color: var(--house, #0B1B44); opacity: .8; }
+.house-card-desc { margin: 5px 0 0; font-size: 10.5px; line-height: 1.45; color: var(--ink-2); word-break: keep-all; }
+@media (max-width: 359px) { .house-grid { grid-template-columns: 1fr; } }
+
+.intro-ev {
+  display: flex; align-items: center; gap: 10px; padding: 11px 13px; border-radius: 16px;
+  background: #FFFFFF; box-shadow: 0 2px 10px rgba(11, 27, 68, .05);
+}
+.intro-ev-body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.intro-ev-body strong { font-size: 13.5px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.intro-ev-body small { font-size: 11px; color: var(--ink-3); }

@@ -1,29 +1,33 @@
 /* ============================================================
-   HIDRA Hub · app.js
+   HIDRA Hub · app.js  (v2.0.0 — 일반 학회원 어플)
    Hanyang IC Design Research Association — 통합 웹앱 (PWA)
    - Zero build step. Vanilla ES Module.
-   - 5 tabs: 홈 / 조원 찾기 / 익명 게시판 / 행사판 / 프로필 (+ 임원진 전용 콘솔 #admin)
-   - 로그인: 전화번호 + 비밀번호 (데모: SHA-256 해시 / Supabase: bcrypt + 세션 토큰)
+   - 5 tabs: 홈 / 조원 찾기 / 익명 게시판 / 행사판 / 프로필
+   - 임원진 전용 어플은 별도 PWA: admin.html + admin.js (같은 저장소 · 같은 Supabase)
+   - 로그인: 학번 + 비밀번호 ('첫 로그인 · 비밀번호 설정'으로 명부 확인 후 가입완료)
+   - 공지 · 행사 · 체크리스트 · 모임 공지 · 독서클럽 모임은 임원진만 수정 (일반 어플은 읽기 전용)
    - DataStore: 데모(localStorage) ↔ Supabase(REST/RPC) 자동 전환
    - 모든 사용자 입력은 esc() 로 이스케이프해 렌더링합니다.
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=171';
+import { CONFIG } from './config.js?v=201';
 
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '2.0.0';
 
 /* ============================================================
    1. 정적 메타데이터 (브랜드 · 카테고리 · 부서)
 ============================================================ */
 
-const CATEGORIES = ['IC·반도체', 'FPGA·MCU', 'AI·SW', '창업·아이디어', '학술제·교내'];
+/* v2.0 — 조원 찾기 카테고리: 대회 · 학회 · CPU(캠특) · 교내 · 교외 · 기타 */
+const CATEGORIES = ['대회', '학회', 'CPU(캠특)', '교내', '교외', '기타'];
 const CATEGORY_META = {
-  'IC·반도체': { color: '#0038C7', bg: '#E8EFFF' },
-  'FPGA·MCU': { color: '#165345', bg: '#E2F2EB' },
-  'AI·SW': { color: '#5B2A86', bg: '#F0E8F9' },
-  '창업·아이디어': { color: '#8E2448', bg: '#F9E7EE' },
-  '학술제·교내': { color: '#C85A17', bg: '#FBEEE2' },
+  '대회': { color: '#0038C7', bg: '#E8EFFF' },
+  '학회': { color: '#165345', bg: '#E2F2EB' },
+  'CPU(캠특)': { color: '#5B2A86', bg: '#F0E8F9' },
+  '교내': { color: '#C85A17', bg: '#FBEEE2' },
+  '교외': { color: '#8E2448', bg: '#F9E7EE' },
+  '기타': { color: '#5B6785', bg: '#EBEFF7' },
 };
 const ROLES = ['회로설계', 'FPGA/Verilog', '펌웨어/MCU', 'AI/SW', '발표·기획', '디자인'];
 const LEVELS = ['초보 환영', '전공 기초', '심화'];
@@ -76,6 +80,28 @@ const DEPARTMENTS = [
   { name: '스꺼러', color: '#C85A17', members: [{ name: '정태성', role: '부장' }, { name: '김태희' }, { name: '문서연' }] },
 ];
 const CARD_DEPTS = ['회장단', '총무부', '기획부', '홍보부', '스꺼러', '일반 회원'];
+
+/* v2.0 — HOUSE (학회원증 표시 · 부서 칩 대체) & 고정 기수 */
+const HOUSES = ['VOLT', 'FLUX', 'GATE'];
+const HOUSE_META = {
+  VOLT: { color: '#1E4FA3', soft: '#E8EFFF' },
+  FLUX: { color: '#165345', soft: '#E2F2EB' },
+  GATE: { color: '#8E2448', soft: '#F9E7EE' },
+};
+const HOUSE_NONE = { color: '#8B95A1', soft: '#EEF1F8' };
+const FIXED_COHORT = '30기';
+function houseMeta(h) { return HOUSE_META[h] || HOUSE_NONE; }
+function studentYearTag(studentId) {
+  const s = String(studentId == null ? '' : studentId).replace(/\D/g, '');
+  return /^\d{4}/.test(s) ? (s.slice(2, 4) + '학번') : '';
+}
+/* v2.0 — 올린 사람 표시용: '{이름} · {YY}학번' (student_id 없으면 이름만) */
+function formatYearTag(studentId) { return studentYearTag(studentId); }
+function authorLabel(name, year) {
+  const nm = String(name == null ? '' : name).trim() || '학회원';
+  const yr = String(year == null ? '' : year).trim();
+  return yr ? (nm + ' · ' + yr) : nm;
+}
 const DEPT_NAMES = ['회장단', '총무부', '기획부', '홍보부', '스꺼러'];
 const FOCUS_AREAS = ['MCU · FPGA Design', 'Digital IC 설계', '반도체', '임베디드/SW'];
 
@@ -92,14 +118,14 @@ const SEED_POSTS = [
     id: 'seed-post-1',
     title: '2027 반도체 설계 경진대회 — 아날로그 회로 파트 1명 구해요',
     host: '대한전자공학회 학생 경진대회 (예시)',
-    category: 'IC·반도체',
+    category: '대회',
     deadline: '2027-01-04',
     team_target: 4,
     team_current: 3,
     roles: ['회로설계', '발표·기획'],
     level: '전공 기초',
     leader_name: '예시 리더',
-    leader_year: '3학년',
+    leader_year: '25학번',
     description: '예시 게시글입니다. 실제 모집 공고가 아닙니다.\n\n• 주제: 저전력 아날로그 프론트엔드 (LDO + 비교기)\n• 필요 역할: 회로 설계 1명 — LTspice/Cadence 경험이 있으면 좋아요. 없어도 함께 배워요.\n• 일정: 매주 화·목 저녁 온라인 회의 + 학기 중 주말 1회 오프라인\n• 제출물: 회로도, 시뮬레이션 결과, 10분 발표 자료\n\n관심 있으면 지원하기로 간단히 소개 남겨 주세요. 편하게 연락드릴게요!',
     status: 'recruiting',
     is_sample: true,
@@ -110,14 +136,14 @@ const SEED_POSTS = [
     id: 'seed-post-2',
     title: 'FPGA 가속기 해커톤 — Verilog 팀원 2명 모집',
     host: '전국 대학생 FPGA 해커톤 (예시)',
-    category: 'FPGA·MCU',
+    category: '대회',
     deadline: '2027-01-22',
     team_target: 4,
     team_current: 2,
     roles: ['FPGA/Verilog', '펌웨어/MCU'],
     level: '초보 환영',
     leader_name: '예시 리더',
-    leader_year: '2학년',
+    leader_year: '26학번',
     description: '예시 게시글입니다. 실제 모집 공고가 아닙니다.\n\n• 주제: CNN 추론 가속기 (Basys3 / Zybo 보드 사용)\n• 팀 구성: RTL 2명, 펌웨어 1명, 발표 1명 — 현재 2명, 2명 더 찾아요\n• 일정: 1월 중순 주말 합숙 1회 + 온라인 빌드업\n• 준비물: 개인 노트북 (Vivado 설치 가능한 사양)\n\nVerilog가 처음이어도 기초 문법부터 같이 정리하면서 진행할게요. 부담 없이 지원해 주세요!',
     status: 'recruiting',
     is_sample: true,
@@ -128,14 +154,14 @@ const SEED_POSTS = [
     id: 'seed-post-3',
     title: '온디바이스 AI 경진대회 — MCU 펌웨어 1명, AI 모델링 1명',
     host: '대학생 온디바이스 AI 경진대회 (예시)',
-    category: 'AI·SW',
+    category: '대회',
     deadline: '2027-02-06',
     team_target: 4,
     team_current: 2,
     roles: ['AI/SW', '펌웨어/MCU'],
     level: '전공 기초',
     leader_name: '예시 리더',
-    leader_year: '3학년',
+    leader_year: '25학번',
     description: '예시 게시글입니다. 실제 모집 공고가 아닙니다.\n\n• 주제: STM32 + 경량 CNN으로 센서 이상 감지\n• 역할: AI 모델 경량화(TFLite Micro) 1명, MCU 펌웨어(C) 1명\n• 일정: 주 1회 비대면 정기회의, 마감 2주 전부터 주 2회\n• 보상: 수상 시 상금 및 학회 활동 스탬프 인정\n\nPython 기초는 있고 임베디드를 좋아하는 분이면 딱 좋아요. 지원서에 하고 싶은 역할을 적어 주세요.',
     status: 'recruiting',
     is_sample: true,
@@ -146,14 +172,14 @@ const SEED_POSTS = [
     id: 'seed-post-4',
     title: '캠퍼스 문제해결 아이디어 공모전 — 기획·발표 2명',
     host: 'ERICA 창업 아이디어 공모전 (예시)',
-    category: '창업·아이디어',
+    category: '교외',
     deadline: '2027-02-20',
     team_target: 5,
     team_current: 3,
     roles: ['발표·기획', '디자인'],
     level: '초보 환영',
     leader_name: '예시 리더',
-    leader_year: '2학년',
+    leader_year: '26학번',
     description: '예시 게시글입니다. 실제 모집 공고가 아닙니다.\n\n• 아이디어: 캠퍼스 전동킥보드·자전거 충돌 알림 IoT 스티커\n• 필요한 역할: 사업계획·발표 기획 1명, 브랜딩·카드뉴스 디자인 1명\n• 일정: 주 1회 대면 회의 (제3공학관 B107 또는 중앙도서관 스터디룸)\n• 결과물: 8페이지 사업계획서 + 5분 피치덱\n\n아이디어만 있으면 정리하는 건 같이 해요. 기획·디자인에 관심 있는 분 환영합니다!',
     status: 'recruiting',
     is_sample: true,
@@ -164,14 +190,14 @@ const SEED_POSTS = [
     id: 'seed-post-5',
     title: 'ERICA 학술제 전시 부스 팀 — 회로 시연·디자인 모집',
     host: 'ERICA 전자공학부 학술제 (예시)',
-    category: '학술제·교내',
+    category: '교내',
     deadline: '2027-03-12',
     team_target: 5,
     team_current: 2,
     roles: ['회로설계', '디자인'],
     level: '초보 환영',
     leader_name: '예시 리더',
-    leader_year: '3학년',
+    leader_year: '25학번',
     description: '예시 게시글입니다. 실제 모집 공고가 아닙니다.\n\n• 전시 주제: MCU로 만든 인터랙티브 LED 배지 (30주년 기념)\n• 모집: 회로 설계 1명, 포스터·굿즈 디자인 1명, 부스 운영 도우미\n• 일정: 학술제 2주 전부터 주말 작업 2회, 당일 부스 운영\n• 준비물: 납땜 인두는 과방(B107)에 있어요!\n\n과방에서 같이 만들면서 준비해요. 첫 학술제 참여도 환영입니다!',
     status: 'recruiting',
     is_sample: true,
@@ -182,14 +208,14 @@ const SEED_POSTS = [
     id: 'seed-post-6',
     title: '2026 동계 IC 캡스톤 — 아날로그 비교기 팀 (모집 마감 예시)',
     host: '교내 IC 캡스톤 (예시)',
-    category: 'IC·반도체',
+    category: '대회',
     deadline: '2026-12-20',
     team_target: 3,
     team_current: 3,
     roles: ['회로설계', 'FPGA/Verilog'],
     level: '심화',
     leader_name: '예시 리더',
-    leader_year: '4학년',
+    leader_year: '24학번',
     description: '예시 게시글입니다. 마감된 게시글 화면을 보여 주기 위한 예시예요.\n\n• 주제: 12-bit SAR ADC 설계\n• 팀 구성: 3명 (모집 완료)\n• 기간: 2026.12 ~ 2027.01',
     status: 'closed',
     is_sample: true,
@@ -258,7 +284,7 @@ const SEED_NOTICES = [
 
 /* 27-1 확정 일정 (1/11 환영회는 보류 → 2/25 신환회 이후 조정중) */
 const SEED_EVENTS = [
-  { id: 'seed-ev-recurring', title: '히드라 줌스터디', starts_on: null, date_precision: 'month', date_label: '매달 상시', category: '상시', status: '진행중', status_note: null, description: '매달 한 번 줌으로 모여 공부한 내용과 관심 기술을 공유합니다.', sort_order: 0 },
+  { id: 'seed-ev-recurring', title: '히드라 디스코드 공부방', starts_on: null, date_precision: 'month', date_label: '24시간 상시', category: '상시', status: '진행중', status_note: null, description: '디스코드 공부방에서 24시간 상시 음성·화상으로 함께 공부해요. 지금 공부 중인 사람과 공부 시간이 실시간으로 연동됩니다.', sort_order: 0 },
   { id: 'seed-ev-01', title: '신입 새내기 환영회', starts_on: '2027-02-25', date_precision: 'day', date_label: null, category: '행사', status: '조정중', status_note: '2/25 신환회 이후', description: '2027학번 새내기 환영회는 2/25 신환회 이후로 조정 중이에요. 확정되면 공지로 안내됩니다.', sort_order: 1 },
   { id: 'seed-ev-02', title: '개강총회 (개총)', starts_on: '2027-03-09', date_precision: 'day', date_label: null, category: '행사', status: '예정', status_note: null, description: '27-1학기 개강총회. 시간과 장소는 추후 공지됩니다.', sort_order: 2 },
   { id: 'seed-ev-03', title: '히드라온 (멘토·멘티) 시작', starts_on: '2027-03-17', date_precision: 'day', date_label: null, category: '학술', status: '예정', status_note: null, description: '27-1학기 멘토·멘티 매칭을 시작합니다.', sort_order: 3 },
@@ -304,18 +330,18 @@ const SEED_TASKS = [
 const SEED_STUDIES = [
   { id: 'seed-study-1', name: 'MCU · FPGA 스터디', tag: '하드웨어', schedule: '주 1회 · 과방 B107 / 온라인', description: 'STM32·보드 실습과 Verilog(FPGA) 기초를 함께 진행하는 스터디예요. 처음이어도 기초 교재부터 차근차근 따라갑니다.', color: '#0038C7', sort_order: 1 },
   { id: 'seed-study-2', name: 'Digital IC 설계 스터디', tag: '회로 설계', schedule: '주 1회 · 온라인', description: '논리 합성, 타이밍, CMOS 회로 기초 등 Digital IC 설계 흐름을 배우고 간단한 모듈을 직접 설계해 봅니다.', color: '#165345', sort_order: 2 },
-  { id: 'seed-study-3', name: '히드라 줌스터디', tag: '매달 상시', schedule: '매달 · Zoom', description: '매달 한 번, 줌으로 모여 각자 공부한 내용이나 관심 기술을 짧게 공유하는 상시 스터디예요. 학회원 누구나 자유롭게 참여합니다.', color: '#5B2A86', sort_order: 3 },
-  { id: 'seed-study-4', name: '스꺼러 (운동부)', tag: '친목 · 운동', schedule: '비정기 · 농구 / 풋살 등', description: '스꺼러는 히드라의 운동부예요. 학회원끼리 가볍게 땀 흘리며 친해지는 시간을 가집니다.', color: '#C85A17', sort_order: 4 },
+  { id: 'seed-study-3', name: '히드라 디스코드 공부방', tag: '24시간 상시', schedule: '상시 · Discord', description: '디스코드 공부방에서 24시간 언제든 음성·화상으로 함께 공부하는 상시 스터디예요. 학회원 누구나 자유롭게 참여합니다.', color: '#5B2A86', sort_order: 3 },
+  { id: 'seed-study-4', name: '스꺼러 (운동부)', tag: '친목 · 운동', schedule: '비정기 · 러닝 / 헬스 / 스포츠 등', description: '스꺼러부는 히드라의 운동 모임이에요. 학회원끼리 가볍게 땀 흘리며 친해지는 시간을 가집니다.', color: '#C85A17', sort_order: 4 },
   { id: 'seed-study-5', name: '히드라온 (멘토·멘티)', tag: '3/17 시작', schedule: '3/17(수) 시작 · 학기 중', description: '27-1학기 멘토·멘티 프로그램이에요. 선배가 후배의 수업·진로 고민을 함께 나눠 줍니다.', color: '#8E2448', sort_order: 5 },
 ];
 
 /* 소모임 (스꺼러 · 독서클럽 · 줌공 · 번개) 설정 & 예시 데이터 — 실제 일정 아님 ([예시] 배지) */
 const CLUBS = {
   '스꺼러': {
-    color: '#C85A17', soft: '#FBEEE2', grad: 'linear-gradient(145deg, #8A3608 0%, #C85A17 58%, #E07B35 100%)', badge: 'HIDRA CLUBS · 운동', title: '스꺼러', sub: '운동 · 스꺼러 (친목·운동 모임)',
+    color: '#C85A17', soft: '#FBEEE2', grad: 'linear-gradient(145deg, #8A3608 0%, #C85A17 58%, #E07B35 100%)', badge: 'HIDRA CLUBS · 스꺼러부', title: '스꺼러부', sub: '친목·운동 모임 (스꺼러)',
     leads: '정태성(부장) · 김태희 · 문서연',
-    desc: '학회원 누구나 자유롭게 참여하는 운동 번개예요. 종목을 골라 참가 신청하거나 직접 번개를 열어 보세요.',
-    sports: ['러닝', '배드민턴', '풋살', '농구', '기타'],
+    desc: '스꺼러부는 학회원 누구나 자유롭게 참여하는 운동 번개예요. 러닝 · 헬스 · 스포츠 종목을 골라 참가 신청하거나 직접 번개를 열어 보세요.',
+    sports: ['러닝', '헬스', '스포츠', '기타'],
     boardTitle: '번개 · 운동 모집', formBtn: '번개 열기', notesTitle: '활동 기록 · 공지', noteFormBtn: '기록 · 공지 작성',
     emptyText: '이 종목의 번개가 없어요', emptySub: '다른 종목을 골라 보거나 첫 번개를 열어 보세요.',
     noteEmpty: '첫 운동 기록을 남겨 보세요.',
@@ -325,68 +351,96 @@ const CLUBS = {
   '독서클럽': {
     color: '#165345', soft: '#E2F2EB', grad: 'linear-gradient(145deg, #0E3A2F 0%, #165345 58%, #237A63 100%)', badge: 'HIDRA BOOK CLUB', title: '독서클럽', sub: 'HIDRA 독서 소모임',
     leads: '매달 한 권 · 함께 읽고 한 줄 평',
-    desc: '매달 한 권의 책을 함께 읽고 모여서 이야기해요. 읽고 난 뒤의 한 줄 평과 독서 노트를 자유롭게 남겨 주세요.',
+    desc: '매달 한 권의 책을 함께 읽고 모여서 이야기해요. 이달의 책과 모임 일정·공지는 임원진이 올리고, 학회원은 참가 신청과 한 줄 평 열람으로 함께해요.',
     sports: ['소설', '에세이', '전공·기술서', '인문·교양'],
     boardTitle: '이달의 책 · 독서 모임', formBtn: '책 픽 열기', notesTitle: '한 줄 평 · 독서 노트', noteFormBtn: '한 줄 평 · 노트 작성',
     emptyText: '이 분야의 책 픽이 없어요', emptySub: '다른 분야를 골라 보거나 첫 책 픽을 열어 보세요.',
     noteEmpty: '첫 한 줄 평을 남겨 보세요.',
-    formPlaceholder: '예: 이달의 책 《클린 코드》 함께 읽기', placePlaceholder: '예: 온라인 Zoom / 과방 B107',
+    formPlaceholder: '예: 이달의 책 《클린 코드》 함께 읽기', placePlaceholder: '예: 온라인 / 과방 B107',
     descPlaceholder: '책 소개, 읽는 범위, 모임 방식 등을 적어 주세요.', notePlaceholder: '한 줄 평이나 독서 노트를 적어 주세요.',
   },
+  /* v2.0 — 표시 라벨은 '디스코드 공부방' 으로 개편. DB 값(club = '줌공', sport = '줌스터디')은 기존 데이터 호환을 위해 그대로 유지 */
   '줌공': {
-    color: '#0038C7', soft: '#E8EFFF', grad: 'linear-gradient(145deg, #0B1B44 0%, #12307E 55%, #0038C7 100%)', badge: 'HIDRA ZOOM STUDY', title: '줌공 (줌스터디)', sub: '매달 상시 · 온라인',
-    leads: '매달 한 번 · Zoom 스터디',
-    desc: '매달 한 번 줌으로 모여 각자 공부한 내용과 관심 기술을 짧게 공유하는 상시 스터디예요. 언제든 참여 중 버튼으로 함께할 수 있어요.',
+    color: '#5865F2', soft: '#ECEEFF', grad: 'linear-gradient(145deg, #2B2F77 0%, #4549C9 55%, #5865F2 100%)', badge: 'HIDRA DISCORD STUDY', title: '디스코드 공부방', sub: '24시간 상시 음성·화상 스터디 (Discord 실시간 연동)',
+    leads: '24시간 상시 · Discord 실시간 연동',
+    desc: '디스코드 공부방에서 24시간 언제든 음성·화상으로 함께 공부해요. 지금 공부 중인 사람과 오늘의 공부 시간이 Discord 와 실시간으로 연동돼요.',
     sports: ['줌스터디'],
-    boardTitle: '다음 줌공 일정', formBtn: '줌공 일정 열기', notesTitle: '세션 메모 · 공지', noteFormBtn: '세션 메모 · 공지 작성',
-    emptyText: '예정된 줌공이 없어요', emptySub: '첫 줌공 일정을 열어 보세요.',
-    noteEmpty: '첫 세션 메모를 남겨 보세요.',
-    formPlaceholder: '예: 3월 줌공 · 2월 공부 공유', placePlaceholder: '예: Zoom 온라인',
-    descPlaceholder: '공유할 주제나 준비물을 적어 주세요.', notePlaceholder: '세션에서 공유한 내용을 메모해 주세요.',
+    boardTitle: '공부방 일정 · 이벤트', formBtn: '공부방 일정 열기', notesTitle: '공부방 공지 · 공부 기록', noteFormBtn: '공지 · 기록 작성',
+    emptyText: '예정된 공부방 일정이 없어요', emptySub: '첫 공부방 일정을 열어 보세요.',
+    noteEmpty: '첫 공부 기록을 남겨 보세요.',
+    formPlaceholder: '예: 3월 공부방 · 이번 주 공부 공유', placePlaceholder: '예: Discord 공부방 (온라인)',
+    descPlaceholder: '공유할 주제나 준비물을 적어 주세요.', notePlaceholder: '공부방에서 공유한 내용을 메모해 주세요.',
   },
   '번개': {
-    color: '#8E2448', soft: '#F8E6ED', grad: 'linear-gradient(145deg, #5E1730 0%, #8E2448 58%, #B2456D 100%)', badge: 'HIDRA SPONTANEOUS', title: '번개', sub: '즉흥 모임 · 밥약·카공·영화·산책',
-    leads: '밥약 · 카공 · 영화 · 산책 · 기타',
-    desc: '갑자기 생각난 약속을 바로 여는 즉흥 모임 게시판이에요. 밥약, 카공, 영화, 산책 무엇이든 자유롭게 열어 보세요.',
-    sports: ['밥약', '카공', '영화', '산책', '기타'],
+    color: '#8E2448', soft: '#F8E6ED', grad: 'linear-gradient(145deg, #5E1730 0%, #8E2448 58%, #B2456D 100%)', badge: 'HIDRA SPONTANEOUS', title: '번개', sub: '즉흥 모임 · 밥약·카공·노래방·산책',
+    leads: '밥약 · 카공 · 노래방 · 산책 · 기타',
+    desc: '갑자기 생각난 약속을 바로 여는 즉흥 모임 게시판이에요. 밥약, 카공, 노래방, 산책 무엇이든 자유롭게 열어 보세요.',
+    sports: ['밥약', '카공', '노래방', '산책', '기타'],
     boardTitle: '번개 모집', formBtn: '모임 열기', notesTitle: '번개 후기 · 공지', noteFormBtn: '후기 · 공지 작성',
     emptyText: '이 분류의 번개가 없어요', emptySub: '다른 분류를 골라 보거나 첫 모임을 열어 보세요.',
     noteEmpty: '첫 번개 후기를 남겨 보세요.',
     formPlaceholder: '예: 오늘 저녁 학식 같이 먹을 사람', placePlaceholder: '예: 학생회관 식당 앞',
     descPlaceholder: '만날 장소, 시간, 인원 등을 적어 주세요.', notePlaceholder: '번개 후기나 공지 내용을 적어 주세요.',
   },
+  /* v2.0 — 이벤트 게시판: 로그인한 학회원 누구나 글 작성 (족보·자료 / 밥약 / 자유·나눔). viewSport 에서 전용 뷰로 분기 */
+  '이벤트': {
+    color: '#8E2448', soft: '#F8E6ED', grad: 'linear-gradient(145deg, #5E1730 0%, #8E2448 58%, #B2456D 100%)', badge: 'HIDRA EVENT BOARD', title: '이벤트', sub: '족보·자료 · 밥약 · 자유 나눔 게시판',
+    leads: '누구나 글 올리기 · 연락은 로그인한 학회원에게만',
+    desc: '족보·자료를 구하거나 밥약 잡을 사람을 찾거나, 자유롭게 나눔 글을 올려요. 로그인한 학회원 누구나 글을 쓰고 연락할 수 있어요.',
+    sports: [], boardTitle: '이벤트 글', formBtn: '글 올리기', notesTitle: '', noteFormBtn: '',
+    emptyText: '아직 이벤트 글이 없어요', emptySub: '첫 글을 올려 보세요.', noteEmpty: '',
+    formPlaceholder: '', placePlaceholder: '', descPlaceholder: '', notePlaceholder: '',
+  },
 };
 const SPORTS = CLUBS['스꺼러'].sports;
 
+/* v2.0 — 클럽 표시 라벨 ('줌공' → '디스코드 공부방', 탭 약칭 '공부방'). DB 값(club)은 그대로 '줌공' 사용 */
+function clubLabel(k) { return k === '줌공' ? '디스코드 공부방' : k; }
+function clubTabLabel(k) { return k === '줌공' ? '공부방' : k; }
+function sportLabel(v) { return v === '줌스터디' ? '공부방' : v; }
+
 const SEED_SPORT_MEETUPS = [
   /* 스꺼러 */
-  { id: 'seed-sport-1', club: '스꺼러', sport: '러닝', title: '한강 저녁 러닝 5km 번개', meet_date: '2027-03-11', meet_time: '19:30', place: '한강공원 반포지구 (예시)', capacity: 6, joined_base: 3, description: '예시 번개입니다. 실제 일정이 아니에요.\n• 코스: 5km 천천히\n• 페이스: 말하면서 뛸 수 있는 속도\n• 준비물: 운동화, 물', is_sample: true, created_at: '2026-12-28T20:00:00+09:00' },
-  { id: 'seed-sport-2', club: '스꺼러', sport: '배드민턴', title: '교내 체육관 배드민턴 2시간', meet_date: '2027-03-18', meet_time: '18:00', place: 'ERICA 체육관 (예시)', capacity: 8, joined_base: 5, description: '예시 번개입니다. 실제 일정이 아니에요.\n• 라켓은 과방에 여분 있어요\n• 초보도 환영!', is_sample: true, created_at: '2026-12-27T13:00:00+09:00' },
-  { id: 'seed-sport-3', club: '스꺼러', sport: '풋살', title: '주말 풋살 3:3 번개', meet_date: '2027-03-21', meet_time: '15:00', place: '풋살장 (예시)', capacity: 6, joined_base: 4, description: '예시 번개입니다. 실제 일정이 아니에요.\n• 인원 맞춰서 팀 나눠요\n• 운동화만 있으면 돼요', is_sample: true, created_at: '2026-12-26T18:30:00+09:00' },
-  { id: 'seed-sport-4', club: '스꺼러', sport: '농구', title: '농구 반코트 3:3 (초보 환영)', meet_date: '2027-04-03', meet_time: '16:00', place: '교내 농구장 (예시)', capacity: 6, joined_base: 2, description: '예시 번개입니다. 실제 일정이 아니에요.\n• 가볍게 뛰고 싶은 분 환영\n• 공은 과방에 있어요', is_sample: true, created_at: '2026-12-25T10:00:00+09:00' },
+  { id: 'seed-sport-1', club: '스꺼러', sport: '러닝', title: '한강 저녁 러닝 5km 번개', meet_date: '2027-03-11', meet_time: '19:30', place: '한강공원 반포지구 (예시)', capacity: 6, joined_base: 3, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 일정이 아니에요.\n• 코스: 5km 천천히\n• 페이스: 말하면서 뛸 수 있는 속도\n• 준비물: 운동화, 물', is_sample: true, created_at: '2026-12-28T20:00:00+09:00' },
+  { id: 'seed-sport-2', club: '스꺼러', sport: '스포츠', title: '교내 체육관 스포츠 모임 2시간 (예시)', meet_date: '2027-03-18', meet_time: '18:00', place: 'ERICA 체육관 (예시)', capacity: 8, joined_base: 5, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 일정이 아니에요.\n• 종목은 모여서 정해요 (러닝·헬스·스포츠)\n• 초보도 환영!', is_sample: true, created_at: '2026-12-27T13:00:00+09:00' },
+  { id: 'seed-sport-3', club: '스꺼러', sport: '스포츠', title: '주말 스포츠 3:3 번개 (예시)', meet_date: '2027-03-21', meet_time: '15:00', place: '교내 운동장 (예시)', capacity: 6, joined_base: 4, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 일정이 아니에요.\n• 인원 맞춰서 팀 나눠요\n• 운동화만 있으면 돼요', is_sample: true, created_at: '2026-12-26T18:30:00+09:00' },
+  { id: 'seed-sport-4', club: '스꺼러', sport: '헬스', title: '헬스 · 스트레칭 같이 해요 (초보 환영, 예시)', meet_date: '2027-04-03', meet_time: '16:00', place: 'ERICA 체육관 (예시)', capacity: 6, joined_base: 2, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 일정이 아니에요.\n• 가볍게 몸 풀고 스트레칭해요\n• 실내화만 있으면 돼요', is_sample: true, created_at: '2026-12-25T10:00:00+09:00' },
   /* 독서클럽 */
-  { id: 'seed-book-1', club: '독서클럽', sport: '전공·기술서', title: '이달의 책 《클린 코드》 함께 읽기 (예시)', meet_date: '2027-03-15', meet_time: '21:00', place: '온라인 Zoom (예시)', capacity: 8, joined_base: 3, description: '예시 독서 모임입니다. 실제 일정이 아니에요.\n• 범위: 1~3장\n• 모임 전 한 줄 평 남기기', is_sample: true, created_at: '2026-12-28T18:00:00+09:00' },
-  { id: 'seed-book-2', club: '독서클럽', sport: '에세이', title: '이달의 책 《어떻게 살 것인가》 한 줄 평 (예시)', meet_date: '2027-04-12', meet_time: '21:00', place: '온라인 Zoom (예시)', capacity: 8, joined_base: 1, description: '예시 독서 모임입니다. 실제 일정이 아니에요.', is_sample: true, created_at: '2026-12-24T18:00:00+09:00' },
-  /* 줌공 */
-  { id: 'seed-zoom-1', club: '줌공', sport: '줌스터디', title: '1월 줌공 · 12월 공부 공유 (예시)', meet_date: '2027-01-16', meet_time: '21:00', place: 'Zoom 온라인', capacity: 20, joined_base: 5, zoom_link: 'https://zoom.us/j/00000000000', description: '예시 줌공입니다. 실제 일정이 아니에요. 매달 한 번 줌으로 모여 각자 공부한 내용을 짧게 공유해요.', is_sample: true, created_at: '2026-12-28T22:00:00+09:00' },
-  { id: 'seed-zoom-2', club: '줌공', sport: '줌스터디', title: '2월 줌공 · 싱글사이클 CPU 톺아보기 (예시)', meet_date: '2027-02-13', meet_time: '21:00', place: 'Zoom 온라인', capacity: 20, joined_base: 2, zoom_link: 'https://zoom.us/j/00000000000', description: '예시 줌공입니다. 실제 일정이 아니에요.', is_sample: true, created_at: '2026-12-20T22:00:00+09:00' },
+  { id: 'seed-book-1', club: '독서클럽', sport: '전공·기술서', title: '이달의 책 《클린 코드》 함께 읽기 (예시)', meet_date: '2027-03-15', meet_time: '21:00', place: '온라인 Zoom (예시)', capacity: 8, joined_base: 3, creator_name: '예시 회원', creator_year: '25학번', description: '예시 독서 모임입니다. 실제 일정이 아니에요.\n• 범위: 1~3장\n• 모임 전 한 줄 평 남기기', is_sample: true, created_at: '2026-12-28T18:00:00+09:00' },
+  { id: 'seed-book-2', club: '독서클럽', sport: '에세이', title: '이달의 책 《어떻게 살 것인가》 한 줄 평 (예시)', meet_date: '2027-04-12', meet_time: '21:00', place: '온라인 Zoom (예시)', capacity: 8, joined_base: 1, creator_name: '예시 회원', creator_year: '25학번', description: '예시 독서 모임입니다. 실제 일정이 아니에요.', is_sample: true, created_at: '2026-12-24T18:00:00+09:00' },
+  /* 디스코드 공부방 (DB 값 club = '줌공') */
+  { id: 'seed-zoom-1', club: '줌공', sport: '줌스터디', title: '1월 공부방 · 12월 공부 공유 (예시)', meet_date: '2027-01-16', meet_time: '21:00', place: 'Discord 공부방 (예시)', capacity: 20, joined_base: 5, creator_name: '예시 회원', creator_year: '25학번', zoom_link: 'https://discord.gg/example-invite (예시)', description: '예시 공부방 일정입니다. 실제 일정이 아니에요. 디스코드 공부방에서 각자 공부한 내용을 짧게 공유해요.', is_sample: true, created_at: '2026-12-28T22:00:00+09:00' },
+  { id: 'seed-zoom-2', club: '줌공', sport: '줌스터디', title: '2월 공부방 · 싱글사이클 CPU 톺아보기 (예시)', meet_date: '2027-02-13', meet_time: '21:00', place: 'Discord 공부방 (예시)', capacity: 20, joined_base: 2, creator_name: '예시 회원', creator_year: '25학번', zoom_link: 'https://discord.gg/example-invite (예시)', description: '예시 공부방 일정입니다. 실제 일정이 아니에요.', is_sample: true, created_at: '2026-12-20T22:00:00+09:00' },
   /* 번개 (즉흥 모임) */
-  { id: 'seed-imp-1', club: '번개', sport: '밥약', title: '개강 전 학식 같이 먹을 사람 (예시)', meet_date: '2027-03-05', meet_time: '12:30', place: '학생회관 식당 앞 (예시)', capacity: 4, joined_base: 2, description: '예시 번개입니다. 실제 약속이 아니에요. 가볍게 밥 먹고 헤어져요.', is_sample: true, created_at: '2026-12-28T12:00:00+09:00' },
-  { id: 'seed-imp-2', club: '번개', sport: '카공', title: '중앙도서관 카공 2시간 (예시)', meet_date: '2027-03-10', meet_time: '14:00', place: '중앙도서관 3층 (예시)', capacity: 5, joined_base: 1, description: '예시 번개입니다. 실제 약속이 아니에요. 조용히 각자 공부해요.', is_sample: true, created_at: '2026-12-27T12:00:00+09:00' },
-  { id: 'seed-imp-3', club: '번개', sport: '영화', title: '주말 영화 한 편 같이 (예시)', meet_date: '2027-03-13', meet_time: '18:00', place: '영화관 (예시)', capacity: 4, joined_base: 0, description: '예시 번개입니다. 실제 약속이 아니에요. 보고 싶은 영화는 같이 정해요.', is_sample: true, created_at: '2026-12-26T12:00:00+09:00' },
-  { id: 'seed-imp-4', club: '번개', sport: '산책', title: '저녁 캠퍼스 산책 30분 (예시)', meet_date: '2027-03-08', meet_time: '19:00', place: '제3공학관 로비 (예시)', capacity: 6, joined_base: 2, description: '예시 번개입니다. 실제 약속이 아니에요. 가볍게 걷고 이야기해요.', is_sample: true, created_at: '2026-12-25T12:00:00+09:00' },
+  { id: 'seed-imp-1', club: '번개', sport: '밥약', title: '개강 전 학식 같이 먹을 사람 (예시)', meet_date: '2027-03-05', meet_time: '12:30', place: '학생회관 식당 앞 (예시)', capacity: 4, joined_base: 2, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 약속이 아니에요. 가볍게 밥 먹고 헤어져요.', is_sample: true, created_at: '2026-12-28T12:00:00+09:00' },
+  { id: 'seed-imp-2', club: '번개', sport: '카공', title: '중앙도서관 카공 2시간 (예시)', meet_date: '2027-03-10', meet_time: '14:00', place: '중앙도서관 3층 (예시)', capacity: 5, joined_base: 1, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 약속이 아니에요. 조용히 각자 공부해요.', is_sample: true, created_at: '2026-12-27T12:00:00+09:00' },
+  { id: 'seed-imp-3', club: '번개', sport: '노래방', title: '주말 노래방 가실 분~ (예시)', meet_date: '2027-03-13', meet_time: '18:00', place: '노래방 (예시)', capacity: 4, joined_base: 0, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 약속이 아니에요. 부르고 싶은 노래는 같이 정해요.', is_sample: true, created_at: '2026-12-26T12:00:00+09:00' },
+  { id: 'seed-imp-4', club: '번개', sport: '산책', title: '저녁 캠퍼스 산책 30분 (예시)', meet_date: '2027-03-08', meet_time: '19:00', place: '제3공학관 로비 (예시)', capacity: 6, joined_base: 2, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 약속이 아니에요. 가볍게 걷고 이야기해요.', is_sample: true, created_at: '2026-12-25T12:00:00+09:00' },
 ];
 
 const SEED_SPORT_NOTES = [
   { id: 'seed-snote-1', club: '스꺼러', kind: '공지', title: '스꺼러 27-1 운동 번개 시작해요', body: '예시 공지입니다. 스꺼러는 학회원 누구나 자유롭게 참여하는 운동·친목 소모임이에요. 종목과 시간은 매번 번개로 열려요.', is_sample: true, created_at: '2026-12-28T09:00:00+09:00' },
-  { id: 'seed-snote-2', club: '스꺼러', kind: '기록', title: '26-2 스꺼러 풋살 번개 후기', body: '예시 기록입니다. 12명이 모여 2시간 동안 풋살을 했어요. 다음에는 농구도 열어 보려고 합니다.', is_sample: true, created_at: '2026-12-20T21:00:00+09:00' },
-  { id: 'seed-snote-3', club: '스꺼러', kind: '기록', title: '스꺼러 첫 배드민턴 모임', body: '예시 기록입니다. 라켓을 처음 잡아 본 학회원도 함께했어요.', is_sample: true, created_at: '2026-12-12T20:00:00+09:00' },
+  { id: 'seed-snote-2', club: '스꺼러', kind: '기록', title: '26-2 스꺼러 스포츠 번개 후기', body: '예시 기록입니다. 12명이 모여 2시간 동안 스포츠를 즐겼어요. 다음에는 러닝·헬스도 열어 보려고 합니다.', is_sample: true, created_at: '2026-12-20T21:00:00+09:00' },
+  { id: 'seed-snote-3', club: '스꺼러', kind: '기록', title: '스꺼러 첫 헬스 모임', body: '예시 기록입니다. 스트레칭을 처음 해 본 학회원도 함께했어요.', is_sample: true, created_at: '2026-12-12T20:00:00+09:00' },
   { id: 'seed-bnote-1', club: '독서클럽', kind: '공지', title: '독서클럽 27-1 운영 안내 (예시)', body: '예시 공지입니다. 매달 한 권을 정해 함께 읽고, 모임 전에 한 줄 평을 남겨요.', is_sample: true, created_at: '2026-12-28T10:00:00+09:00' },
   { id: 'seed-bnote-2', club: '독서클럽', kind: '기록', title: '《클린 코드》 1장 한 줄 평 (예시)', body: '예시 기록입니다. 이름 짓는 데 시간을 쓰는 것이 센스다 — 짧게, 의미 있게.', is_sample: true, created_at: '2026-12-22T22:00:00+09:00' },
-  { id: 'seed-znote-1', club: '줌공', kind: '공지', title: '줌공(줌스터디) 진행 방식 (예시)', body: '예시 공지입니다. 매달 한 번 줌으로 모여 각자 공부한 내용을 5분씩 공유해요. 참여 중 버튼으로 오늘 함께하는 사람을 알 수 있어요.', is_sample: true, created_at: '2026-12-28T11:00:00+09:00' },
-  { id: 'seed-znote-2', club: '줌공', kind: '기록', title: '1월 줌공 세션 메모 (예시)', body: '예시 메모입니다. Verilog always_ff와 blocking/non-blocking 차이를 다시 정리했어요.', is_sample: true, created_at: '2026-12-18T21:30:00+09:00' },
-  { id: 'seed-inote-1', club: '번개', kind: '공지', title: '번개 게시판 이용 안내 (예시)', body: '예시 공지입니다. 밥약·카공·영화·산책 등 즉흥 모임을 자유롭게 열어 보세요. 참가 신청은 로그인 후 가능해요.', is_sample: true, created_at: '2026-12-28T12:30:00+09:00' },
+  { id: 'seed-znote-1', club: '줌공', kind: '공지', title: '디스코드 공부방 이용 안내 (예시)', body: '예시 공지입니다. 디스코드 공부방에서 24시간 언제든 함께 공부해요. 지금 공부 중인 사람과 공부 시간은 Discord 실시간 연동으로 보여요.', is_sample: true, created_at: '2026-12-28T11:00:00+09:00' },
+  { id: 'seed-znote-2', club: '줌공', kind: '기록', title: '1월 공부방 기록 (예시)', body: '예시 메모입니다. Verilog always_ff와 blocking/non-blocking 차이를 다시 정리했어요.', is_sample: true, created_at: '2026-12-18T21:30:00+09:00' },
+  { id: 'seed-inote-1', club: '번개', kind: '공지', title: '번개 게시판 이용 안내 (예시)', body: '예시 공지입니다. 밥약·카공·노래방·산책 등 즉흥 모임을 자유롭게 열어 보세요. 참가 신청은 로그인 후 가능해요.', is_sample: true, created_at: '2026-12-28T12:30:00+09:00' },
 ];
+
+/* v2.0 이벤트 게시판 예시 3개 ([예시] 배지 · 가상의 연락처 · 실제 인적 정보 아님) */
+const SEED_EVENT_POSTS = [
+  { id: 'seed-event-1', tag: '족보·자료', title: '25학번 전자기학1 공부/자료 같이 볼 분 구해요 (예시)', body: '예시 게시글입니다. 과목 기출·족보 자료를 같이 정리하면서 시험 대비 같이 할 분을 찾아요. (실제 연락처가 아닌 예시예요)', author_name: '예시 작성자', author_year: '25학번', author_member_id: null, status: 'open', is_sample: true, created_at: '2026-12-29T20:10:00+09:00' },
+  { id: 'seed-event-2', tag: '밥약', title: '개강 첫 주 에리카 정문 밥약 잡을 사람~ (예시)', body: '예시 게시글입니다. 개강 첫 주에 학식/정문 맛집 같이 먹을 사람 구해요. 부담 없이 연락 주세요! (실제 연락처가 아닌 예시예요)', author_name: '예시 작성자', author_year: '26학번', author_member_id: null, status: 'open', is_sample: true, created_at: '2026-12-29T12:40:00+09:00' },
+  { id: 'seed-event-3', tag: '자유·나눔', title: '전공 책 필요하신 분 계세요? (예시 · 마감)', body: '예시 게시글입니다. 26-2 때 본 전공 책 나눔해요. 이미 나눔 마감된 예시 글이에요.', author_name: '예시 작성자', author_year: '24학번', author_member_id: null, status: 'closed', is_sample: true, created_at: '2026-12-27T18:05:00+09:00' },
+];
+
+const SEED_EVENT_CONTACTS = {
+  'seed-event-1': { contact_type: '오픈카톡', contact_value: '예시 오픈카톡 링크 (예시)' },
+  'seed-event-2': { contact_type: '카톡 ID', contact_value: 'example_kakao_id (예시)' },
+  'seed-event-3': { contact_type: '기타', contact_value: '과방 B107 (예시)' },
+};
 
 /* 익명 게시판 예시 (이름·학번 없음) */
 const SEED_ANON_POSTS = [
@@ -436,6 +490,11 @@ const LS = {
   stampCodes: LS_PREFIX + '_stamp_codes_v1',
   stampClaims: LS_PREFIX + '_stamp_claims_v1',
   settings: LS_PREFIX + '_settings_v1',
+  roster: LS_PREFIX + '_roster_v1',
+  execCodes: LS_PREFIX + '_exec_invite_codes_v1',
+  eventBoardPosts: LS_PREFIX + '_event_board_posts_v1',
+  eventBoardContacts: LS_PREFIX + '_event_board_contacts_v1',
+  notifications: LS_PREFIX + '_notifications_v1',
 };
 const SESSION_DAYS = 365;
 
@@ -550,6 +609,23 @@ function formatPhone(v) {
   return d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7);
 }
 function isValidPhone(v) { return /^01[016789]\d{7,8}$/.test(normalizePhone(v)); }
+
+/* v2.0 — 학번 정규화 · 이름 공백 정리 · 임원진 초대 코드 힌트/생성 */
+function normalizeStudentId(v) { return String(v == null ? '' : v).replace(/\D/g, '').slice(0, 12); }
+function collapseSpaces(v) { return String(v == null ? '' : v).trim().replace(/\s+/g, ' '); }
+function codeHintFor(code) { const c = String(code || '').trim().toUpperCase(); return c.slice(0, 4) + '-····' + c.slice(-4); }
+function generateExecCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let raw = '';
+  try {
+    const arr = new Uint8Array(8);
+    window.crypto.getRandomValues(arr);
+    for (let i = 0; i < 8; i++) raw += chars[arr[i] % chars.length];
+  } catch (e) {
+    for (let i = 0; i < 8; i++) raw += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return 'HDEX-' + raw.slice(0, 4) + '-' + raw.slice(4, 8);
+}
 
 /* 임원진 콘솔용 전화번호 마스킹 (예: 010-****-1234 · 전체 번호는 표시하지 않음) */
 function maskPhone(v) {
@@ -679,6 +755,72 @@ function randomHex(bytes) {
   }
 }
 
+/* ---------- v2.0 데모 체험용 명부 · 계정 (전부 가상의 예시 데이터 — 실제 인적 정보 아님) ---------- */
+const DEMO_SEED_MEMBERS = [
+  { id: 'demo-member-0000', student_id: '2025000000', name: '대표(예시)', phone: '01000000000', role: 'executive', is_owner: true, password: 'exec1234', dept: '', house: 'VOLT' },
+  { id: 'demo-member-0001', student_id: '2025000001', name: '김도윤(예시)', phone: '01000000001', role: 'member', password: '123456', dept: '기획부', house: 'FLUX' },
+  { id: 'demo-member-0003', student_id: '2025000003', name: '박지훈(예시)', phone: '01000000003', role: 'member', password: '123456', dept: '총무부', house: 'VOLT' },
+  { id: 'demo-member-0004', student_id: '2025000004', name: '최수아(예시)', phone: '01000000004', role: 'member', password: '', reset_required: true, dept: '스꺼러', house: 'GATE' },
+];
+
+const DEMO_SEED_ROSTER = [
+  { id: 'demo-roster-0000', student_id: '2025000000', name: '대표(예시)', phone: '01000000000', memo: '대표(오너) · 예시', house: 'VOLT', status: 'registered', member_id: 'demo-member-0000', reset_requested: false },
+  { id: 'demo-roster-0001', student_id: '2025000001', name: '김도윤(예시)', phone: '01000000001', memo: '27-1 기획부 (예시)', house: 'FLUX', status: 'registered', member_id: 'demo-member-0001', reset_requested: false },
+  { id: 'demo-roster-0002', student_id: '2025000002', name: '이서연(예시)', phone: '01000000002', memo: '27-1 홍보부 (예시)', house: 'GATE', status: 'unregistered', member_id: null, reset_requested: false },
+  { id: 'demo-roster-0003', student_id: '2025000003', name: '박지훈(예시)', phone: '01000000003', memo: '27-1 총무부 (예시)', house: 'VOLT', status: 'registered', member_id: 'demo-member-0003', reset_requested: true, reset_note: '폰 바꿔서 비번 까먹었어요' },
+  { id: 'demo-roster-0004', student_id: '2025000004', name: '최수아(예시)', phone: '01000000004', memo: '27-1 스꺼러 (예시)', house: 'FLUX', status: 'reset_pending', member_id: 'demo-member-0004', reset_requested: false, reset_approved_by: '대표(예시)' },
+];
+
+async function seedDemoDirectory() {
+  const has = function (k) { try { return localStorage.getItem(k) !== null; } catch (e) { return true; } };
+  const write = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ignore */ } };
+  const now = Date.now();
+  const iso = function (h) { return new Date(now - h * 3600000).toISOString(); };
+
+  if (!has(LS.members)) {
+    const members = [];
+    for (let i = 0; i < DEMO_SEED_MEMBERS.length; i++) {
+      const s = DEMO_SEED_MEMBERS[i];
+      const salt = randomHex(16);
+      const pw = s.reset_required ? ('reset-' + randomHex(12)) : s.password;
+      members.push({
+        id: s.id, phone: s.phone, password_hash: await hashPassword(pw, salt), password_salt: salt,
+        name: s.name, student_id: s.student_id, dept: s.dept || '', role: s.role || 'member',
+        house: s.house || null,
+        is_owner: !!s.is_owner, show_phone: false, password_reset_required: !!s.reset_required,
+        created_at: iso(72 + i), updated_at: iso(72 + i),
+      });
+    }
+    write(LS.members, members);
+  }
+  if (!has(LS.roster)) {
+    write(LS.roster, DEMO_SEED_ROSTER.map(function (r, i) {
+      return {
+        id: r.id, student_id: r.student_id, name: r.name, phone: r.phone, memo: r.memo || '',
+        house: r.house || null,
+        status: r.status, member_id: r.member_id || null,
+        registered_at: r.status === 'unregistered' ? null : iso(48 + i),
+        reset_requested: !!r.reset_requested,
+        reset_requested_at: r.reset_requested ? iso(12) : null,
+        reset_note: r.reset_note || null,
+        reset_approved_at: r.status === 'reset_pending' ? iso(6) : null,
+        reset_approved_by: r.reset_approved_by || null,
+        created_by: '데모 시드', created_at: iso(96 + i), updated_at: iso(6 + i),
+      };
+    }));
+  }
+  if (!has(LS.execCodes)) {
+    const code = String(CONFIG.DEMO_EXEC_INVITE_CODE || 'EXEC-DEMO-1');
+    const salt = randomHex(16);
+    write(LS.execCodes, [{
+      id: 'demo-exec-code-0001', code_hash: await hashPassword(code, salt), code_salt: salt,
+      code_hint: codeHintFor(code), label: '데모 체험용 임원진 코드', expires_at: null,
+      used_by_member_id: null, used_by_name: '', used_at: null, revoked: false,
+      created_by: '데모 시드', created_at: iso(24),
+    }]);
+  }
+}
+
 /* 텍스트 안전 링크 처리: http(s) URL 만 클릭 가능 */
 function linkify(text) {
   const s = String(text == null ? '' : text);
@@ -716,6 +858,7 @@ class DemoStore {
     try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* ignore */ }
   }
   async init() {
+    await seedDemoDirectory(); /* v2.0 — 명부 · 데모 계정 · 임원진 초대 코드 시드 (없을 때만) */
     if (localStorage.getItem(LS.posts) === null) this.write(LS.posts, SEED_POSTS);
     if (localStorage.getItem(LS.notices) === null) this.write(LS.notices, SEED_NOTICES);
     if (localStorage.getItem(LS.events) === null) this.write(LS.events, SEED_EVENTS);
@@ -745,6 +888,11 @@ class DemoStore {
     }
     if (localStorage.getItem(LS.stampClaims) === null) this.write(LS.stampClaims, []);
     if (localStorage.getItem(LS.settings) === null) this.write(LS.settings, {});
+    if (localStorage.getItem(LS.roster) === null) this.write(LS.roster, []);
+    if (localStorage.getItem(LS.execCodes) === null) this.write(LS.execCodes, []);
+    if (localStorage.getItem(LS.eventBoardPosts) === null) this.write(LS.eventBoardPosts, SEED_EVENT_POSTS);
+    if (localStorage.getItem(LS.eventBoardContacts) === null) this.write(LS.eventBoardContacts, SEED_EVENT_CONTACTS);
+    if (localStorage.getItem(LS.notifications) === null) this.write(LS.notifications, []);
   }
   async listPosts() { return this.read(LS.posts, []); }
   async listNotices() { return this.read(LS.notices, []); }
@@ -752,64 +900,126 @@ class DemoStore {
   async listStudies() { return this.read(LS.studies, []); }
   async listEventTasks() { return this.read(LS.tasks, []); }
 
-  /* ----- 계정 (데모 모드 · 비밀번호는 SHA-256 해시로만 저장) ----- */
+  /* ----- 계정 v2.0 (학번 명부 기반 · 데모 모드 · 비밀번호는 SHA-256 해시로만 저장) ----- */
   _publicMember(m) {
     return {
       id: m.id, name: m.name || '', student_id: m.student_id || '', dept: m.dept || '',
+      house: m.house || '',
       role: m.role || 'member', show_phone: !!m.show_phone, phone: m.phone || '',
-      created_at: m.created_at || '',
+      is_owner: !!m.is_owner, created_at: m.created_at || '',
     };
   }
   _findMember(id) {
     return this.read(LS.members, []).filter(function (m) { return m.id === id; })[0] || null;
   }
-  /* 데모 모드 설정 (가입코드·임원진 코드 해시) — 평문 코드는 저장하지 않음 */
-  _settings() { return this.read(LS.settings, {}); }
-  _saveSettings(s) { this.write(LS.settings, s); }
-  async _checkCode(kind, input, fallback) {
-    const s = this._settings();
-    if (s[kind + '_hash'] && s[kind + '_salt']) {
-      return await verifyPassword(String(input || '').trim(), s[kind + '_salt'], s[kind + '_hash']);
-    }
-    const b = String(fallback || '').trim().toUpperCase();
-    return !!b && String(input || '').trim().toUpperCase() === b;
-  }
   _requireExec() {
     if (!isExecutive()) throw new Error('forbidden');
     return state.memberObj;
   }
-  async register(p) {
-    const a = String(p.club_code || '').trim();
-    const codeOk = await this._checkCode('member_code', a, CONFIG.DEMO_CODE);
-    if (!codeOk) throw new Error('invalid_member_code');
-    const phone = normalizePhone(p.phone);
-    if (!isValidPhone(phone)) throw new Error('invalid_phone');
-    const name = String(p.name || '').trim();
-    if (name.length < 1) throw new Error('invalid_name');
-    if (!p.password || String(p.password).length < 8) throw new Error('weak_password');
-    const members = this.read(LS.members, []);
-    if (members.some(function (m) { return m.phone === phone; })) throw new Error('phone_taken');
-    const salt = randomHex(16);
-    const hash = await hashPassword(p.password, salt);
-    const member = {
-      id: uid(), phone: phone, password_hash: hash, password_salt: salt,
-      name: name.slice(0, 20), student_id: String(p.student_id || '').trim().slice(0, 16),
-      dept: '', role: 'member', show_phone: false, created_at: new Date().toISOString(),
-    };
-    members.push(member);
-    this.write(LS.members, members);
-    const token = await this._newSession(member.id);
-    return { token: token, member: this._publicMember(member) };
+  /* v2.0: 공지 · 행사 · 체크리스트 · 모임 공지 · 독서클럽 모임은 임원진만 (일반 어플은 읽기 전용) */
+  _requireExecContent() {
+    if (!isExecutive()) throw new Error('forbidden');
+    return state.memberObj;
   }
-  async login(phone, password) {
-    const digits = normalizePhone(phone);
+  async loginMemberByStudentId(studentId, password) {
+    const sid = normalizeStudentId(studentId);
+    if (!sid) throw new Error('invalid_credentials');
+    const roster = this.read(LS.roster, []);
+    const r = roster.filter(function (x) { return x.student_id === sid; })[0] || null;
+    if (r) {
+      if (r.status === 'reset_pending') throw new Error('password_reset_required');
+      if (r.status === 'unregistered') throw new Error('not_registered');
+    }
     const members = this.read(LS.members, []);
-    const m = members.filter(function (x) { return x.phone === digits; })[0];
+    const m = members.filter(function (x) { return String(x.student_id || '') === sid; })[0];
     if (!m) throw new Error('invalid_credentials');
+    if (m.password_reset_required) throw new Error('password_reset_required');
     const ok = await verifyPassword(password, m.password_salt, m.password_hash);
     if (!ok) throw new Error('invalid_credentials');
     const token = await this._newSession(m.id);
     return { token: token, member: this._publicMember(m) };
+  }
+  async claimRosterMember(p) {
+    const sid = normalizeStudentId(p.student_id);
+    const nm = collapseSpaces(p.name);
+    const phone = normalizePhone(p.phone);
+    const pw = String(p.password || '');
+    if (pw.length < 6) throw new Error('weak_password');
+    const roster = this.read(LS.roster, []);
+    const r = roster.filter(function (x) { return x.student_id === sid; })[0];
+    if (!r || r.name !== nm || r.phone !== phone) throw new Error('roster_not_found');
+    if (r.status === 'registered') throw new Error('already_registered');
+    const members = this.read(LS.members, []);
+    let m = r.member_id ? members.filter(function (x) { return x.id === r.member_id; })[0] : null;
+    if (!m) {
+      m = members.filter(function (x) { return String(x.student_id || '') === sid; })[0] || null;
+      if (!m) {
+        const byPhone = members.filter(function (x) { return x.phone === phone; })[0] || null;
+        if (byPhone) {
+          if ((byPhone.student_id && byPhone.student_id !== sid) || (!byPhone.password_reset_required && String(byPhone.name || '').trim() !== nm)) throw new Error('phone_taken');
+          m = byPhone;
+        }
+      }
+    }
+    const nowIso = new Date().toISOString();
+    if (m) {
+      if (members.some(function (x) { return x.student_id === sid && x.id !== m.id; })) throw new Error('student_id_taken');
+      if (members.some(function (x) { return x.phone === phone && x.id !== m.id; })) throw new Error('phone_taken');
+      const salt = randomHex(16);
+      m.password_salt = salt;
+      m.password_hash = await hashPassword(pw, salt);
+      m.password_reset_required = false;
+      m.student_id = sid;
+      m.name = nm.slice(0, 20);
+      m.phone = phone;
+      if (p.dept) m.dept = String(p.dept).trim();
+      if (r.house) m.house = r.house; /* v2.0 — 명부에 배정된 HOUSE 연동 */
+      m.updated_at = nowIso;
+    } else {
+      const salt = randomHex(16);
+      m = {
+        id: uid(), phone: phone, password_hash: await hashPassword(pw, salt), password_salt: salt,
+        name: nm.slice(0, 20), student_id: sid, dept: String(p.dept || '').trim(), house: r.house || null, role: 'member', is_owner: false,
+        show_phone: false, password_reset_required: false, created_at: nowIso, updated_at: nowIso,
+      };
+      members.push(m);
+    }
+    this.write(LS.members, members);
+    roster.forEach(function (x) {
+      if (x.id === r.id) {
+        x.status = 'registered';
+        x.member_id = m.id;
+        x.registered_at = x.registered_at || nowIso;
+        x.reset_requested = false;
+        x.reset_requested_at = null;
+        x.reset_note = null;
+        x.updated_at = nowIso;
+      }
+    });
+    this.write(LS.roster, roster);
+    const token = await this._newSession(m.id);
+    return { token: token, member: this._publicMember(m) };
+  }
+  async requestPasswordReset(p) {
+    const sid = normalizeStudentId(p.student_id);
+    const nm = collapseSpaces(p.name);
+    const phone = normalizePhone(p.phone);
+    const roster = this.read(LS.roster, []);
+    const r = roster.filter(function (x) { return x.student_id === sid; })[0];
+    if (!r || r.name !== nm || r.phone !== phone) throw new Error('roster_mismatch');
+    if (r.status === 'unregistered') throw new Error('not_registered');
+    if (r.status === 'reset_pending') return { ok: true, already_reset: true };
+    const nowIso = new Date().toISOString();
+    roster.forEach(function (x) {
+      if (x.id === r.id) {
+        x.reset_requested = true;
+        x.reset_requested_at = nowIso;
+        x.reset_note = String(p.note || '').trim().slice(0, 200) || null;
+        x.updated_at = nowIso;
+      }
+    });
+    this.write(LS.roster, roster);
+    return { ok: true };
   }
   async _newSession(memberId) {
     const token = randomHex(32);
@@ -845,19 +1055,27 @@ class DemoStore {
   async updateMemberProfile(token, data) {
     const me = await this.getSession(token);
     if (!me) throw new Error('invalid_session');
+    /* v2.0 — 이름 · 학번 · 전화번호는 임원진 명부에서만 바뀝니다 (회원은 수정 불가). house · dept · show_phone 만 허용 */
+    const house = data.house == null ? null : String(data.house).trim().toUpperCase();
+    if (house && HOUSES.indexOf(house) < 0) throw new Error('invalid_house');
     const members = this.read(LS.members, []);
     let out = null;
     members.forEach(function (m) {
       if (m.id === me.id) {
-        if (data.name != null) m.name = String(data.name).trim().slice(0, 20);
-        if (data.student_id != null) m.student_id = String(data.student_id).trim().slice(0, 16);
         if (data.dept != null) m.dept = String(data.dept).trim();
+        if (data.house != null) m.house = house || null;
         if (data.show_phone != null) m.show_phone = !!data.show_phone;
+        m.updated_at = new Date().toISOString();
         out = m;
       }
     });
     this.write(LS.members, members);
     if (!out) throw new Error('not_found');
+    if (data.house != null) {
+      const roster = this.read(LS.roster, []);
+      roster.forEach(function (r) { if (r.member_id === out.id) r.house = out.house || null; });
+      this.write(LS.roster, roster);
+    }
     return this._publicMember(out);
   }
   _setShowPhone(memberId, show) {
@@ -877,7 +1095,8 @@ class DemoStore {
       title: p.title, host: p.host, category: p.category, deadline: p.deadline,
       team_target: p.team_target, team_current: p.team_current,
       roles: p.roles || [], level: p.level,
-      leader_name: p.leader_name, leader_year: p.leader_year,
+      leader_name: me ? (me.name || p.leader_name || '') : (p.leader_name || ''),
+      leader_year: me ? (formatYearTag(me.student_id) || '') : (p.leader_year || ''),
       description: p.description, contact_info: p.contact_info,
       status: 'recruiting', is_sample: false,
       created_at: new Date().toISOString(),
@@ -905,6 +1124,7 @@ class DemoStore {
     let apps = this.read(LS.applications, []);
     apps = apps.filter(function (a) { return a.post_id !== postId; });
     this.write(LS.applications, apps);
+    this.write(LS.notifications, this.read(LS.notifications, []).filter(function (n) { return n.related_post_id !== postId; }));
     return true;
   }
   async getContact(postId) {
@@ -944,7 +1164,47 @@ class DemoStore {
     };
     apps.unshift(app);
     this.write(LS.applications, apps);
+    /* v2.0 — 모집글 작성자에게 인앱 알림 1건 (지원자 이름 · 분야 · 학번 · 연락처). 본인 지원은 제외 */
+    if (post.owner_member_id && me && post.owner_member_id !== me.id) {
+      const rolePart = app.role ? (' (' + app.role + ')') : '';
+      const sidPart = app.student_id ? (' · ' + app.student_id) : '';
+      const body = post.title + ' — ' + (app.name || '지원자') + rolePart + sidPart + ' · 연락처: ' + (app.contact_info || '연락처 미기재');
+      const notifs = this.read(LS.notifications, []);
+      notifs.unshift({
+        id: uid(), recipient_member_id: post.owner_member_id, kind: 'application',
+        title: '새 팀원 지원이 왔어요', body: body.slice(0, 500),
+        related_post_id: post.id, related_app_id: app.id, is_read: false,
+        created_at: new Date().toISOString(),
+      });
+      this.write(LS.notifications, notifs);
+    }
     return app;
+  }
+  /* ----- 인앱 알림 (v2.0) ----- */
+  async listMyNotifications() {
+    const me = state.memberObj || null;
+    if (!state.member || !me) return { unread_count: 0, items: [] };
+    const mine = this.read(LS.notifications, []).filter(function (n) { return n.recipient_member_id === me.id; })
+      .slice().sort(function (a, b) { return String(b.created_at || '').localeCompare(String(a.created_at || '')); });
+    const items = mine.slice(0, 50).map(function (n) {
+      return {
+        id: n.id, kind: n.kind || 'application', title: n.title, body: n.body,
+        related_post_id: n.related_post_id || null, related_app_id: n.related_app_id || null,
+        is_read: !!n.is_read, created_at: n.created_at,
+      };
+    });
+    return { unread_count: mine.filter(function (n) { return !n.is_read; }).length, items: items };
+  }
+  async markNotificationsRead(notificationId) {
+    const me = state.memberObj || null;
+    if (!state.member || !me) throw new Error('invalid_session');
+    const all = this.read(LS.notifications, []);
+    all.forEach(function (n) {
+      if (n.recipient_member_id !== me.id) return;
+      if (!notificationId || n.id === notificationId) n.is_read = true;
+    });
+    this.write(LS.notifications, all);
+    return { ok: true, unread_count: all.filter(function (n) { return n.recipient_member_id === me.id && !n.is_read; }).length };
   }
   async listApplications(postId) {
     const self = this;
@@ -995,8 +1255,9 @@ class DemoStore {
     return true;
   }
 
-  /* ----- 공지 ----- */
+  /* ----- 공지 · 행사 · 체크리스트 (v2.0: 임원진 전용 — 일반 어플에서는 읽기만) ----- */
   async createNotice(p) {
+    this._requireExecContent();
     const notices = this.read(LS.notices, []);
     const notice = {
       id: uid(), category: p.category, title: p.title, body: p.body,
@@ -1009,13 +1270,15 @@ class DemoStore {
     return notice;
   }
   async deleteNotice(id) {
+    this._requireExecContent();
     const notices = this.read(LS.notices, []).filter(function (n) { return n.id !== id; });
     this.write(LS.notices, notices);
     return true;
   }
 
-  /* ----- 행사 진행판 ----- */
+  /* ----- 행사 진행판 (v2.0: 체크리스트·상태 변경은 임원진 전용) ----- */
   async createEventTask(eventId, title) {
+    this._requireExecContent();
     const tasks = this.read(LS.tasks, []);
     let maxSort = 0;
     tasks.forEach(function (t) { if (t.event_id === eventId && (t.sort_order || 0) > maxSort) maxSort = t.sort_order || 0; });
@@ -1025,6 +1288,7 @@ class DemoStore {
     return task;
   }
   async setEventTaskDone(taskId, done) {
+    this._requireExecContent();
     const tasks = this.read(LS.tasks, []);
     let found = null;
     tasks.forEach(function (t) { if (t.id === taskId) { t.done = !!done; found = t; } });
@@ -1033,11 +1297,13 @@ class DemoStore {
     return found;
   }
   async deleteEventTask(taskId) {
+    this._requireExecContent();
     const tasks = this.read(LS.tasks, []).filter(function (t) { return t.id !== taskId; });
     this.write(LS.tasks, tasks);
     return true;
   }
   async setEventStatus(eventId, status) {
+    this._requireExecContent();
     const events = this.read(LS.events, []);
     let found = null;
     events.forEach(function (e) { if (e.id === eventId) { e.status = status; found = e; } });
@@ -1192,6 +1458,8 @@ class DemoStore {
       .map(function (r) { return r.meetup_id; });
   }
   async createSportMeetup(p) {
+    /* v2.0 — 독서클럽 모임은 임원진만 열 수 있어요. (스꺼러 · 줌공 · 번개는 학회원도 가능) */
+    if ((p.club || '스꺼러') === '독서클럽' && !isExecutive()) throw new Error('forbidden');
     const list = this.read(LS.sportMeetups, []);
     const me = state.memberObj || null;
     const item = {
@@ -1199,7 +1467,8 @@ class DemoStore {
       meet_date: p.meet_date, meet_time: p.meet_time,
       place: p.place, capacity: p.capacity, joined_base: 1, description: p.description || '',
       zoom_link: p.zoom_link || '', is_sample: false,
-      creator_name: me ? me.name : '', creator_member_id: me ? me.id : null,
+      creator_name: me ? me.name : '', creator_year: me ? formatYearTag(me.student_id) : '',
+      creator_member_id: me ? me.id : null,
       created_at: new Date().toISOString(),
     };
     list.unshift(item);
@@ -1207,11 +1476,82 @@ class DemoStore {
     return item;
   }
   async createSportNote(p) {
+    this._requireExecContent(); /* v2.0 — 모임 공지·기록은 임원진 전용 */
     const list = this.read(LS.sportNotes, []);
     const item = { id: uid(), club: p.club || '스꺼러', kind: p.kind, title: p.title, body: p.body, is_sample: false, created_at: new Date().toISOString() };
     list.unshift(item);
     this.write(LS.sportNotes, list);
     return item;
+  }
+  /* ----- 이벤트 게시판 (v2.0 — 로그인한 학회원 누구나 글 작성 · 연락처는 공개 글에 없음) ----- */
+  async listEventBoardPosts(tag) {
+    const list = this.read(LS.eventBoardPosts, []);
+    const t = String(tag || '').trim();
+    return list.filter(function (p) { return !t || t === '전체' || p.tag === t; })
+      .slice().sort(function (a, b) { return String(b.created_at || '').localeCompare(String(a.created_at || '')); });
+  }
+  async createEventBoardPost(p) {
+    if (!state.member || !state.memberObj) throw new Error('invalid_session');
+    const me = state.memberObj;
+    const posts = this.read(LS.eventBoardPosts, []);
+    const nowIso = new Date().toISOString();
+    const sid = String(me.student_id || '');
+    const post = {
+      id: uid(), tag: p.tag, title: String(p.title || '').trim().slice(0, 80), body: String(p.body || '').trim().slice(0, 1500),
+      author_name: me.name || '학회원',
+      author_year: /^\d{4}/.test(sid) ? (sid.slice(2, 4) + '학번') : '',
+      author_member_id: me.id, status: 'open', is_sample: false, created_at: nowIso, updated_at: nowIso,
+    };
+    posts.unshift(post);
+    this.write(LS.eventBoardPosts, posts);
+    const contacts = this.read(LS.eventBoardContacts, {});
+    contacts[post.id] = { contact_type: p.contact_type || '카톡 ID', contact_value: String(p.contact_value || '').trim().slice(0, 120) };
+    this.write(LS.eventBoardContacts, contacts);
+    return post;
+  }
+  async getEventBoardContact(postId) {
+    if (!state.member || !state.memberObj) throw new Error('invalid_session');
+    const contacts = this.read(LS.eventBoardContacts, {});
+    const c = contacts[postId];
+    if (!c) throw new Error('not_found');
+    return { contact_type: c.contact_type, contact_value: c.contact_value };
+  }
+  async updateEventBoardPostStatus(postId, status) {
+    if (!state.member || !state.memberObj) throw new Error('invalid_session');
+    if (status !== 'open' && status !== 'closed') throw new Error('invalid_status');
+    const posts = this.read(LS.eventBoardPosts, []);
+    const found = posts.filter(function (p) { return p.id === postId; })[0] || null;
+    if (!found) throw new Error('not_found');
+    if (!(found.author_member_id === state.memberObj.id || isExecutive())) throw new Error('forbidden');
+    found.status = status;
+    found.updated_at = new Date().toISOString();
+    this.write(LS.eventBoardPosts, posts);
+    return true;
+  }
+  async deleteEventBoardPost(postId) {
+    if (!state.member || !state.memberObj) throw new Error('invalid_session');
+    const posts = this.read(LS.eventBoardPosts, []);
+    const found = posts.filter(function (p) { return p.id === postId; })[0] || null;
+    if (!found) throw new Error('not_found');
+    if (!(found.author_member_id === state.memberObj.id || isExecutive())) throw new Error('forbidden');
+    this.write(LS.eventBoardPosts, posts.filter(function (p) { return p.id !== postId; }));
+    const contacts = this.read(LS.eventBoardContacts, {});
+    delete contacts[postId];
+    this.write(LS.eventBoardContacts, contacts);
+    return true;
+  }
+  /* v2.0 — Discord 공부방 실시간 현황 (데모: [예시] 미리보기 카드) */
+  async getDiscordStudyLive() {
+    const now = Date.now();
+    return {
+      demo: true, configured: true, invite_url: '', total_count: 3,
+      participants: [
+        { display_name: '예시 공부러 A', channel_name: '📚 공부방 1', joined_at: new Date(now - 42 * 60000).toISOString(), minutes: 42 },
+        { display_name: '예시 공부러 B', channel_name: '📚 공부방 1', joined_at: new Date(now - 25 * 60000).toISOString(), minutes: 25 },
+        { display_name: '예시 공부러 C', channel_name: '🔇 집중 공부방', joined_at: new Date(now - 8 * 60000).toISOString(), minutes: 8 },
+      ],
+      updated_at: new Date(now).toISOString(),
+    };
   }
   async listZoomCheckinCount() {
     const today = todayStr();
@@ -1275,346 +1615,11 @@ class DemoStore {
   }
   async listStampRequests() { return this.read(LS.stampRequests, []); }
 
-  /* ----- 임원진 콘솔 (데모 모드 · state.memberObj.role 로 권한 검사) ----- */
-  async adminOverview() {
-    this._requireExec();
-    const members = this.read(LS.members, []);
-    const posts = this.read(LS.posts, []);
-    const notices = this.read(LS.notices, []);
-    const anonPosts = this.read(LS.anonPosts, []);
-    const anonComments = this.read(LS.anonComments, []);
-    const meetups = this.read(LS.sportMeetups, []);
-    const snotes = this.read(LS.sportNotes, []);
-    const inqs = this.read(LS.inquiries, []);
-    const sreqs = this.read(LS.stampRequests, []);
-    const settings = this._settings();
-    return {
-      total_members: members.length,
-      executive_count: members.filter(function (m) { return m.role === 'executive'; }).length,
-      open_posts: posts.filter(function (p) { return p.status === 'recruiting'; }).length,
-      pending_inquiries: inqs.filter(function (i) { return !i.replied_at && i.status !== '답변완료' && i.status !== 'done'; }).length,
-      pending_stamp_requests: sreqs.filter(function (r) { return r.status === '확인 대기'; }).length,
-      anon_post_count: anonPosts.length,
-      sample_posts: posts.filter(function (p) { return !!p.is_sample; }).length,
-      sample_notices: notices.filter(function (n) { return !!n.is_sample; }).length,
-      sample_anon_posts: anonPosts.filter(function (p) { return !!p.is_sample; }).length,
-      sample_anon_comments: anonComments.filter(function (c) { return !!c.is_sample; }).length,
-      sample_sport_meetups: meetups.filter(function (m) { return !!m.is_sample; }).length,
-      sample_sport_notes: snotes.filter(function (n) { return !!n.is_sample; }).length,
-      has_member_code: !!settings.member_code_hash,
-      has_exec_code: !!settings.exec_code_hash,
-    };
-  }
-  async purgeSamples() {
-    this._requireExec();
-    const self = this;
-    const out = {};
-    const keys = [
-      ['posts', LS.posts],
-      ['notices', LS.notices],
-      ['anon_posts', LS.anonPosts],
-      ['anon_comments', LS.anonComments],
-      ['sport_meetups', LS.sportMeetups],
-      ['sport_notes', LS.sportNotes],
-    ];
-    let total = 0;
-    keys.forEach(function (k) {
-      const list = self.read(k[1], []);
-      const kept = list.filter(function (x) { return !x.is_sample; });
-      out[k[0]] = list.length - kept.length;
-      total += out[k[0]];
-      self.write(k[1], kept);
-    });
-    out.total = total;
-    return out;
-  }
-  async listMembersAdmin() {
-    this._requireExec();
-    const members = this.read(LS.members, []).slice();
-    members.sort(function (a, b) {
-      const ar = a.role === 'executive' ? 0 : 1, br = b.role === 'executive' ? 0 : 1;
-      if (ar !== br) return ar - br;
-      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
-    });
-    return members.map(function (m) {
-      return {
-        id: m.id, name: m.name || '', student_id: m.student_id || '', dept: m.dept || '',
-        phone_masked: maskPhone(m.phone), role: m.role || 'member', show_phone: !!m.show_phone,
-        created_at: m.created_at || '',
-      };
-    });
-  }
-  async setMemberRole(memberId, role) {
-    this._requireExec();
-    if (role !== 'member' && role !== 'executive') throw new Error('invalid_role');
-    const members = this.read(LS.members, []);
-    const target = members.filter(function (m) { return m.id === memberId; })[0];
-    if (!target) throw new Error('not_found');
-    if (target.role === 'executive' && role === 'member') {
-      const execCount = members.filter(function (m) { return m.role === 'executive'; }).length;
-      if (execCount <= 1) throw new Error('last_executive');
-    }
-    target.role = role;
-    target.updated_at = new Date().toISOString();
-    this.write(LS.members, members);
-    return this._publicMember(target);
-  }
-  async setMemberCode(code) {
-    this._requireExec();
-    const c = String(code || '').trim();
-    if (c.length < 4) throw new Error('weak_code');
-    const salt = randomHex(16);
-    const hash = await hashPassword(c, salt);
-    const s = this._settings();
-    s.member_code_hash = hash;
-    s.member_code_salt = salt;
-    this._saveSettings(s);
-    return true;
-  }
-  async setExecCode(code) {
-    this._requireExec();
-    const c = String(code || '').trim();
-    if (c.length < 6) throw new Error('weak_code');
-    const salt = randomHex(16);
-    const hash = await hashPassword(c, salt);
-    const s = this._settings();
-    s.exec_code_hash = hash;
-    s.exec_code_salt = salt;
-    this._saveSettings(s);
-    return true;
-  }
-  async promoteWithExecCode(code) {
-    if (!state.member || !state.memberObj) throw new Error('invalid_session');
-    const ok = await this._checkCode('exec_code', code, CONFIG.DEMO_EXEC_CODE);
-    if (!ok) throw new Error('invalid_exec_code');
-    const members = this.read(LS.members, []);
-    let updated = null;
-    members.forEach(function (m) {
-      if (m.id === state.memberObj.id) {
-        if (m.role !== 'executive') { m.role = 'executive'; m.updated_at = new Date().toISOString(); }
-        updated = m;
-      }
-    });
-    if (!updated) throw new Error('not_found');
-    this.write(LS.members, members);
-    const pub = this._publicMember(updated);
-    state.memberObj = pub;
-    state.member = true;
-    return pub;
-  }
-  async listAllInquiries() {
-    this._requireExec();
-    return this.read(LS.inquiries, []).slice().sort(function (a, b) {
-      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
-    });
-  }
-  async replyInquiry(id, reply) {
-    const exec = this._requireExec();
-    const text = String(reply || '').trim();
-    if (text.length < 1) throw new Error('invalid_reply');
-    const list = this.read(LS.inquiries, []);
-    let found = null;
-    list.forEach(function (i) {
-      if (i.id === id) {
-        i.reply = text.slice(0, 2000);
-        i.replied_at = new Date().toISOString();
-        i.replied_by = (exec && exec.name) ? exec.name : '운영진';
-        i.status = '답변완료';
-        found = i;
-      }
-    });
-    if (!found) throw new Error('not_found');
-    this.write(LS.inquiries, list);
-    return found;
-  }
-  async createNoticeAdmin(p) {
-    this._requireExec();
-    return this.createNotice(p);
-  }
-  async setNoticePinned(id, pinned) {
-    this._requireExec();
-    const list = this.read(LS.notices, []);
-    let found = null;
-    list.forEach(function (n) { if (n.id === id) { n.pinned = !!pinned; found = n; } });
-    if (!found) throw new Error('not_found');
-    this.write(LS.notices, list);
-    return found;
-  }
-  async deleteNoticeAdmin(id) {
-    this._requireExec();
-    return this.deleteNotice(id);
-  }
-  async updateEvent(id, data) {
-    this._requireExec();
-    const list = this.read(LS.events, []);
-    let found = null;
-    list.forEach(function (e) {
-      if (e.id !== id) return;
-      if (data.status) e.status = data.status;
-      e.status_note = data.status_note ? data.status_note : null;
-      if (data.starts_on) e.starts_on = data.starts_on;
-      e.date_label = data.date_label ? data.date_label : null;
-      e.description = data.description ? data.description : null;
-      found = e;
-    });
-    if (!found) throw new Error('not_found');
-    this.write(LS.events, list);
-    return found;
-  }
-  async addEventTask(eventId, title) {
-    this._requireExec();
-    return this.createEventTask(eventId, title);
-  }
-  async setAdminEventTaskDone(taskId, done) {
-    this._requireExec();
-    return this.setEventTaskDone(taskId, done);
-  }
-  async deleteAdminEventTask(taskId) {
-    this._requireExec();
-    return this.deleteEventTask(taskId);
-  }
-  async listStampCodes() {
-    this._requireExec();
-    return this.read(LS.stampCodes, []).slice().sort(function (a, b) {
-      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
-    });
-  }
-  async createStampCode(code, label, expiresAt) {
-    this._requireExec();
-    const c = String(code || '').trim();
-    if (!/^[0-9]{4}$/.test(c)) throw new Error('invalid_code');
-    const list = this.read(LS.stampCodes, []);
-    let found = null;
-    list.forEach(function (x) {
-      if (x.code === c) {
-        x.event_label = label ? String(label).trim().slice(0, 80) : null;
-        x.expires_at = expiresAt || null;
-        x.is_active = true;
-        found = x;
-      }
-    });
-    if (!found) {
-      found = {
-        code: c, event_label: label ? String(label).trim().slice(0, 80) : null,
-        expires_at: expiresAt || null, is_active: true, created_at: new Date().toISOString(),
-      };
-      list.unshift(found);
-    }
-    this.write(LS.stampCodes, list);
-    return found;
-  }
-  async setStampCodeActive(code, active) {
-    this._requireExec();
-    const list = this.read(LS.stampCodes, []);
-    let found = null;
-    list.forEach(function (x) { if (x.code === code) { x.is_active = !!active; found = x; } });
-    if (!found) throw new Error('not_found');
-    this.write(LS.stampCodes, list);
-    return found;
-  }
-  async deleteStampCode(code) {
-    this._requireExec();
-    this.write(LS.stampCodes, this.read(LS.stampCodes, []).filter(function (x) { return x.code !== code; }));
-    this.write(LS.stampClaims, this.read(LS.stampClaims, []).filter(function (x) { return x.code !== code; }));
-    return true;
-  }
-  async listAllStampRequests() {
-    this._requireExec();
-    return this.read(LS.stampRequests, []).map(function (r) {
-      const c = Object.assign({}, r);
-      delete c.photo;
-      c.has_photo = !!r.has_photo;
-      c.member_name = r.member_name || '';
-      c.student_id = r.student_id || '';
-      c.event_label = r.event_label || null;
-      c.reviewed_at = r.reviewed_at || null;
-      c.reviewed_by = r.reviewed_by || null;
-      return c;
-    }).sort(function (a, b) { return String(b.created_at || '').localeCompare(String(a.created_at || '')); });
-  }
-  async reviewStampRequest(id, decision, eventLabel) {
-    const exec = this._requireExec();
-    const list = this.read(LS.stampRequests, []);
-    const req = list.filter(function (r) { return r.id === id; })[0];
-    if (!req) throw new Error('not_found');
-    const dec = String(decision || '').trim().toLowerCase();
-    if (dec === '확정' || dec === 'approve' || dec === 'approved') {
-      const label = String(eventLabel || req.note || '스티커 인증').trim().slice(0, 80) || '스티커 인증';
-      const codes = this.read(LS.stampCodes, []);
-      let hit = codes.filter(function (x) { return x.event_label === label; })[0] || null;
-      if (!hit) {
-        hit = {
-          code: 'S' + String(req.id || '').replace(/[^a-zA-Z0-9]/g, '').slice(-7).toUpperCase(),
-          event_label: label, expires_at: null, is_active: true, created_at: new Date().toISOString(),
-        };
-        codes.unshift(hit);
-        this.write(LS.stampCodes, codes);
-      }
-      const claims = this.read(LS.stampClaims, []);
-      const claimed = claims.some(function (cl) {
-        if (cl.member_id !== req.member_id) return false;
-        if (cl.code === hit.code) return true;
-        const sc = codes.filter(function (x) { return x.code === cl.code; })[0];
-        return !!(sc && sc.event_label === label);
-      });
-      if (!claimed && req.member_id) {
-        claims.push({ member_id: req.member_id, code: hit.code, created_at: new Date().toISOString() });
-        this.write(LS.stampClaims, claims);
-      }
-      req.status = '확정';
-      req.event_label = label;
-      req.reviewed_at = new Date().toISOString();
-      req.reviewed_by = (exec && exec.name) ? exec.name : '운영진';
-    } else if (dec === '반려' || dec === 'reject' || dec === 'rejected') {
-      req.status = '반려';
-      req.reviewed_at = new Date().toISOString();
-      req.reviewed_by = (exec && exec.name) ? exec.name : '운영진';
-    } else {
-      throw new Error('invalid_decision');
-    }
-    this.write(LS.stampRequests, list);
-    const out = Object.assign({}, req);
-    delete out.photo;
-    return out;
-  }
-  async listAnonCommentsAdmin(postId) {
-    this._requireExec();
-    return this.read(LS.anonComments, []).filter(function (c) { return c.post_id === postId; })
-      .slice().sort(function (a, b) { return String(a.created_at || '').localeCompare(String(b.created_at || '')); });
-  }
-  async deletePostAdmin(id) {
-    this._requireExec();
-    return this.deletePost(id);
-  }
-  async deleteAnonPost(id) {
-    this._requireExec();
-    this.write(LS.anonPosts, this.read(LS.anonPosts, []).filter(function (p) { return p.id !== id; }));
-    this.write(LS.anonComments, this.read(LS.anonComments, []).filter(function (c) { return c.post_id !== id; }));
-    this.write(LS.anonLikes, this.read(LS.anonLikes, []).filter(function (x) { return x !== id; }));
-    return true;
-  }
-  async deleteAnonComment(id) {
-    this._requireExec();
-    const comments = this.read(LS.anonComments, []);
-    const target = comments.filter(function (c) { return c.id === id; })[0];
-    if (!target) return false;
-    this.write(LS.anonComments, comments.filter(function (c) { return c.id !== id; }));
-    const posts = this.read(LS.anonPosts, []);
-    posts.forEach(function (p) { if (p.id === target.post_id) p.comment_count = Math.max(0, (Number(p.comment_count) || 0) - 1); });
-    this.write(LS.anonPosts, posts);
-    return true;
-  }
-  async deleteSportMeetup(id) {
-    this._requireExec();
-    this.write(LS.sportMeetups, this.read(LS.sportMeetups, []).filter(function (m) { return m.id !== id; }));
-    this.write(LS.sportRsvps, this.read(LS.sportRsvps, []).filter(function (r) { return r.meetup_id !== id; }));
-    return true;
-  }
-
   reset() {
     [LS.posts, LS.notices, LS.events, LS.studies, LS.tasks, LS.applications, LS.rsvps,
       LS.inquiries, LS.anonPosts, LS.anonComments, LS.anonLikes, LS.sportMeetups, LS.sportNotes, LS.sportRsvps, LS.stampRequests, LS.zoomCheckins,
-      LS.stampCodes, LS.stampClaims, LS.settings].forEach(function (k) {
+      LS.stampCodes, LS.stampClaims, LS.settings, LS.roster, LS.execCodes, LS.members, LS.authSessions, LS.session,
+      LS.eventBoardPosts, LS.eventBoardContacts, LS.notifications].forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) { /* ignore */ }
     });
     return this.init();
@@ -1662,15 +1667,20 @@ class SupabaseStore {
   listStudies() { return this.rest('studies?select=*&order=sort_order.asc'); }
   listEventTasks() { return this.rest('event_tasks?select=*&order=sort_order.asc'); }
 
-  /* ----- 계정 (전화번호 + 비밀번호 · bcrypt + 세션 토큰) ----- */
-  register(p) {
-    return this.rpc('register_member', {
-      p_code: p.club_code, p_name: p.name, p_student_id: p.student_id || '',
-      p_phone: p.phone, p_password: p.password,
+  /* ----- 계정 v2.0 (학번 + 비밀번호 · 명부 확인 가입 · bcrypt + 세션 토큰) ----- */
+  loginMemberByStudentId(studentId, password) {
+    return this.rpc('login_member_by_student_id', { p_student_id: studentId, p_password: password });
+  }
+  claimRosterMember(p) {
+    return this.rpc('claim_roster_member', {
+      p_student_id: p.student_id, p_name: p.name, p_phone: p.phone,
+      p_password: p.password, p_dept: p.dept || null,
     });
   }
-  login(phone, password) {
-    return this.rpc('login_member', { p_phone: phone, p_password: password });
+  requestPasswordReset(p) {
+    return this.rpc('request_password_reset', {
+      p_student_id: p.student_id, p_name: p.name, p_phone: p.phone, p_note: p.note || null,
+    });
   }
   async getSession(token) {
     if (!token) return null;
@@ -1681,9 +1691,10 @@ class SupabaseStore {
     return this.rpc('logout_member', { p_token: token });
   }
   updateMemberProfile(data) {
+    /* v2.0 — 이름 · 학번 · 전화번호는 보내지 않습니다 (서버에서도 회원 수정 불가). house · dept · show_phone 만 */
     return this.rpc('update_member_profile', {
-      p_token: this.token(), p_name: data.name || '', p_student_id: data.student_id || '',
-      p_dept: data.dept || '', p_show_phone: !!data.show_phone,
+      p_token: this.token(), p_dept: data.dept || '', p_house: data.house || '',
+      p_show_phone: !!data.show_phone,
     });
   }
 
@@ -1812,6 +1823,26 @@ class SupabaseStore {
     return this.rpc('get_my_anon_likes', { p_token: this.token() });
   }
 
+  /* ----- 이벤트 게시판 (v2.0 — 로그인한 학회원 누구나 글 작성 · 연락처는 로그인 후 RPC 로만) ----- */
+  listEventBoardPosts(tag) {
+    return this.rpc('list_event_board_posts', { p_tag: (tag && tag !== '전체') ? tag : null });
+  }
+  createEventBoardPost(p) {
+    return this.rpc('create_event_board_post', {
+      p_token: this.token(), p_tag: p.tag, p_title: p.title, p_body: p.body || '',
+      p_contact_type: p.contact_type, p_contact_value: p.contact_value,
+    });
+  }
+  getEventBoardContact(postId) {
+    return this.rpc('get_event_board_contact', { p_token: this.token(), p_post_id: postId });
+  }
+  updateEventBoardPostStatus(postId, status) {
+    return this.rpc('update_event_board_post_status', { p_token: this.token(), p_post_id: postId, p_status: status });
+  }
+  deleteEventBoardPost(postId) {
+    return this.rpc('delete_event_board_post', { p_token: this.token(), p_post_id: postId });
+  }
+
   /* ----- 스꺼러 (운동·친목 소모임) ----- */
   listSportMeetups() { return this.rest('sport_meetups?select=*&order=created_at.desc'); }
   listSportNotes() { return this.rest('sport_notes?select=*&order=created_at.desc'); }
@@ -1831,6 +1862,13 @@ class SupabaseStore {
   createSportNote(p) {
     return this.rpc('create_sport_note', { p_token: this.token(), p_club: p.club || '스꺼러', p_kind: p.kind, p_title: p.title, p_body: p.body });
   }
+  /* v2.0 — Discord 공부방 실시간 현황 (supabase-discord-migration.sql 미실행이면 조용히 실패 → 카드 숨김) */
+  getDiscordStudyLive() { return this.rpc('get_discord_study_live', {}); }
+  /* v2.0 인앱 알림 — 본인 계정 알림만 (서버 member_from_token) */
+  listMyNotifications() { return this.rpc('get_my_notifications', { p_token: this.token() }); }
+  markNotificationsRead(notificationId) {
+    return this.rpc('mark_notifications_read', { p_token: this.token(), p_notification_id: notificationId || null });
+  }
   listZoomCheckinCount() { return this.rpc('get_zoom_checkin_count', {}); }
   getMyZoomCheckin() { return this.rpc('get_my_zoom_checkin', { p_token: this.token() }); }
   async toggleZoomCheckin() { return (await this.rpc('toggle_zoom_checkin', { p_token: this.token() })) === true; }
@@ -1844,88 +1882,6 @@ class SupabaseStore {
     return this.rpc('request_stamp_review', { p_token: this.token(), p_note: note || '' });
   }
   async listStampRequests() { return []; }
-
-  /* ----- 임원진 콘솔 (#admin) — 모든 RPC 는 서버에서 role = 'executive' 검증 ----- */
-  adminOverview() { return this.rpc('admin_overview', { p_token: this.token() }); }
-  purgeSamples() { return this.rpc('admin_purge_samples', { p_token: this.token() }); }
-  listMembersAdmin() { return this.rpc('admin_list_members', { p_token: this.token() }); }
-  setMemberRole(memberId, role) {
-    return this.rpc('admin_set_member_role', { p_token: this.token(), p_member_id: memberId, p_role: role });
-  }
-  setMemberCode(code) {
-    return this.rpc('admin_set_member_code', { p_token: this.token(), p_code: code });
-  }
-  setExecCode(code) {
-    return this.rpc('admin_set_exec_code', { p_token: this.token(), p_code: code });
-  }
-  promoteWithExecCode(code) {
-    return this.rpc('promote_with_exec_code', { p_token: this.token(), p_code: code });
-  }
-  listAllInquiries() { return this.rpc('admin_list_inquiries', { p_token: this.token() }); }
-  replyInquiry(id, reply) {
-    return this.rpc('admin_reply_inquiry', { p_token: this.token(), p_inquiry_id: id, p_reply: reply });
-  }
-  createNoticeAdmin(p) {
-    return this.rpc('admin_create_notice', {
-      p_token: this.token(), p_category: p.category, p_title: p.title, p_body: p.body,
-      p_pinned: !!p.pinned, p_author: p.author || '', p_event_id: p.event_id || null,
-    });
-  }
-  setNoticePinned(id, pinned) {
-    return this.rpc('admin_set_notice_pinned', { p_token: this.token(), p_notice_id: id, p_pinned: !!pinned });
-  }
-  deleteNoticeAdmin(id) {
-    return this.rpc('admin_delete_notice', { p_token: this.token(), p_notice_id: id });
-  }
-  updateEvent(id, data) {
-    return this.rpc('admin_update_event', {
-      p_token: this.token(), p_event_id: id, p_status: data.status || null,
-      p_status_note: data.status_note || '', p_starts_on: data.starts_on || null,
-      p_date_label: data.date_label || '', p_description: data.description || '',
-    });
-  }
-  addEventTask(eventId, title) {
-    return this.rpc('admin_create_event_task', { p_token: this.token(), p_event_id: eventId, p_title: title });
-  }
-  setAdminEventTaskDone(taskId, done) {
-    return this.rpc('admin_set_event_task_done', { p_token: this.token(), p_task_id: taskId, p_done: !!done });
-  }
-  deleteAdminEventTask(taskId) {
-    return this.rpc('admin_delete_event_task', { p_token: this.token(), p_task_id: taskId });
-  }
-  listStampCodes() { return this.rpc('admin_list_stamp_codes', { p_token: this.token() }); }
-  createStampCode(code, label, expiresAt) {
-    return this.rpc('admin_create_stamp_code', {
-      p_token: this.token(), p_code: code, p_event_label: label, p_expires_at: expiresAt || null,
-    });
-  }
-  setStampCodeActive(code, active) {
-    return this.rpc('admin_set_stamp_code_active', { p_token: this.token(), p_code: code, p_active: !!active });
-  }
-  deleteStampCode(code) {
-    return this.rpc('admin_delete_stamp_code', { p_token: this.token(), p_code: code });
-  }
-  listAllStampRequests() { return this.rpc('admin_list_stamp_requests', { p_token: this.token() }); }
-  reviewStampRequest(id, decision, eventLabel) {
-    return this.rpc('admin_review_stamp_request', {
-      p_token: this.token(), p_request_id: id, p_decision: decision, p_event_label: eventLabel || null,
-    });
-  }
-  listAnonCommentsAdmin(postId) {
-    return this.rpc('admin_list_anon_comments', { p_token: this.token(), p_post_id: postId });
-  }
-  deletePostAdmin(id) {
-    return this.rpc('admin_delete_post', { p_token: this.token(), p_post_id: id });
-  }
-  deleteAnonPost(id) {
-    return this.rpc('admin_delete_anon_post', { p_token: this.token(), p_post_id: id });
-  }
-  deleteAnonComment(id) {
-    return this.rpc('admin_delete_anon_comment', { p_token: this.token(), p_comment_id: id });
-  }
-  deleteSportMeetup(id) {
-    return this.rpc('admin_delete_sport_meetup', { p_token: this.token(), p_meetup_id: id });
-  }
 
   reset() { return Promise.resolve(); }
 }
@@ -1951,15 +1907,21 @@ const state = {
   sessionToken: '',
   authMode: 'login',
   authReason: '',
+  authNotice: '',
   deviceKey: '',
-  data: { posts: [], notices: [], events: [], studies: [], tasks: [], anonPosts: [], sportMeetups: [], sportNotes: [] },
+  data: { posts: [], notices: [], events: [], studies: [], tasks: [], anonPosts: [], sportMeetups: [], sportNotes: [], eventPosts: [] },
   sportRsvpCounts: {},
   mySportRsvps: [],
   stampRequests: [],
   sport: { sport: '전체' },
   club: { seg: '스꺼러' },
+  eventBoard: { tag: '전체' },
+  hero: { idx: 0 },
+  homeCardOpen: false,
   zoomCount: 0,
   zoomMine: false,
+  discordLive: null,
+  notifications: { items: [], unread: 0 },
   rsvpCounts: {},
   myRsvps: [],
   myPosts: [],
@@ -1971,17 +1933,12 @@ const state = {
   recruit: { q: '', category: '전체', onlyOpen: false, sort: 'deadline', sub: 'board' },
   events: { seg: 'progress' },
   comm: { seg: 'contact', anonCat: '전체', anonQ: '' },
-  profile: { name: '', student_id: '', major: '', cohort: '', dept: '', interests: [], show_phone: false, flipped: false, stamps: [] },
+  profile: { name: '', student_id: '', major: '', cohort: '30기', dept: '', house: '', interests: [], show_phone: false, flipped: false, stamps: [] },
   cal: { ym: '', selected: '' },
   contact: { dept: '회장단' },
   manage: null,
   anonComments: null,
   pending: null,
-  admin: {
-    seg: 'overview', loading: false, loadedSeg: '', overview: null,
-    members: [], inquiries: [], stampCodes: [], stampRequests: [],
-    anonComments: {}, openAnon: '', inqFilter: 'all', postTab: 'recruit',
-  },
 };
 
 let deferredInstall = null;
@@ -2196,7 +2153,7 @@ function postCardHtml(post) {
           '<div class="seat-head"><span>팀원</span><strong>' + (Number(post.team_current) || 0) + '/' + (Number(post.team_target) || 0) + '명</strong></div>' +
           '<div class="seat-bar"><i style="width:' + pct + '%"></i></div>' +
         '</div>' +
-        '<div class="leader"><span class="avatar">' + esc(String(post.leader_name || '?').slice(0, 1)) + '</span><span>' + esc(post.leader_name) + (post.leader_year ? ' · ' + esc(post.leader_year) : '') + '</span></div>' +
+        '<div class="leader"><span class="avatar">' + esc(String(post.leader_name || '?').slice(0, 1)) + '</span><span>' + esc(authorLabel(post.leader_name, post.leader_year)) + '</span></div>' +
       '</div>' +
     '</article>';
 }
@@ -2439,6 +2396,192 @@ function buzzRowHtml(p) {
   '</button>';
 }
 
+/* ============================================================
+   v2.0 — 홈 배너 캐러셀 (2슬라이드 · 가로 스와이프 + 5초 자동 넘김)
+   · viewHome() 이 다시 그려질 때마다 render() → initHeroCarousel() 이
+     이전 setInterval 을 반드시 지우고 새로 시작해요. (타이머 누수 없음)
+   · 터치/드래그/스크롤 중에는 9초간 자동 넘김을 멈추고,
+     탭이 숨겨졌을 때(document.hidden) · 감속 모션(prefers-reduced-motion) 도 건너뛰어요.
+============================================================ */
+
+var HERO_INTERVAL_MS = 5000;
+var heroTimer = null;
+var heroScrollRaf = 0;
+var heroPauseUntil = 0;
+var heroVisBound = false;
+var heroDrag = { x: 0, moved: false };
+
+function heroReducedMotion() {
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+}
+
+function heroSetDots(idx) {
+  const dots = document.querySelectorAll('.ob-dots .ob-dot');
+  for (let i = 0; i < dots.length; i++) {
+    const on = i === idx;
+    dots[i].classList.toggle('active', on);
+    dots[i].setAttribute('aria-selected', on ? 'true' : 'false');
+  }
+}
+
+function heroGoTo(idx, instant) {
+  const el = document.getElementById('ob-carousel');
+  if (!el) return;
+  const n = el.querySelectorAll('.ob-slide').length || 1;
+  const i = ((toInt(idx) % n) + n) % n;
+  state.hero.idx = i;
+  const left = i * el.clientWidth;
+  if (instant || heroReducedMotion() || typeof el.scrollTo !== 'function') el.scrollLeft = left;
+  else { try { el.scrollTo({ left: left, behavior: 'smooth' }); } catch (e) { el.scrollLeft = left; } }
+  heroSetDots(i);
+}
+
+function heroAdvance() {
+  try {
+    if (document.hidden) return;
+    if (Date.now() < heroPauseUntil) return;
+    if (heroReducedMotion()) return;
+    const el = document.getElementById('ob-carousel');
+    if (!el) return;
+    const n = el.querySelectorAll('.ob-slide').length;
+    if (n < 2) return;
+    heroGoTo((Number(state.hero.idx) || 0) + 1);
+  } catch (e) { /* ignore */ }
+}
+
+function initHeroCarousel() {
+  /* 1) 이전 타이머는 언제나 먼저 정리 (재렌더·다른 탭 이동 시 누수 방지) */
+  if (heroTimer) { clearInterval(heroTimer); heroTimer = null; }
+  const el = document.getElementById('ob-carousel');
+  if (!el) return;
+  const n = el.querySelectorAll('.ob-slide').length || 1;
+  const idx0 = Math.min(Math.max(0, toInt(state.hero && state.hero.idx)), n - 1);
+  state.hero.idx = idx0;
+  heroSetDots(idx0);
+  /* 2) 재렌더로 scrollLeft 가 0 으로 돌아가므로 현재 슬라이드 위치 복원 */
+  try { el.scrollLeft = idx0 * el.clientWidth; } catch (e) { /* ignore */ }
+
+  if (el.dataset.heroBound !== '1') {
+    el.dataset.heroBound = '1';
+    el.addEventListener('scroll', function () {
+      if (heroScrollRaf) cancelAnimationFrame(heroScrollRaf);
+      heroScrollRaf = requestAnimationFrame(function () {
+        const w = el.clientWidth || 1;
+        const nn = el.querySelectorAll('.ob-slide').length || 1;
+        const clamped = Math.min(Math.max(0, Math.round(el.scrollLeft / w)), nn - 1);
+        if (clamped !== state.hero.idx) {
+          state.hero.idx = clamped;
+          heroSetDots(clamped);
+        }
+      });
+    }, { passive: true });
+
+    const pause = function () { heroPauseUntil = Date.now() + 9000; };
+    el.addEventListener('pointerdown', function (e) {
+      pause();
+      heroDrag.x = e.clientX || 0;
+      heroDrag.moved = false;
+    }, { passive: true });
+    el.addEventListener('pointermove', function (e) {
+      if (Math.abs((e.clientX || 0) - heroDrag.x) > 8) heroDrag.moved = true;
+    }, { passive: true });
+    el.addEventListener('touchstart', function (e) {
+      pause();
+      heroDrag.x = (e.touches && e.touches[0]) ? e.touches[0].clientX : 0;
+      heroDrag.moved = false;
+    }, { passive: true });
+    el.addEventListener('touchmove', function (e) {
+      pause();
+      const cx = (e.touches && e.touches[0]) ? e.touches[0].clientX : 0;
+      if (Math.abs(cx - heroDrag.x) > 8) heroDrag.moved = true;
+    }, { passive: true });
+    el.addEventListener('wheel', pause, { passive: true });
+    el.addEventListener('mouseenter', pause, { passive: true });
+    /* 스와이프 직후의 클릭이 슬라이드 1 의 '행사판 이동' 을 잘못 실행하지 않도록 */
+    el.addEventListener('click', function (e) {
+      if (heroDrag.moved) {
+        e.stopPropagation();
+        e.preventDefault();
+        heroDrag.moved = false;
+      }
+    }, true);
+  }
+
+  if (!heroVisBound) {
+    heroVisBound = true;
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) heroPauseUntil = Date.now() + 2500;
+    });
+  }
+
+  if (n > 1) heroTimer = setInterval(heroAdvance, HERO_INTERVAL_MS);
+}
+
+/* ---------- '개강총회 안내글 바로가기 ›' — 행사판으로 이동 후 개강총회 안내(공지/행사) 열기 ---------- */
+
+function openEventInfoSheet(ev) {
+  const tasks = (state.data.tasks || []).filter(function (t) { return t.event_id === ev.id; });
+  const dateTxt = ev.starts_on ? fmtDateKR(ev.starts_on, true) : (ev.date_label || '일정 미정');
+  openSheet({
+    eyebrow: '27-1 EVENT',
+    title: '개강총회 안내',
+    bodyHtml: '' +
+      '<div class="detail">' +
+        '<div class="post-tags">' +
+          '<span class="dday dday-open">' + esc(ddayLabel(ev.starts_on || todayStr())) + '</span>' +
+          '<span class="chip-ghost">' + esc(ev.category || '행사') + '</span>' +
+          '<span class="chip-ghost">' + esc(ev.status || '예정') + '</span>' +
+        '</div>' +
+        '<h3 class="detail-title">' + esc(ev.title) + '</h3>' +
+        '<p class="detail-host">' + esc(dateTxt) + (ev.status_note ? ' · ' + esc(ev.status_note) : '') + '</p>' +
+        (ev.description ? '<div class="detail-block"><p class="detail-desc">' + esc(ev.description) + '</p></div>' : '') +
+        (tasks.length
+          ? '<div class="detail-block"><h4>준비 체크리스트</h4><div class="adm-task-list">' + tasks.map(function (t) {
+              return '<div class="adm-task' + (t.done ? ' done' : '') + '"><span class="task-title">' + esc(t.title) + '</span></div>';
+            }).join('') + '</div></div>'
+          : '') +
+        '<div class="detail-actions">' +
+          '<button class="btn btn-primary" type="button" data-action="go-tab" data-tab="events" data-seg="progress">행사판에서 보기</button>' +
+          '<button class="btn btn-ghost" type="button" data-action="close-sheet">닫기</button>' +
+        '</div>' +
+      '</div>',
+  });
+}
+
+function openGaechongGuide() {
+  const events = state.data.events || [];
+  const ev = events.filter(function (e) {
+    return e.starts_on && String(e.title || '').indexOf('개강총회') >= 0;
+  }).sort(function (a, b) { return String(a.starts_on).localeCompare(String(b.starts_on)); })[0] || null;
+  const notices = state.data.notices || [];
+  let notice = ev ? notices.filter(function (n) { return n.event_id === ev.id; })[0] : null;
+  if (!notice) {
+    notice = notices.filter(function (n) { return String(n.title || '').indexOf('개강총회') >= 0; })[0] || null;
+  }
+  if (notice) {
+    state.tab = 'events';
+    state.subview = null;
+    state.events.seg = 'notices';
+    try { history.replaceState(null, '', '#events'); } catch (e) { /* ignore */ }
+    render();
+    window.scrollTo(0, 0);
+    openNoticeSheet(notice.id);
+    return;
+  }
+  if (ev) {
+    state.tab = 'events';
+    state.subview = null;
+    state.events.seg = 'progress';
+    try { history.replaceState(null, '', '#events'); } catch (e) { /* ignore */ }
+    render();
+    window.scrollTo(0, 0);
+    openEventInfoSheet(ev);
+    return;
+  }
+  switchTab('events', { seg: 'calendar' });
+  toast('개강총회 안내글을 찾지 못했어요. 행사판에서 일정을 확인해 주세요.');
+}
+
 function viewHome() {
   const posts = state.data.posts || [];
   const openPosts = posts.filter(function (p) { return postStatus(p).key !== 'closed'; });
@@ -2475,31 +2618,45 @@ function viewHome() {
       '<h1 class="ob-slogan">사람이 좋다, <span>HIDRA</span>가 좋다</h1>' +
     '</section>';
 
+  /* v2.0 — 홈 흰 카드: 왼쪽 '{YY}학번 {이름}님 ›' → 프로필 · 오른쪽 '30th HIDRA' → 소개 페이지 · 하단 바 → 바로 아래 학회원증·스탬프 열기 */
+  const yrTag = formatYearTag((state.memberObj && state.memberObj.student_id) || state.profile.student_id);
+  const tierName = state.member ? ((yrTag ? yrTag + ' ' : '') + userName + '님') : '로그인 후 이용 가능';
+  const drawerHtml = state.member && state.homeCardOpen
+    ? '<div class="ob-card-drawer" id="home-card-drawer">' +
+        buildMemberCardFacesHtml() +
+        '<div class="card-tools" style="margin-top:12px">' +
+          '<button class="btn btn-gold" type="button" data-action="flip-card">' + (state.profile.flipped ? '앞면 보기' : '카드 뒤집기 (스탬프)') + '</button>' +
+          '<button class="btn btn-primary" type="button" data-action="open-stamp-add">' + ICON.camera + '<span>스탬프 적립</span></button>' +
+        '</div>' +
+        '<p class="hint center" style="margin:8px 0 0">' + esc(cardProgressText()) + ' · 카드를 눌러 앞/뒤 뒤집기</p>' +
+      '</div>'
+    : '';
   const memberCard = state.member
     ? '<section class="ob-mcard">' +
         '<div class="ob-mcard-top">' +
-          '<button class="ob-tier" type="button" data-action="go-tab" data-tab="profile">' +
-            '<i class="ob-dot"></i><span>27-1 MEMBER</span><b>›</b>' +
+          '<button class="ob-tier" type="button" data-action="go-tab" data-tab="profile" aria-label="내 프로필 열기">' +
+            '<i class="ob-dot"></i><span>' + esc(tierName) + '</span><b>›</b>' +
           '</button>' +
-          '<button class="ob-qr" type="button" data-action="go-card">' + ICON.card + '<span>학회원증</span></button>' +
+          '<button class="ob-qr" type="button" data-action="open-intro" aria-label="30th HIDRA 히드라 소개 페이지">' + ICON.card + '<span>30th HIDRA</span></button>' +
         '</div>' +
         '<p class="ob-mcard-msg">현재 모집중 <b>' + openPosts.length + '팀</b> · 개총 <b>' + esc(gaechongLabel) + '</b>입니다.</p>' +
         '<div class="ob-mcard-stats">' +
           '<button class="ob-stat" type="button" data-action="go-tab" data-tab="recruit"><span>모집</span><b>' + openPosts.length + '</b></button>' +
-          '<button class="ob-stat" type="button" data-action="go-card"><span>스탬프</span><b>' + stampLen + '/10</b></button>' +
+          '<button class="ob-stat" type="button" data-action="toggle-home-card"><span>스탬프</span><b>' + stampLen + '/10</b></button>' +
           '<button class="ob-stat" type="button" data-action="go-tab" data-tab="events"><span>과방</span><b>B107</b></button>' +
         '</div>' +
-        '<button class="ob-freq-bar" type="button" data-action="go-card">' +
-          '<span>스탬프 · 학회원증 보기 <b>›</b></span>' +
+        '<button class="ob-freq-bar" type="button" data-action="toggle-home-card" aria-expanded="' + (state.homeCardOpen ? 'true' : 'false') + '">' +
+          '<span>' + (state.homeCardOpen ? '학회원증 · 스탬프 닫기 <b>⌃</b>' : '스탬프 · 학회원증 보기 <b>⌄</b>') + '</span>' +
           ICON.bolt +
         '</button>' +
+        drawerHtml +
       '</section>'
     : '<section class="ob-mcard">' +
         '<div class="ob-mcard-top">' +
           '<button class="ob-tier" type="button" data-action="open-auth">' +
-            '<i class="ob-dot"></i><span>HIDRA 27-1</span><b>›</b>' +
+            '<i class="ob-dot"></i><span>로그인 후 이용 가능</span><b>›</b>' +
           '</button>' +
-          '<button class="ob-qr" type="button" data-action="open-auth">' + ICON.user + '<span>로그인 · 가입</span></button>' +
+          '<button class="ob-qr" type="button" data-action="open-intro" aria-label="30th HIDRA 히드라 소개 페이지">' + ICON.card + '<span>30th HIDRA</span></button>' +
         '</div>' +
         '<p class="ob-mcard-msg"><b>로그인 후 더 많은</b> 활동과 익명 게시판을 이용할 수 있어요.</p>' +
         '<div class="ob-mcard-stats">' +
@@ -2513,13 +2670,26 @@ function viewHome() {
         '</button>' +
       '</section>';
 
+  /* v2.0 — 홈 배너 캐러셀: Slide 1 = 30th HIDRA OPENING (그대로) · Slide 2 = 개강총회 배너(artwork) + 안내글 바로가기 */
+  const heroIdx = (state.hero && Number(state.hero.idx) === 1) ? 1 : 0;
   const hero = '' +
     '<section class="ob-banner-wrap">' +
-      '<div class="ob-banner" data-action="go-tab" data-tab="events" data-seg="calendar" role="button" tabindex="0" aria-label="2027-1 개강총회 및 연간 일정 보기">' +
-        '<img class="ob-banner-emblem" src="./assets/emblem-gold.png" alt="" aria-hidden="true">' +
-        '<span class="ob-new-badge">27-1</span>' +
-        '<p class="ob-banner-title">30th<br>HIDRA<br>OPENING</p>' +
-        '<p class="ob-banner-sub">개강총회 3/9(화)<br>새내기 환영회 2/25 조정중</p>' +
+      '<div class="ob-carousel" id="ob-carousel" role="region" aria-roledescription="carousel" aria-label="HIDRA 소식 배너 (좌우로 밀어 넘기기)">' +
+        '<div class="ob-slide ob-banner" data-action="go-tab" data-tab="events" data-seg="calendar" role="button" tabindex="0" aria-label="2027-1 개강총회 및 연간 일정 보기">' +
+          '<img class="ob-banner-emblem" src="./assets/emblem-gold.png" alt="" aria-hidden="true">' +
+          '<span class="ob-new-badge">27-1</span>' +
+          '<p class="ob-banner-title">30th<br>HIDRA<br>OPENING</p>' +
+          '<p class="ob-banner-sub">개강총회 3/9(화)<br>새내기 환영회 2/25 조정중</p>' +
+        '</div>' +
+        '<div class="ob-slide ob-banner-meeting" role="group" aria-label="27-1 개강총회 안내 배너">' +
+          '<img class="ob-meeting-art" src="./assets/banner-opening-meeting.png" alt="27-1 개강총회 · 3월 9일 (화) · 30th OPENING" decoding="async">' +
+          '<div class="ob-meeting-scrim" aria-hidden="true"></div>' +
+          '<button class="ob-meeting-cta" type="button" data-action="open-gaechong">개강총회 안내글 바로가기 <span aria-hidden="true">›</span></button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ob-dots" role="tablist" aria-label="배너 페이지 선택">' +
+        '<button class="ob-dot' + (heroIdx === 0 ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (heroIdx === 0) + '" aria-label="1번 배너 · 30th HIDRA OPENING" data-action="hero-dot" data-idx="0"></button>' +
+        '<button class="ob-dot' + (heroIdx === 1 ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (heroIdx === 1) + '" aria-label="2번 배너 · 개강총회 안내" data-action="hero-dot" data-idx="1"></button>' +
       '</div>' +
       '<div class="ob-floats">' +
         '<button class="ob-float-pill" type="button" data-action="go-tab" data-tab="recruit">' + ICON.users + '<span>조원 찾기</span></button>' +
@@ -2548,8 +2718,9 @@ function viewHome() {
     '</section>' +
     '<section class="ob-subgrid-4" aria-label="소모임 및 연락">' +
       '<button class="ob-mini q-pill-book" type="button" data-action="open-club" data-club="독서클럽"><span class="q-ic">' + ICON.book + '</span><span>독서클럽</span></button>' +
-      '<button class="ob-mini q-pill-zoom" type="button" data-action="open-club" data-club="줌공"><span class="q-ic">' + ICON.video + '</span><span>줌공</span></button>' +
+      '<button class="ob-mini q-pill-zoom" type="button" data-action="open-club" data-club="줌공"><span class="q-ic">' + ICON.video + '</span><span>공부방</span></button>' +
       '<button class="ob-mini q-pill-imp" type="button" data-action="open-club" data-club="번개"><span class="q-ic">' + ICON.chat + '</span><span>번개</span></button>' +
+      '<button class="ob-mini q-pill-event" type="button" data-action="open-club" data-club="이벤트"><span class="q-ic">' + ICON.sparkle + '</span><span>이벤트</span></button>' +
       '<button class="ob-mini" type="button" data-action="go-tab" data-tab="comm" data-seg="contact"><span class="q-ic">' + ICON.mail + '</span><span>임원진 연락</span></button>' +
     '</section>';
 
@@ -2607,21 +2778,110 @@ function viewHome() {
    10. 뷰 — 조원 찾기
 ============================================================ */
 
+function updateNotifBadges() {
+  const el = document.getElementById('recruit-tab-badge');
+  const unread = state.member ? (Number(state.notifications && state.notifications.unread) || 0) : 0;
+  if (!el) return;
+  if (unread > 0) { el.textContent = unread > 99 ? '99+' : String(unread); el.hidden = false; }
+  else el.hidden = true;
+}
+
+/* v2.0 — 알림 본문에서 연락처만 뽑기 ('… · 연락처: xxx') */
+function notifContact(body) {
+  const s = String(body || '');
+  const i = s.indexOf('연락처:');
+  return i >= 0 ? s.slice(i + 4).trim() : s.trim();
+}
+
+function notifRowHtml(n) {
+  const unread = !n.is_read;
+  const kindTxt = n.kind === 'application' ? '지원' : (n.kind === 'reset' ? '비밀번호' : '알림');
+  const contact = notifContact(n.body);
+  return '<article class="notif-row' + (unread ? ' is-unread' : '') + '">' +
+    '<div class="notif-top">' +
+      '<span class="notif-kind">' + esc(kindTxt) + '</span>' +
+      (unread ? '<span class="notif-new">NEW</span>' : '') +
+      '<span class="mini-date">' + esc(timeAgo(n.created_at)) + '</span>' +
+    '</div>' +
+    '<strong class="notif-title">' + esc(n.title) + '</strong>' +
+    '<p class="notif-body">' + esc(n.body) + '</p>' +
+    '<div class="notif-actions">' +
+      '<button class="btn btn-primary btn-sm" type="button" data-action="copy-notif-text" data-text="' + esc(contact) + '">연락처 복사</button>' +
+      (n.related_post_id ? '<button class="btn btn-ghost btn-sm" type="button" data-action="open-detail" data-id="' + esc(n.related_post_id) + '">모집글 보기</button>' : '') +
+      (unread ? '<button class="btn btn-ghost btn-sm" type="button" data-action="mark-notif-read" data-id="' + esc(n.id) + '">읽음</button>' : '') +
+    '</div>' +
+  '</article>';
+}
+
+function notificationsPanelHtml() {
+  const items = (state.notifications && state.notifications.items) || [];
+  const unread = Number(state.notifications && state.notifications.unread) || 0;
+  if (!items.length) return '';
+  return '<section class="section notif-panel" style="margin-top:4px">' +
+    '<div class="section-head"><h2>알림</h2><span class="section-meta">안 읽음 ' + unread + '개</span>' +
+      (unread ? '<button class="link-btn" type="button" data-action="mark-all-read">모두 읽음</button>' : '') + '</div>' +
+    '<div class="stack">' + items.slice(0, 8).map(notifRowHtml).join('') + '</div>' +
+  '</section>';
+}
+
+function openNotificationsSheet() {
+  const items = (state.notifications && state.notifications.items) || [];
+  const unread = Number(state.notifications && state.notifications.unread) || 0;
+  openSheet({
+    eyebrow: 'NOTIFICATIONS',
+    title: '알림',
+    bodyHtml: '' +
+      '<div class="notif-sheet">' +
+        '<div class="notif-sheet-head"><span>안 읽음 <b>' + unread + '</b>개</span>' +
+          (unread ? '<button class="btn btn-soft btn-sm" type="button" data-action="mark-all-read">모두 읽음</button>' : '') +
+        '</div>' +
+        (items.length
+          ? '<div class="stack">' + items.map(notifRowHtml).join('') + '</div>'
+          : '<div class="empty-mini"><strong>아직 알림이 없어요.</strong>모집글에 지원이 들어오면 여기에서 바로 알려 드려요.</div>') +
+      '</div>',
+  });
+}
+
+async function copyTextValue(value, okMsg) {
+  const text = String(value || '');
+  if (!text) { toast('복사할 내용이 없어요.', 'error'); return; }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      toast(okMsg || '복사했어요.', 'success');
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      toast(okMsg || '복사했어요.', 'success');
+    }
+  } catch (e) {
+    toast('복사하지 못했어요. 길게 눌러 직접 복사해 주세요: ' + text, 'error');
+  }
+}
+
 function viewRecruit() {
   const openCount = state.data.posts.filter(function (p) { return postStatus(p).key !== 'closed'; }).length;
   const sub = state.recruit.sub;
   const actCount = state.member ? (state.myPosts.length + state.myApplications.length) : 0;
 
+  const notifN = state.member ? (Number(state.notifications && state.notifications.unread) || 0) : 0;
   const head = '' +
     '<header class="page-head">' +
       '<div><p class="eyebrow">TEAM BUILDING</p><h1>조원 찾기</h1></div>' +
-      '<span class="head-chip">' + openCount + '팀 모집 중</span>' +
+      '<div class="head-actions">' +
+        (state.member ? '<button class="bell-btn' + (notifN ? ' has-unread' : '') + '" type="button" data-action="open-notifications" aria-label="지원 알림 ' + notifN + '개">' + ICON.bell + (notifN ? '<i class="bell-dot">' + notifN + '</i>' : '') + '</button>' : '') +
+        '<span class="head-chip">' + openCount + '팀 모집 중</span>' +
+      '</div>' +
     '</header>';
 
   const seg = '' +
     '<div class="seg seg-2" role="tablist" aria-label="조원 찾기 하위 메뉴">' +
       '<button class="seg-btn' + (sub === 'board' ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (sub === 'board') + '" data-action="recruit-sub" data-sub="board">모집 게시판</button>' +
-      '<button class="seg-btn' + (sub === 'activity' ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (sub === 'activity') + '" data-action="recruit-sub" data-sub="activity">내 모집·지원 관리' + (actCount ? '<i class="badge">' + actCount + '</i>' : '') + '</button>' +
+      '<button class="seg-btn' + (sub === 'activity' ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (sub === 'activity') + '" data-action="recruit-sub" data-sub="activity">내 모집·지원 관리' + (notifN ? '<i class="badge badge-danger">' + notifN + '</i>' : (actCount ? '<i class="badge">' + actCount + '</i>' : '')) + '</button>' +
     '</div>';
 
   return head + seg + (sub === 'board' ? recruitBoardHtml() : recruitActivityHtml());
@@ -2638,7 +2898,7 @@ function recruitBoardHtml() {
       '<span class="search-ic">' + ICON.search + '</span>' +
       '<input id="recruit-search" class="search-input" type="search" placeholder="대회·공모전·역할 검색" value="' + esc(r.q) + '" autocomplete="off" aria-label="모집글 검색">' +
     '</div>' +
-    '<div class="chip-scroll" id="recruit-chips">' + chips + '</div>' +
+    '<div class="chip-scroll chips-wrap" id="recruit-chips">' + chips + '</div>' +
     '<div class="list-controls">' +
       '<label class="switch-inline"><input type="checkbox" id="recruit-open-only"' + (r.onlyOpen ? ' checked' : '') + '><span class="switch-ui" aria-hidden="true"></span><span>모집중만</span></label>' +
       '<select id="recruit-sort" class="sort-select" aria-label="정렬">' +
@@ -2667,7 +2927,7 @@ function recruitActivityHtml() {
         '<div class="locked-icon">' + ICON.lock + '</div>' +
         '<strong>내 활동은 로그인 후 볼 수 있어요</strong>' +
         '<p>전화번호·비밀번호로 로그인하면 내가 올린 모집글의 지원자와 내 지원 현황을 확인할 수 있어요.</p>' +
-        '<button class="btn btn-primary" type="button" data-action="open-auth">로그인 · 회원 가입</button>' +
+        '<button class="btn btn-primary" type="button" data-action="open-auth">로그인 · 첫 비밀번호 설정</button>' +
       '</div>';
   }
 
@@ -2681,6 +2941,7 @@ function recruitActivityHtml() {
 
   return '' +
     '<div class="activity">' +
+      notificationsPanelHtml() +
       '<section class="section" style="margin-top:4px">' +
         '<div class="section-head"><h2>내가 올린 조원 모집</h2><span class="section-meta">' + state.myPosts.length + '개</span></div>' +
         '<div class="stack">' + myPostsHtml + '</div>' +
@@ -2781,7 +3042,7 @@ function eventProgressHtml() {
     '</div>';
   }
 
-  html += '<p class="hint" style="margin:0 2px 10px">행사별 준비 체크리스트와 참여 관심을 확인해요. 체크·관심 표시와 상태 변경은 로그인 후 가능해요.</p>';
+  html += '<p class="hint" style="margin:0 2px 10px">행사별 준비 체크리스트와 참여 관심을 확인해요. 공지·행사·체크리스트는 임원진이 관리하고, 참여 관심 표시는 로그인 후 가능해요.</p>';
   html += sportBannerHtml();
 
   const cards = list.map(eventCardHtml).join('');
@@ -2808,7 +3069,7 @@ function eventCardHtml(ev) {
 
   const tasksHtml = tasks.length
     ? '<div class="ev-bar"><i style="width:' + pct + '%"></i></div>' + tasks.map(taskRowHtml).join('')
-    : '<p class="task-empty">아직 체크리스트가 없어요.' + (state.member ? ' 아래에서 할 일을 추가해 보세요.' : '') + '</p>';
+    : '<p class="task-empty">아직 체크리스트가 없어요.</p>';
 
   const linked = (state.data.notices || []).filter(function (n) { return n.event_id === ev.id; });
   const linkedHtml = linked.length
@@ -2820,13 +3081,7 @@ function eventCardHtml(ev) {
   const rsvpOn = state.myRsvps.indexOf(ev.id) >= 0;
   const rsvpCount = state.rsvpCounts[ev.id] || 0;
 
-  const statusSel = state.member
-    ? '<select class="ev-status-select" data-status-select="' + esc(ev.id) + '" aria-label="행사 상태 변경">' +
-        EVENT_STATUSES.map(function (s) {
-          return '<option value="' + esc(s) + '"' + (ev.status === s ? ' selected' : '') + '>' + esc(s) + '</option>';
-        }).join('') +
-      '</select>'
-    : '';
+  /* v2.0 — 행사 상태 변경은 임원진 어플에서만 (일반 어플은 읽기 전용) */
 
   return '' +
     '<article class="ev-card">' +
@@ -2842,23 +3097,22 @@ function eventCardHtml(ev) {
       '<div class="ev-tasks">' +
         '<div class="ev-tasks-head"><strong>준비 체크리스트</strong><span>' + doneCnt + ' / ' + tasks.length + ' 완료</span></div>' +
         tasksHtml +
-        (state.member ? '<button class="task-add" type="button" data-action="open-task-form" data-id="' + esc(ev.id) + '">+ 할 일 추가</button>' : '') +
       '</div>' +
       linkedHtml +
       '<div class="ev-foot">' +
         '<button class="rsvp-btn' + (rsvpOn ? ' on' : '') + '" type="button" data-action="toggle-rsvp" data-id="' + esc(ev.id) + '" aria-pressed="' + rsvpOn + '">' +
           ICON.star + '<span>참여 관심 ' + rsvpCount + '</span>' +
-        '</button>' + statusSel +
+        '</button>' +
       '</div>' +
     '</article>';
 }
 
+/* v2.0 — 준비 체크리스트는 일반 어플에서 읽기 전용 (체크·추가·삭제는 임원진 어플에서) */
 function taskRowHtml(t) {
   const done = !!t.done;
   return '<div class="task-row' + (done ? ' done' : '') + '">' +
-    '<button class="task-check" type="button" data-action="toggle-task" data-id="' + esc(t.id) + '" aria-pressed="' + done + '" aria-label="' + esc(t.title) + ' 완료 체크">' + (done ? ICON.check : '') + '</button>' +
+    '<span class="task-check is-readonly' + (done ? ' is-done' : '') + '" aria-hidden="true">' + (done ? ICON.check : '') + '</span>' +
     '<span class="task-title">' + esc(t.title) + '</span>' +
-    (state.member ? '<button class="task-del" type="button" data-action="delete-task" data-id="' + esc(t.id) + '" aria-label="할 일 삭제">' + ICON.close + '</button>' : '') +
   '</div>';
 }
 
@@ -2938,11 +3192,7 @@ function eventsNoticesHtml() {
   return '' +
     '<div class="chip-scroll">' + chips + '</div>' +
     '<div class="stack">' + listHtml + '</div>' +
-    '<div style="margin-top:14px">' +
-      (state.member
-        ? '<button class="btn btn-primary btn-block" type="button" data-action="open-notice-form">+ 공지 작성</button>'
-        : '<p class="hint center">공지 작성은 로그인 후 가능해요.</p>') +
-    '</div>';
+    '<p class="hint center" style="margin-top:14px">공지 작성 · 수정 · 삭제는 임원진만 할 수 있어요.</p>';
 }
 
 /* ============================================================
@@ -3048,7 +3298,7 @@ function contactBodyHtml() {
           '<div class="locked-icon">' + ICON.lock + '</div>' +
           '<strong>문의·건의는 로그인 후 보낼 수 있어요</strong>' +
           '<p>전화번호·비밀번호로 로그인하면 부서를 선택해 문의·건의를 보낼 수 있어요.</p>' +
-          '<button class="btn btn-primary" type="button" data-action="open-auth">로그인 · 회원 가입</button>' +
+          '<button class="btn btn-primary" type="button" data-action="open-auth">로그인 · 첫 비밀번호 설정</button>' +
         '</div>' +
       '</section>';
   }
@@ -3253,20 +3503,31 @@ function cardMilestonesHtml() {
 function profileIdLine() {
   const p = state.profile;
   const parts = [];
-  if (p.student_id) parts.push('학번 ' + p.student_id);
+  if (p.student_id) parts.push('학번 ' + p.student_id + (studentYearTag(p.student_id) ? ' (' + studentYearTag(p.student_id) + ')' : ''));
   if (p.major) parts.push(p.major);
-  if (p.cohort) parts.push(p.cohort);
+  parts.push(FIXED_COHORT);
+  return parts.join(' · ');
+}
+
+/* 3D 학회원증 ID 줄 — '30기 · {YY}학번 · 학번' */
+function cardIdLine() {
+  const p = state.profile;
+  const parts = [FIXED_COHORT];
+  const yt = studentYearTag(p.student_id);
+  if (yt) parts.push(yt);
+  if (p.student_id) parts.push(p.student_id);
   return parts.join(' · ');
 }
 
 function viewProfile() {
   const p = state.profile;
-  const dc = deptColor(p.dept);
+  const hm = houseMeta(p.house);
   const phoneTxt = (state.member && state.memberObj && state.memberObj.phone) ? formatPhone(state.memberObj.phone) : '';
   const idLine = profileIdLine();
-  const metaLine = (phoneTxt ? phoneTxt + (idLine ? ' · ' + idLine : '') : idLine) || '학번 · 전공 · 기수를 입력해 보세요';
+  const metaLine = (phoneTxt ? phoneTxt + (idLine ? ' · ' + idLine : '') : idLine) || '로그인하면 명부의 이름 · 학번이 연동돼요';
   const interestTags = (p.interests || []).map(function (t) { return '<span class="profile-tag">' + esc(t) + '</span>'; }).join('');
   const phoneTag = state.member ? '<span class="profile-tag">전화번호 ' + (p.show_phone ? '공개 허용' : '비공개') + '</span>' : '';
+  const houseTag = '<span class="profile-tag house-tag" style="--house:' + hm.color + ';--house-soft:' + hm.soft + '">HOUSE ' + esc(p.house || '미배정') + '</span>';
 
   const head = '' +
     '<header class="page-head"><div><p class="eyebrow">PROFILE</p><h1>프로필</h1></div>' +
@@ -3277,30 +3538,21 @@ function viewProfile() {
       '<div class="profile-avatar">' + esc(p.name ? p.name.slice(0, 1) : 'H') + '</div>' +
       '<div class="profile-info">' +
         '<p class="profile-eyebrow">HIDRA MEMBER</p>' +
-        '<h2 class="profile-name">' + esc(p.name || '이름을 설정해 주세요') + '</h2>' +
+        '<h2 class="profile-name">' + esc(p.name || (state.member ? '이름 미연동' : '로그인해 주세요')) + '</h2>' +
         '<p class="profile-meta">' + esc(metaLine) + '</p>' +
         '<button class="profile-badge' + (state.member ? ' on' : '') + '" type="button" data-action="' + (state.member ? 'open-account' : 'open-auth') + '">' +
           (state.member ? ICON.check : ICON.lock) +
-          '<span>' + (state.member ? '로그인됨 · 내 계정' : '로그인 · 회원 가입') + '</span>' +
+          '<span>' + (state.member ? '로그인됨 · 내 계정' : '로그인 · 첫 비밀번호 설정') + '</span>' +
         '</button>' +
-        ((interestTags || phoneTag) ? '<div class="profile-tags">' + interestTags + phoneTag + '</div>' : '') +
+        ((interestTags || phoneTag) ? '<div class="profile-tags">' + houseTag + interestTags + phoneTag + '</div>' : '') +
       '</div>' +
     '</section>' +
     '<div class="quick-actions">' +
-      '<button class="qa" type="button" data-action="edit-profile"><span class="qa-ic">' + ICON.edit + '</span><div><strong>프로필 수정</strong><small>이름·학번·전공·관심분야</small></div></button>' +
+      '<button class="qa" type="button" data-action="edit-profile"><span class="qa-ic">' + ICON.edit + '</span><div><strong>프로필 수정</strong><small>HOUSE · 전공 · 관심분야</small></div></button>' +
       '<button class="qa" type="button" data-action="go-tab" data-tab="recruit" data-sub="activity"><span class="qa-ic">' + ICON.users + '</span><div><strong>내 모집·지원 관리</strong><small>지원자 관리 · 지원 현황</small></div></button>' +
     '</div>';
 
-  /* 임원진 콘솔 입장 — 임원진은 바로 입장, 일반 회원은 조용한 인증 링크만 */
-  const adminEntry = isExecutive()
-    ? '<button class="admin-entry" type="button" data-action="open-admin">' +
-        '<span class="admin-entry-ic">' + ICON.shield + '</span>' +
-        '<span class="admin-entry-body"><strong>임원진 관리</strong><small>회원 · 문의 · 공지 · 행사 · 스탬프 · 글 관리</small></span>' +
-        '<span class="admin-entry-badge">EXECUTIVE</span>' +
-      '</button>'
-    : (state.member
-        ? '<button class="admin-quiet-link" type="button" data-action="open-admin">' + ICON.lock + '<span>임원진 인증 · 승격 코드 입력</span></button>'
-        : '');
+  /* v2.0 — 임원진 콘솔은 별도 임원진 어플(admin.html)로 분리되어 일반 어플 프로필에는 임원진 인증 링크가 없습니다. */
 
   const stats = state.member
     ? '<div class="stat-cards">' +
@@ -3334,7 +3586,7 @@ function viewProfile() {
         '<div class="locked-icon">' + ICON.lock + '</div>' +
         '<strong>내 활동 요약은 로그인 후 볼 수 있어요</strong>' +
         '<p>로그인하면 내가 올린 모집글과 지원 현황이 여기에 표시돼요.</p>' +
-        '<button class="btn btn-primary" type="button" data-action="open-auth">로그인 · 회원 가입</button>' +
+        '<button class="btn btn-primary" type="button" data-action="open-auth">로그인 · 첫 비밀번호 설정</button>' +
       '</div>';
   }
 
@@ -3345,7 +3597,7 @@ function viewProfile() {
       '<div class="cf-top">' +
         '<img class="cf-emblem" src="./assets/emblem-gold.png" alt="" width="64" height="64">' +
         '<div class="cf-title">' +
-          '<p class="cf-eyebrow">OFFICIAL MEMBER · 27-1</p>' +
+          '<p class="cf-eyebrow">OFFICIAL MEMBER · 30기</p>' +
           '<p class="cf-brand">HIDRA</p>' +
           '<p class="cf-sub">Hanyang IC Design Research Association · 한양대 ERICA 전자공학부</p>' +
         '</div>' +
@@ -3355,15 +3607,15 @@ function viewProfile() {
       '<div class="cf-mid">' +
         '<div class="cf-name-block">' +
           '<p class="cf-label">MEMBER</p>' +
-          '<p class="cf-name' + (p.name ? '' : ' is-empty') + '">' + esc(p.name || '이름을 입력하세요') + '</p>' +
-          '<p class="cf-id">' + esc(profileIdLine() || '학번 · 전공 · 기수 미입력') + '</p>' +
+          '<p class="cf-name' + (p.name ? '' : ' is-empty') + '">' + esc(p.name || '이름 미연동') + '</p>' +
+          '<p class="cf-id">' + esc(cardIdLine()) + '</p>' +
         '</div>' +
         '<div class="cf-dept">' +
-          '<p class="cf-label">DEPARTMENT</p>' +
-          '<span class="cf-dept-badge" style="--dept:' + dc + '">' + esc(p.dept || '부서 미선택') + '</span>' +
+          '<p class="cf-label">HOUSE</p>' +
+          '<span class="cf-dept-badge cf-house-badge" style="--dept:' + hm.color + '">' + esc(p.house || '미배정') + '</span>' +
         '</div>' +
       '</div>' +
-      '<div class="cf-bottom"><span>IG @hidra.__.official</span><span>제30대(30기) 임원진 · 27-1</span></div>' +
+      '<div class="cf-bottom"><span>IG @hidra.__.official</span><span>제30대(30기) · HOUSE ' + esc(p.house || '미배정') + '</span></div>' +
     '</div>';
 
   const back = '' +
@@ -3412,7 +3664,7 @@ function viewProfile() {
 
   const backup = '' +
     '<section class="section">' +
-      '<div class="section-head"><h2>데이터 백업</h2><span class="section-meta">운영진용</span></div>' +
+      '<div class="section-head"><h2>데이터 백업</h2><span class="section-meta">내 데이터</span></div>' +
       (state.member
         ? '<div class="panel">' +
             '<div class="btn-row">' +
@@ -3426,12 +3678,55 @@ function viewProfile() {
         : '<p class="hint">로그인 후 JSON·CSV 백업을 내려받을 수 있어요.</p>') +
     '</section>';
 
-  return head + profileHead + stats + adminEntry + summary + cardSection + introLink + backup;
+  return head + profileHead + stats + summary + cardSection + introLink + backup;
 }
 
 /* ============================================================
    14. 뷰 — 히드라 소개 (전용 서브뷰)
 ============================================================ */
+
+/* v2.0 — 30기 HIDRA 소개: 하우스 3종 · 27-1 주요 일정 요약 */
+function introHousesHtml() {
+  const rows = [
+    { key: 'VOLT', ko: '전압 · 회로설계', desc: '아날로그·디지털 회로 설계, IC 설계 트랙' },
+    { key: 'FLUX', ko: '자속 · 펌웨어·AI', desc: 'FPGA/Verilog · 펌웨어/MCU · AI/SW 트랙' },
+    { key: 'GATE', ko: '게이트 · 기획·발표', desc: '기획 · 발표 · 디자인 · 대회·학술제 주도' },
+  ];
+  return '<section class="section intro-houses">' +
+    '<div class="section-head"><h2>HOUSE</h2><span class="section-meta">VOLT · FLUX · GATE · 3개 하우스</span></div>' +
+    '<p class="hint" style="margin:0 2px 8px">학회원증에 표시되는 <b>HOUSE</b>예요. 프로필 → <b>HOUSE (학회원증 표시)</b>에서 언제든 바꿀 수 있어요.</p>' +
+    '<div class="house-grid">' + rows.map(function (h) {
+      const hm = houseMeta(h.key);
+      return '<article class="house-card" style="--house:' + hm.color + ';--house-soft:' + hm.soft + '">' +
+        '<p class="house-card-en">' + esc(h.key) + '</p>' +
+        '<p class="house-card-ko">' + esc(h.ko) + '</p>' +
+        '<p class="house-card-desc">' + esc(h.desc) + '</p>' +
+      '</article>';
+    }).join('') + '</div>' +
+  '</section>';
+}
+
+function introScheduleHtml() {
+  const list = (state.data.events || []).filter(function (e) { return !!e.starts_on; })
+    .slice().sort(function (a, b) {
+      return String(a.starts_on || '9999-12-31').localeCompare(String(b.starts_on || '9999-12-31')) || ((a.sort_order || 0) - (b.sort_order || 0));
+    });
+  const today = todayStr();
+  const upcoming = list.filter(function (e) { return String(e.starts_on).slice(0, 10) >= today; }).slice(0, 6);
+  const show = upcoming.length ? upcoming : list.slice(0, 6);
+  const rows = show.map(function (e) {
+    return '<article class="intro-ev">' +
+      '<span class="dday dday-open">' + esc(ddayLabel(e.starts_on)) + '</span>' +
+      '<div class="intro-ev-body"><strong>' + esc(e.title) + '</strong>' +
+        '<small>' + esc(fmtShortDate(e.starts_on)) + ' · ' + esc(e.category || '행사') + ' · ' + esc(e.status || '예정') + (e.status_note ? ' (' + esc(e.status_note) + ')' : '') + '</small></div>' +
+    '</article>';
+  }).join('');
+  return '<section class="section" id="intro-schedule">' +
+    '<div class="section-head"><h2>27-1 주요 일정</h2><span class="section-meta">' + (upcoming.length ? '다가오는 ' + upcoming.length + '개' : '예시 일정') + '</span></div>' +
+    '<div class="stack">' + (rows || '<div class="empty-mini"><strong>등록된 일정이 없어요.</strong>행사판에서 확인해 주세요.</div>') + '</div>' +
+    '<button class="cal-all" type="button" data-action="go-tab" data-tab="events" data-seg="calendar" style="margin-top:10px">행사판 전체 일정 보기 →</button>' +
+  '</section>';
+}
 
 function introContentHtml() {
   const intro = '' +
@@ -3439,12 +3734,13 @@ function introContentHtml() {
       '<div class="intro-top">' +
         '<img class="intro-emblem intro-emblem-ivory" src="./assets/emblem-ivory.png" alt="HIDRA 엠블럼" width="70" height="70">' +
         '<div>' +
-          '<p class="intro-kicker">EST. 1998 · 30TH ANNIVERSARY</p>' +
+          '<p class="intro-kicker">EST. 1998 · 30TH ANNIVERSARY · 30주년</p>' +
           '<h2 class="intro-name">HIDRA</h2>' +
           '<p class="intro-full">Hanyang IC Design Research Association</p>' +
-          '<p class="intro-sub">한양대 ERICA 전자공학부 전공학회 · 제30대(30기) 임원진 · 27-1</p>' +
+          '<p class="intro-sub">한양대 ERICA 전자공학부 IC 설계 전공학회 · 제30대(30기) 임원진 · 27-1</p>' +
         '</div>' +
       '</div>' +
+      '<p class="intro-about">1998년 창설된 한양대 ERICA 전자공학부 <b>IC 설계 전공학회</b>예요. 올해 <b>30주년</b>을 맞았고, 회로설계 · FPGA/Verilog · 펌웨어/MCU · AI/SW 스터디와 대회·학술제로 함께 성장해요.</p>' +
       '<div class="focus-row">' + FOCUS_AREAS.map(function (f) { return '<span class="focus">' + esc(f) + '</span>'; }).join('') + '</div>' +
       '<div class="info-rows">' +
         '<div class="info-row"><span class="info-k">학회방 · 과방</span><span class="info-v">제3공학관 B107</span></div>' +
@@ -3460,7 +3756,7 @@ function introContentHtml() {
 
   const dept = '' +
     '<section class="section">' +
-      '<div class="section-head"><h2>부서 · 임원진</h2><span class="section-meta">5개 부서 · 16명</span></div>' +
+      '<div class="section-head"><h2>제30대(30기) 임원진</h2><span class="section-meta">5개 부서 · 16명</span></div>' +
       '<div class="dept-list">' +
         DEPARTMENTS.map(function (d) {
           const members = d.members.map(function (m) {
@@ -3514,10 +3810,10 @@ function introContentHtml() {
         '</div>' +
         (state.member
           ? '<button class="btn btn-ghost btn-block" type="button" data-action="logout">로그아웃</button>'
-          : '<button class="btn btn-primary btn-block" type="button" data-action="open-auth">로그인 · 회원 가입</button>') +
+          : '<button class="btn btn-primary btn-block" type="button" data-action="open-auth">로그인 · 첫 비밀번호 설정</button>') +
         (state.store && state.store.mode === 'demo'
-          ? '<p class="hint hint-code">데모 안내: 로그인 시트의 <b>데모 체험 계정</b>으로 바로 시작하거나 가입 코드 <b>' + esc(CONFIG.DEMO_CODE) + '</b> 로 가입하세요. <span>— 데모 전용이에요. 실제 배포 전에 Supabase에서 새 코드로 바꿔 주세요.</span></p>'
-          : '<p class="hint">초대 코드는 운영진이 공유한 코드를 입력해 주세요.</p>') +
+          ? '<p class="hint hint-code">데모 안내: 로그인 시트의 <b>데모 체험 계정</b>으로 바로 시작하거나 <b>' + esc(CONFIG.DEMO_MEMBER_ID) + '</b> / <b>' + esc(CONFIG.DEMO_MEMBER_PW) + '</b> 으로 로그인해 보세요. <span>— 데모 전용이에요.</span></p>'
+          : '<p class="hint">임원진이 명부에 등록한 <b>학번</b>으로 로그인해 주세요. 처음이라면 시트의 <b>첫 로그인 · 비밀번호 설정</b>을 눌러 주세요.</p>') +
       '</div>' +
     '</section>';
 
@@ -3557,7 +3853,7 @@ function introContentHtml() {
       '</div>' +
     '</section>';
 
-  return intro + emblems + sportBannerHtml() + studies + dept + install + member + server + foot;
+  return intro + introHousesHtml() + dept + introScheduleHtml() + emblems + sportBannerHtml() + studies + install + member + server + foot;
 }
 
 function hubStudiesHtml() {
@@ -3587,13 +3883,187 @@ function viewIntro() {
 }
 
 /* ============================================================
+   14-a2. 뷰 — 이벤트 게시판 (v2.0 · 로그인한 학회원 누구나 글 작성 · 연락하기)
+   - 글(event_board_posts)은 공개 읽기, 연락처(event_board_contacts)는
+     로그인한 학회원만 get_event_board_contact 로 조회할 수 있어요.
+============================================================ */
+
+const EVENT_TAGS = ['족보·자료', '밥약', '자유·나눔', '기타'];
+const EVENT_CONTACT_TYPES = ['오픈카톡', '카톡 ID', '전화번호', '인스타', '기타'];
+
+function eventTagColor(tag) {
+  if (tag === '족보·자료') return { color: '#0038C7', bg: '#E8EFFF' };
+  if (tag === '밥약') return { color: '#C85A17', bg: '#FBEEE2' };
+  if (tag === '자유·나눔') return { color: '#165345', bg: '#E2F2EB' };
+  return { color: '#5B2A86', bg: '#F0E8F9' };
+}
+
+function eventPostsFiltered() {
+  const tag = state.eventBoard.tag || '전체';
+  const list = (state.data.eventPosts || []).slice();
+  const out = tag === '전체' ? list : list.filter(function (p) { return p.tag === tag; });
+  return out.sort(function (a, b) { return String(b.created_at || '').localeCompare(String(a.created_at || '')); });
+}
+
+function eventPostCardHtml(p) {
+  const tc = eventTagColor(p.tag);
+  const closed = p.status === 'closed';
+  const mine = !!(state.member && state.memberObj && p.author_member_id && p.author_member_id === state.memberObj.id);
+  return '<article class="meetup-card event-card' + (closed ? ' is-closed' : '') + '" style="--club:#8E2448;--club-soft:#F8E6ED">' +
+    '<div class="meetup-top">' +
+      '<div class="post-tags">' +
+        '<span class="tag" style="--tag-color:' + tc.color + ';--tag-bg:' + tc.bg + '">' + esc(p.tag || '기타') + '</span>' +
+        '<span class="adm-pill ' + (closed ? 'member' : 'done') + '">' + (closed ? '마감' : '진행중') + '</span>' +
+        sampleTag(p.is_sample) +
+      '</div>' +
+      '<span class="mini-date">' + esc(fmtShortDate(p.created_at)) + '</span>' +
+    '</div>' +
+    '<h3>' + esc(p.title) + '</h3>' +
+    (p.body ? '<p class="meetup-desc">' + esc(p.body) + '</p>' : '') +
+    '<p class="meetup-place">' + ICON.user + '<span>' + esc(authorLabel(p.author_name, p.author_year)) + '</span></p>' +
+    '<div class="meetup-foot event-foot">' +
+      (closed
+        ? '<span class="chip-ghost">마감된 글</span>'
+        : '<button class="btn btn-primary btn-sm event-contact-btn" type="button" data-action="event-contact" data-id="' + esc(p.id) + '">' + ICON.mail + '<span>연락하기</span></button>') +
+      (mine
+        ? '<span class="event-mine">' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-action="event-post-status" data-id="' + esc(p.id) + '" data-status="' + (closed ? 'open' : 'closed') + '">' + (closed ? '재오픈' : '마감') + '</button>' +
+            '<button class="btn btn-danger-ghost btn-sm" type="button" data-action="event-post-delete" data-id="' + esc(p.id) + '" data-title="' + esc(p.title) + '">삭제</button>' +
+          '</span>'
+        : '') +
+    '</div>' +
+  '</article>';
+}
+
+function eventBoardHtml() {
+  const cfg = CLUBS['이벤트'];
+  const tag = state.eventBoard.tag || '전체';
+  const list = eventPostsFiltered();
+  const hero = '<section class="sport-hero" style="--club:#8E2448;--club-grad:linear-gradient(145deg, #5E1730 0%, #8E2448 58%, #B2456D 100%)">' +
+    '<div class="sport-hero-top"><span class="sport-badge">' + esc(cfg.badge) + '</span><span class="sport-leads">' + esc(cfg.leads) + '</span></div>' +
+    '<h2>' + esc(cfg.title) + ' <span>' + esc(cfg.sub) + '</span></h2>' +
+    '<p>' + esc(cfg.desc) + '</p>' +
+  '</section>';
+  const pills = '<div class="chip-scroll">' + ['전체'].concat(EVENT_TAGS).map(function (t) {
+    return '<button class="chip' + (tag === t ? ' active' : '') + '" type="button" data-action="event-post-tag" data-tag="' + esc(t) + '">' + esc(t) + '</button>';
+  }).join('') + '</div>';
+  const listHtml = list.length
+    ? list.map(eventPostCardHtml).join('')
+    : '<div class="empty"><strong>아직 이벤트 글이 없어요</strong><p>첫 글을 올려 족보·밥약·나눔을 시작해 보세요!</p></div>';
+  return hero +
+    '<section class="section" style="margin-top:14px">' +
+      '<div class="section-head"><h2>이벤트 게시판</h2><span class="section-meta">' + list.length + '개</span></div>' +
+      pills +
+      '<p class="hint" style="margin:0 2px 10px">족보·자료 요청, 밥약, 자유 나눔 — <b>로그인한 학회원 누구나</b> 글을 올리고 연락할 수 있어요. 연락처는 로그인한 학회원에게만 보여요.</p>' +
+      '<div class="stack">' + listHtml + '</div>' +
+    '</section>' +
+    '<button class="fab fab-orange" type="button" style="background:#8E2448;box-shadow:0 16px 30px -10px #8E2448aa" data-action="open-event-post-form">' + ICON.plus + '<span>글 올리기</span></button>';
+}
+
+function openEventPostSheet() {
+  openSheet({
+    eyebrow: 'EVENT BOARD · NEW',
+    title: '이벤트 글 올리기',
+    bodyHtml: '' +
+      '<form data-form="event-post" autocomplete="off">' +
+        '<p class="form-hint" style="margin-top:0">로그인한 학회원 누구나 올릴 수 있어요. 연락처는 <b>로그인한 학회원에게만</b> 보여요.</p>' +
+        '<div class="field"><span>분류 <b>*</b></span><div class="chip-wrap">' + EVENT_TAGS.map(function (t, i) {
+          return '<label class="chip-check"><input type="radio" name="tag" value="' + esc(t) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(t) + '</span></label>';
+        }).join('') + '</div></div>' +
+        '<label class="field"><span>제목 <b>*</b></span><input name="title" maxlength="80" placeholder="예: 25학번 전자기학1 족보 구해요!" required></label>' +
+        '<label class="field"><span>내용 (선택)</span><textarea name="body" maxlength="1500" rows="4" placeholder="어떤 자료·모임인지, 언제쯤 연락 가능한지 적어 주세요."></textarea></label>' +
+        '<div class="field-row">' +
+          '<label class="field"><span>연락 방법 <b>*</b></span><select name="contact_type">' + EVENT_CONTACT_TYPES.map(function (ct) {
+            return '<option value="' + esc(ct) + '">' + esc(ct) + '</option>';
+          }).join('') + '</select></label>' +
+          '<label class="field"><span>연락처 <b>*</b></span><input name="contact_value" maxlength="120" placeholder="오픈카톡 링크 · 카톡 ID · 번호" required></label>' +
+        '</div>' +
+        '<p class="form-hint">연락처는 게시판에 공개되지 않고, 로그인한 학회원이 <b>연락하기</b>를 눌렀을 때만 보여요.</p>' +
+        '<p class="form-error" data-error></p>' +
+        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">이벤트 글 올리기</button></div>' +
+      '</form>',
+  });
+}
+
+function openEventContactSheet(post, contact) {
+  const type = (contact && contact.contact_type) || '연락처';
+  const value = String((contact && contact.contact_value) || '');
+  const isUrl = /^https?:\/\//i.test(value);
+  const openBtn = isUrl
+    ? '<a class="btn btn-primary btn-block" href="' + esc(value) + '" target="_blank" rel="noopener noreferrer">' + esc(type) + ' 열기</a>'
+    : (type === '전화번호'
+        ? '<a class="btn btn-primary btn-block" href="tel:' + esc(value.replace(/[^0-9+]/g, '')) + '">전화 걸기</a>'
+        : '');
+  openSheet({
+    eyebrow: 'EVENT BOARD · CONTACT',
+    title: '연락하기',
+    bodyHtml: '' +
+      '<div class="detail">' +
+        '<p class="detail-host"><b>' + esc(post.title) + '</b></p>' +
+        '<p class="detail-host">' + esc(authorLabel(post.author_name, post.author_year)) + '</p>' +
+        '<div class="panel" style="box-shadow:none;border-color:var(--line);padding:4px 14px;margin-top:10px">' +
+          '<div class="info-row"><span class="info-k">' + esc(type) + '</span><span class="info-v">' + esc(value || '연락처가 없어요') + '</span></div>' +
+        '</div>' +
+        '<div class="form-actions" style="margin-top:12px">' +
+          openBtn +
+          '<button class="btn btn-soft btn-block" type="button" data-action="copy-event-contact" data-value="' + esc(value) + '">연락처 복사</button>' +
+          '<button class="btn btn-ghost btn-block" type="button" data-action="close-sheet">닫기</button>' +
+        '</div>' +
+        '<p class="form-hint">연락은 예의 있게! 신입생·학회원 모두가 편하게 쓸 수 있도록 배려해 주세요.</p>' +
+      '</div>',
+  });
+}
+
+async function openEventContact(postId) {
+  const post = (state.data.eventPosts || []).filter(function (p) { return p.id === postId; })[0];
+  if (!post) { toast('글을 찾을 수 없어요.'); return; }
+  try {
+    const c = await state.store.getEventBoardContact(postId);
+    if (!c || !c.contact_value) { toast('등록된 연락처가 없어요.', 'error'); return; }
+    openEventContactSheet(post, c);
+  } catch (err) {
+    toast('연락처를 불러오지 못했어요: ' + friendlyError(err), 'error');
+  }
+}
+
+async function handleEventPostSubmit(form) {
+  const fd = new FormData(form);
+  const data = {
+    tag: str(fd.get('tag')),
+    title: str(fd.get('title')),
+    body: str(fd.get('body')),
+    contact_type: str(fd.get('contact_type')),
+    contact_value: str(fd.get('contact_value')),
+  };
+  if (EVENT_TAGS.indexOf(data.tag) < 0) { showFormError(form, '분류를 선택해 주세요.'); return; }
+  if (data.title.length < 2) { showFormError(form, '제목을 2자 이상 적어 주세요.'); return; }
+  if (EVENT_CONTACT_TYPES.indexOf(data.contact_type) < 0) { showFormError(form, '연락 방법을 선택해 주세요.'); return; }
+  if (data.contact_value.length < 2) { showFormError(form, '연락처를 입력해 주세요.'); return; }
+  const btn = form.querySelector('button[type="submit"]');
+  setBusy(btn, true, '올리는 중…');
+  try {
+    await state.store.createEventBoardPost(data);
+    closeSheet();
+    await loadAll();
+    state.subview = 'sport';
+    state.club.seg = '이벤트';
+    state.eventBoard.tag = '전체';
+    render();
+    toast('이벤트 글을 올렸어요!', 'success');
+  } catch (e) {
+    setBusy(btn, false);
+    showFormError(form, friendlyError(e));
+  }
+}
+
+/* ============================================================
    14-b. 뷰 — 스꺼러 (운동·친목 소모임 · 전용 서브뷰)
 ============================================================ */
 
 function sportBannerHtml() {
   return '<button class="sport-banner" type="button" data-action="open-club" data-club="스꺼러">' +
     '<span class="sport-banner-ic">' + ICON.bolt + '</span>' +
-    '<span class="sport-banner-body"><strong>모임 · 스꺼러 · 독서클럽 · 줌공 · 번개</strong><small>운동(스꺼러) · 독서클럽 · 줌공 · 번개 모집 보드</small></span>' +
+    '<span class="sport-banner-body"><strong>모임 · 스꺼러 · 독서클럽 · 디스코드 공부방 · 번개 · 이벤트</strong><small>운동(스꺼러부) · 독서클럽 · 디스코드 공부방(24시간) · 번개 · 이벤트(족보·밥약) 보드</small></span>' +
     '<span class="sport-banner-arrow">›</span>' +
   '</button>';
 }
@@ -3635,14 +4105,14 @@ function meetupCardHtml(m) {
   let zoomRow = '';
   if (clubKey === '줌공') {
     zoomRow = state.member && m.zoom_link
-      ? '<p class="meetup-place">' + ICON.video + '<span>Zoom · ' + esc(m.zoom_link) + '</span></p>'
-      : '<p class="meetup-place">' + ICON.video + '<span>Zoom 링크 · 로그인 후 공개</span></p>';
+      ? '<p class="meetup-place">' + ICON.video + '<span>Discord 초대 링크 · ' + esc(m.zoom_link) + '</span></p>'
+      : '<p class="meetup-place">' + ICON.video + '<span>Discord 초대 링크 · 로그인 후 공개</span></p>';
   }
   return '' +
     '<article class="meetup-card" style="--club:' + cfg.color + ';--club-soft:' + cfg.soft + '">' +
       '<div class="meetup-top">' +
         '<div class="post-tags">' +
-          '<span class="tag" style="--tag-color:' + cfg.color + ';--tag-bg:' + cfg.soft + '">' + esc(m.sport || cfg.sports[0]) + '</span>' +
+          '<span class="tag" style="--tag-color:' + cfg.color + ';--tag-bg:' + cfg.soft + '">' + esc(sportLabel(m.sport || cfg.sports[0])) + '</span>' +
           sampleTag(m.is_sample) +
           '<span class="chip-ghost">' + esc(String(m.meet_date || '').slice(5, 7)) + '/' + esc(String(m.meet_date || '').slice(8, 10)) + ' ' + esc(m.meet_time || '') + '</span>' +
         '</div>' +
@@ -3650,6 +4120,7 @@ function meetupCardHtml(m) {
       '</div>' +
       '<h3>' + esc(m.title) + '</h3>' +
       '<p class="meetup-place">' + ICON.pin + '<span>장소 · ' + esc(m.place || '미정') + '</span></p>' +
+      (m.creator_name ? '<p class="meetup-place">' + ICON.user + '<span>연 사람 · ' + esc(authorLabel(m.creator_name, m.creator_year || '')) + '</span></p>' : '') +
       zoomRow +
       (m.description ? '<p class="meetup-desc">' + esc(m.description) + '</p>' : '') +
       '<div class="meetup-foot">' +
@@ -3680,19 +4151,59 @@ function sportNoteHtml(n) {
     '</article>';
 }
 
-function zoomCheckinCardHtml() {
+function discordLiveHtml() {
+  const live = state.discordLive;
   const on = !!state.zoomMine;
   const cnt = Number(state.zoomCount) || 0;
+  const isDemo = !!(live && live.demo);
+  const total = (live && live.total_count != null) ? Number(live.total_count) || 0 : 0;
+  const parts = (live && Array.isArray(live.participants)) ? live.participants.slice(0, 5) : [];
+  const inviteUrl = (live && live.invite_url) || '';
+  const canJoin = !!(inviteUrl && /^https?:\/\//i.test(inviteUrl));
+  const hasLive = !!(live && !live.demo && !live.failed);
+
+  let listHtml = '';
+  if (parts.length) {
+    listHtml = '<div class="discord-live-list">' + parts.map(function (p) {
+      const mins = Number(p.minutes) || 0;
+      const mtxt = mins >= 60 ? (Math.floor(mins / 60) + '시간 ' + (mins % 60) + '분') : (mins + '분');
+      return '<div class="discord-live-row">' +
+        '<span class="discord-live-dot" aria-hidden="true"></span>' +
+        '<span class="discord-live-name">' + esc(p.display_name || '공부러') + '</span>' +
+        '<span class="discord-live-ch">' + esc(p.channel_name || '') + '</span>' +
+        '<span class="discord-live-min">' + esc(mtxt) + '</span>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  let headline = '';
+  let subline = '';
+  if (isDemo) {
+    headline = '지금 공부 중 <b>' + total + '명</b> <span class="discord-sample">[예시]</span>';
+    subline = '디스코드 공부방 실시간 현황 예시예요. 실제 배포에서는 Discord 봇과 24시간 연동돼요.';
+  } else if (hasLive) {
+    headline = total > 0 ? ('지금 공부 중 <b>' + total + '명</b>') : '지금은 공부 중인 사람이 없어요';
+    subline = total > 0 ? '24시간 상시 음성·화상 스터디 · Discord 실시간 연동' : '언제든 입장해서 첫 공부를 시작해 보세요!';
+  } else {
+    headline = on ? '지금 공부방 참여중' : '오늘 공부방에 참여 중인가요?';
+    subline = '오늘 참여 표시 <b>' + cnt + '명</b> · 버튼을 눌러 참여 상태를 표시해요.';
+  }
+
+  const joinLabel = isDemo ? 'Discord 입장 [예시]' : (canJoin ? 'Discord 입장' : 'Discord 입장 링크 없음');
+  const joinBtn = '<button class="btn btn-dark btn-block discord-join-btn' + (canJoin || isDemo ? '' : ' is-off') + '" type="button" data-action="discord-join">' + ICON.video + '<span>' + esc(joinLabel) + '</span></button>';
+
   return '' +
-    '<section class="zoom-check" aria-live="polite">' +
+    '<section class="zoom-check discord-card" aria-live="polite">' +
       '<div class="zoom-check-in">' +
-        '<span class="zoom-dot' + (on ? ' on' : '') + '"></span>' +
-        '<div><p class="zoom-eye">ZOOM LIVE · 매달 상시</p>' +
-        '<h3>' + (on ? '지금 줌공 참여중' : '오늘 줌공에 참여 중인가요?') + '</h3>' +
-        '<p class="zoom-sub">오늘 참여중 <b>' + cnt + '명</b> · 버튼을 눌러 참여 상태를 표시해요.</p></div>' +
+        '<span class="zoom-dot' + ((on || total > 0) ? ' on' : '') + '"></span>' +
+        '<div><p class="zoom-eye">DISCORD STUDY · 24시간 상시</p>' +
+        '<h3>' + headline + '</h3>' +
+        '<p class="zoom-sub">' + subline + '</p></div>' +
       '</div>' +
-      '<button class="btn ' + (on ? 'btn-ghost' : 'btn-primary') + ' btn-block" type="button" data-action="zoom-checkin">' + (on ? '참여 해제하기' : '지금 줌공 참여중') + '</button>' +
-      '<p class="zoom-note">줌 링크는 운영진이 공지로 공유해요. 로그인하면 각 일정 카드의 Zoom 링크 자리도 볼 수 있어요.</p>' +
+      listHtml +
+      joinBtn +
+      '<button class="btn ' + (on ? 'btn-ghost' : 'btn-soft') + ' btn-block" type="button" data-action="zoom-checkin">' + (on ? '참여 표시 해제하기' : '지금 공부방 참여중으로 표시') + '</button>' +
+      '<p class="zoom-note">공부방 초대 링크는 게시판 글의 <b>Discord 초대 링크</b>에서도 볼 수 있어요. (로그인 후)</p>' +
     '</section>';
 }
 
@@ -3706,12 +4217,15 @@ function viewSport() {
     '</header>';
 
   const segs = '' +
-    '<div class="seg seg-4 club-seg" role="tablist" aria-label="소모임 선택">' +
-      ['스꺼러', '독서클럽', '줌공', '번개'].map(function (k) {
+    '<div class="seg seg-5 club-seg" role="tablist" aria-label="소모임 · 이벤트 선택">' +
+      ['스꺼러', '독서클럽', '줌공', '번개', '이벤트'].map(function (k) {
         const c = CLUBS[k];
-        return '<button class="seg-btn' + (seg === k ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (seg === k) + '" data-action="club-seg" data-seg="' + esc(k) + '" style="--club-c:' + c.color + '">' + esc(k === '줌공' ? '줌공' : k) + '</button>';
+        return '<button class="seg-btn' + (seg === k ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (seg === k) + '" data-action="club-seg" data-seg="' + esc(k) + '" style="--club-c:' + c.color + '">' + esc(clubTabLabel(k)) + '</button>';
       }).join('') +
     '</div>';
+
+  /* v2.0 — 이벤트 게시판: 로그인한 학회원 누구나 글을 올리는 전용 보드 */
+  if (seg === '이벤트') return head + segs + eventBoardHtml();
 
   const hero = '' +
     '<section class="sport-hero" style="--club:' + cfg.color + ';--club-grad:' + cfg.grad + '">' +
@@ -3723,7 +4237,7 @@ function viewSport() {
   const sports = cfg.sports || [];
   const chips = sports.length > 1
     ? ['전체'].concat(sports).map(function (sp) {
-        return '<button class="chip' + (state.sport.sport === sp ? ' active sport-active' : '') + '" style="' + (state.sport.sport === sp ? 'background:' + cfg.color + ';border-color:' + cfg.color : '') + '" type="button" data-action="sport-filter" data-sport="' + esc(sp) + '">' + esc(sp) + '</button>';
+        return '<button class="chip' + (state.sport.sport === sp ? ' active sport-active' : '') + '" style="' + (state.sport.sport === sp ? 'background:' + cfg.color + ';border-color:' + cfg.color : '') + '" type="button" data-action="sport-filter" data-sport="' + esc(sp) + '">' + esc(sportLabel(sp)) + '</button>';
       }).join('')
     : '';
 
@@ -3746,14 +4260,16 @@ function viewSport() {
       (notes.length
         ? '<div class="stack">' + notes.map(sportNoteHtml).join('') + '</div>'
         : '<div class="empty-mini"><strong>아직 기록이 없어요.</strong>' + esc(cfg.noteEmpty) + '</div>') +
-      (state.member
-        ? '<button class="btn btn-soft btn-block" type="button" data-action="open-sport-note-form" style="margin-top:10px">+ ' + esc(cfg.noteFormBtn) + '</button>'
-        : '<p class="hint center">' + esc(cfg.noteFormBtn) + '은 로그인 후 가능해요.</p>') +
+      '<p class="hint center" style="margin-top:10px">' + esc(cfg.notesTitle) + '은 임원진이 작성·수정해요. (일반 어플은 읽기 전용)</p>' +
     '</section>';
 
-  const fab = '<button class="fab fab-orange" type="button" style="background:' + cfg.color + ';box-shadow:0 16px 30px -10px ' + cfg.color + 'aa" data-action="open-meetup-form">' + ICON.plus + '<span>' + esc(cfg.formBtn) + '</span></button>';
+  /* v2.0 — 독서클럽은 일반 학회원에게 읽기 + 참가 신청만 열어 둡니다. (이달의 책 · 모임 열기는 임원진 어플에서) */
+  const clubOnly = seg === '독서클럽';
+  const fab = clubOnly
+    ? '<div class="club-readonly-note">독서클럽의 이달의 책 · 모임 공지는 <b>임원진</b>이 등록해요. 학회원은 참가 신청만 할 수 있어요.</div>'
+    : '<button class="fab fab-orange" type="button" style="background:' + cfg.color + ';box-shadow:0 16px 30px -10px ' + cfg.color + 'aa" data-action="open-meetup-form">' + ICON.plus + '<span>' + esc(cfg.formBtn) + '</span></button>';
 
-  return head + segs + hero + (seg === '줌공' ? zoomCheckinCardHtml() : '') + board + notesHtml + fab;
+  return head + segs + hero + (seg === '줌공' ? discordLiveHtml() : '') + board + notesHtml + fab;
 }
 
 function openJoinMeetupSheet(m) {
@@ -3763,7 +4279,7 @@ function openJoinMeetupSheet(m) {
     title: '참가 신청',
     bodyHtml: '' +
       '<p class="form-hint" style="margin-top:4px"><b>' + esc(m.title) + '</b><br>' + esc(m.meet_date) + ' ' + esc(m.meet_time || '') + ' · ' + esc(m.place || '') + ' · ' + sportJoined(m) + '/' + (Number(m.capacity) || 6) + '명</p>' +
-      (meetupClub(m) === '줌공' && m.zoom_link ? '<p class="form-hint">Zoom · <b>' + esc(m.zoom_link) + '</b></p>' : '') +
+      (meetupClub(m) === '줌공' && m.zoom_link ? '<p class="form-hint">Discord · <b>' + esc(m.zoom_link) + '</b></p>' : '') +
       '<form data-form="meetup-join" data-id="' + esc(m.id) + '">' +
         '<label class="switch-row"><input type="checkbox" name="show_phone"' + (state.profile.show_phone ? ' checked' : '') + '><span class="switch-ui" aria-hidden="true"></span>' +
           '<span>전화번호 공개 허용<small>기본 OFF. 켜면 로그인한 학회원에게 내 전화번호가 보여요.</small></span></label>' +
@@ -3794,28 +4310,10 @@ function openMeetupFormSheet() {
         '</div>' +
         '<label class="field"><span>장소 <b>*</b></span><input name="place" maxlength="60" placeholder="' + esc(cfg.placePlaceholder) + '" required></label>' +
         '<label class="field"><span>정원 <b>*</b></span><input name="capacity" type="number" min="2" max="20" value="6" inputmode="numeric" required></label>' +
+        (seg === '줌공' ? '<label class="field"><span>Discord 초대 링크 (선택 · 예: https://discord.gg/...)</span><input name="zoom_link" maxlength="300" placeholder="https://discord.gg/..."></label>' : '') +
         '<label class="field"><span>설명 (선택)</span><textarea name="description" maxlength="600" rows="4" placeholder="' + esc(cfg.descPlaceholder) + '"></textarea></label>' +
         '<p class="form-error" data-error></p>' +
         '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">' + esc(cfg.formBtn) + '</button></div>' +
-      '</form>',
-  });
-}
-
-function openSportNoteFormSheet() {
-  const seg = CLUBS[state.club.seg] ? state.club.seg : '스꺼러';
-  const cfg = clubCfg(seg);
-  openSheet({
-    eyebrow: 'CLUB NOTE · ' + cfg.title,
-    title: cfg.noteFormBtn,
-    bodyHtml: '' +
-      '<form data-form="sport-note" data-club="' + esc(seg) + '">' +
-        '<div class="field"><span>분류 <b>*</b></span><div class="chip-wrap">' + ['기록', '공지'].map(function (k, i) {
-          return '<label class="chip-check"><input type="radio" name="kind" value="' + esc(k) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(k) + '</span></label>';
-        }).join('') + '</div></div>' +
-        '<label class="field"><span>제목 <b>*</b></span><input name="title" maxlength="80" placeholder="제목" required></label>' +
-        '<label class="field"><span>내용 <b>*</b></span><textarea name="body" maxlength="1200" rows="5" placeholder="' + esc(cfg.notePlaceholder) + '" required></textarea></label>' +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">올리기</button></div>' +
       '</form>',
   });
 }
@@ -3896,803 +4394,6 @@ function openStampSheet() {
 }
 
 /* ============================================================
-   14-c. 임원진 전용 콘솔 (#admin)
-============================================================ */
-
-const ADMIN_SEGS = [
-  { key: 'overview', label: '요약' },
-  { key: 'members', label: '회원·코드' },
-  { key: 'inquiries', label: '문의함' },
-  { key: 'events', label: '공지·행사' },
-  { key: 'stamps', label: '스탬프' },
-  { key: 'posts', label: '글 관리' },
-];
-
-function viewAdmin() {
-  const head = '' +
-    '<header class="page-head">' +
-      '<div><p class="eyebrow">EXECUTIVE CONSOLE</p><h1>임원진 콘솔</h1></div>' +
-      '<button class="btn btn-ghost btn-sm" type="button" data-action="close-subview">← 돌아가기</button>' +
-    '</header>';
-
-  if (!isExecutive()) return head + adminLockHtml();
-
-  const seg = state.admin.seg || 'overview';
-  const segs = '<div class="admin-segs" role="tablist" aria-label="임원진 콘솔 메뉴">' +
-    ADMIN_SEGS.map(function (s) {
-      const on = seg === s.key;
-      return '<button class="admin-seg' + (on ? ' active' : '') + '" type="button" role="tab" aria-selected="' + on + '" data-action="admin-seg" data-seg="' + s.key + '">' + esc(s.label) + '</button>';
-    }).join('') + '</div>';
-
-  const hero = '<section class="admin-hero">' +
-    '<span class="admin-hero-ic">' + ICON.shield + '</span>' +
-    '<div class="admin-hero-body">' +
-      '<p class="admin-hero-kicker">EXECUTIVE · ' + esc((state.memberObj && state.memberObj.name) || '임원진') + '</p>' +
-      '<h2>임원진 전용 콘솔</h2>' +
-      '<p>회원·문의·공지·행사·스탬프·글을 관리해요. 익명 글·댓글은 작성자 정보 없이 <b>삭제만</b> 할 수 있어요.</p>' +
-    '</div>' +
-    '<span class="admin-hero-badge">EXEC</span>' +
-  '</section>';
-
-  let body = '';
-  if (state.admin.loading && state.admin.loadedSeg !== seg) {
-    body = '<div class="adm-loading">불러오는 중…</div>';
-  } else if (seg === 'members') body = adminMembersHtml();
-  else if (seg === 'inquiries') body = adminInquiriesHtml();
-  else if (seg === 'events') body = adminEventsHtml();
-  else if (seg === 'stamps') body = adminStampsHtml();
-  else if (seg === 'posts') body = adminPostsHtml();
-  else body = adminOverviewHtml();
-
-  return head + segs + hero + body;
-}
-
-function adminLockHtml() {
-  if (!state.member) {
-    return '<div class="locked-panel admin-lock">' +
-      '<div class="locked-icon">' + ICON.shield + '</div>' +
-      '<strong>임원진 전용 콘솔이에요</strong>' +
-      '<p>이 화면은 <b>role = executive</b> 임원진 계정으로 로그인했을 때만 열려요. 회원 관리·문의 답변·공지/행사·스탬프·글 관리는 모두 서버에서 임원진 권한을 확인해요.</p>' +
-      '<button class="btn btn-primary" type="button" data-action="open-auth">임원진 계정으로 로그인</button>' +
-    '</div>';
-  }
-  const demo = state.store && state.store.mode === 'demo';
-  return '<div class="locked-panel admin-lock">' +
-    '<div class="locked-icon">' + ICON.lock + '</div>' +
-    '<strong>임원진 전용 콘솔이에요</strong>' +
-    '<p>지금 로그인한 계정(<b>' + esc((state.memberObj && state.memberObj.name) || '회원') + '</b>)은 일반 회원 권한이에요. 임원진이 공유한 <b>임원진 승격 코드</b>가 있으면 아래에서 한 번만 입력하면 돼요.</p>' +
-    '<details class="admin-promote">' +
-      '<summary>임원진 코드로 승격</summary>' +
-      '<form data-form="exec-promote">' +
-        '<label class="field"><span>임원진 승격 코드 <b>*</b></span><input name="code" type="password" maxlength="64" placeholder="임원진에게 받은 코드" autocomplete="off" required></label>' +
-        (demo
-          ? '<p class="form-hint">데모 체험용 임원진 코드: <b>' + esc(CONFIG.DEMO_EXEC_CODE) + '</b> (데모 전용 · 실제 배포에서는 사용되지 않아요)</p>'
-          : '<p class="form-hint">코드를 입력하면 이 계정이 임원진(executive)으로 승격돼요.</p>') +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-dark btn-block" type="submit">임원진으로 승격하기</button></div>' +
-      '</form>' +
-    '</details>' +
-  '</div>';
-}
-
-function adminOverviewHtml() {
-  const o = state.admin.overview || {};
-  const n = function (k) { return Number(o[k]) || 0; };
-  const kpis = [
-    { label: '전체 학회원', value: n('total_members'), sub: '임원진 ' + n('executive_count') + '명', go: 'members' },
-    { label: '임원진', value: n('executive_count'), sub: 'role = executive', go: 'members' },
-    { label: '모집 중 팀', value: n('open_posts'), sub: '조원 찾기', go: 'posts' },
-    { label: '미답변 문의', value: n('pending_inquiries'), sub: '임원진 연락', go: 'inquiries', hot: n('pending_inquiries') > 0 },
-    { label: '스탬프 확인 대기', value: n('pending_stamp_requests'), sub: '사진 인증', go: 'stamps', hot: n('pending_stamp_requests') > 0 },
-    { label: '익명 게시글', value: n('anon_post_count'), sub: '작성자 정보 없음', go: 'posts' },
-  ];
-  const kpiHtml = '<section class="adm-kpi-grid">' + kpis.map(function (k) {
-    return '<button class="adm-kpi' + (k.hot ? ' hot' : '') + '" type="button" data-action="admin-seg" data-seg="' + k.go + '">' +
-      '<span>' + esc(k.label) + '</span><b>' + k.value + '</b><small>' + esc(k.sub) + '</small></button>';
-  }).join('') + '</section>';
-
-  const sampleTotal = n('sample_posts') + n('sample_notices') + n('sample_anon_posts') + n('sample_anon_comments') + n('sample_sport_meetups') + n('sample_sport_notes');
-  const sampleRows = [
-    ['조원 찾기 글', n('sample_posts')],
-    ['공지', n('sample_notices')],
-    ['익명 글', n('sample_anon_posts')],
-    ['익명 댓글', n('sample_anon_comments')],
-    ['모임·번개', n('sample_sport_meetups')],
-    ['모임 기록·공지', n('sample_sport_notes')],
-  ];
-  const sampleCard = '<section class="section">' +
-    '<div class="section-head"><h2>[예시] 데이터 정리</h2><span class="section-meta">총 ' + sampleTotal + '건</span></div>' +
-    '<div class="adm-card">' +
-      '<p class="adm-note">' + ICON.info + '<span><b>is_sample = true</b> 인 예시 글만 골라 지워요. 실제 27-1 <b>행사 일정</b>과 <b>준비 체크리스트</b>, 스터디는 지우지 않아요.</span></p>' +
-      '<div class="adm-sample-grid">' + sampleRows.map(function (r) {
-        return '<div class="adm-sample-row"><span>' + esc(r[0]) + '</span><b>' + r[1] + '건</b></div>';
-      }).join('') + '</div>' +
-      '<button class="btn btn-danger-ghost btn-block" type="button" data-action="purge-samples"' + (sampleTotal ? '' : ' disabled') + '>' + (sampleTotal ? '[예시] 데이터 ' + sampleTotal + '건 한 번에 정리' : '정리할 [예시] 데이터가 없어요') + '</button>' +
-    '</div></section>';
-
-  const codeCard = '<section class="section">' +
-    '<div class="section-head"><h2>코드 설정 상태</h2></div>' +
-    '<div class="adm-card">' +
-      '<div class="adm-code-status"><span>학회원 가입 코드</span><b class="adm-pill ' + (o.has_member_code ? 'done' : 'open') + '">' + (o.has_member_code ? '설정됨' : '미설정') + '</b></div>' +
-      '<div class="adm-code-status"><span>임원진 승격 코드</span><b class="adm-pill ' + (o.has_exec_code ? 'done' : 'open') + '">' + (o.has_exec_code ? '설정됨' : '미설정') + '</b></div>' +
-      '<button class="btn btn-soft btn-block" type="button" data-action="admin-seg" data-seg="members">회원 · 코드 관리로 이동</button>' +
-    '</div></section>';
-
-  return kpiHtml + sampleCard + codeCard;
-}
-
-function adminMembersHtml() {
-  const o = state.admin.overview || {};
-  const demo = state.store && state.store.mode === 'demo';
-  const members = state.admin.members || [];
-  const execCount = members.filter(function (m) { return m.role === 'executive'; }).length;
-
-  const codePanel = '<section class="section">' +
-    '<div class="section-head"><h2>가입 · 승격 코드</h2><span class="section-meta">bcrypt 해시로만 저장</span></div>' +
-    '<div class="adm-card">' +
-      '<form data-form="admin-member-code">' +
-        '<label class="field" style="margin-top:0"><span>새 학회원 가입 코드 <b>*</b> (4자 이상)</span><input name="code" maxlength="64" placeholder="새 가입 코드" autocomplete="off" autocapitalize="characters" required></label>' +
-        '<p class="form-hint">현재 상태: <b>' + (o.has_member_code ? '설정됨' : '미설정') + '</b> · 바꾸면 다음 가입부터 새 코드가 적용돼요.</p>' +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">학회원 가입 코드 변경</button></div>' +
-      '</form>' +
-      '<form data-form="admin-exec-code" style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--line)">' +
-        '<label class="field" style="margin-top:0"><span>새 임원진 승격 코드 <b>*</b> (6자 이상)</span><input name="code" maxlength="64" placeholder="새 임원진 승격 코드" autocomplete="off" required></label>' +
-        '<p class="form-hint">현재 상태: <b>' + (o.has_exec_code ? '설정됨' : '미설정') + '</b> · 이 코드를 아는 로그인 회원은 프로필 → 임원진 인증에서 <b>본인 계정을 승격</b>할 수 있어요. 신중하게 공유하세요.</p>' +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-dark btn-block" type="submit">임원진 승격 코드 변경</button></div>' +
-      '</form>' +
-      (demo ? '<p class="form-hint">데모 모드 — 기본 학회원 코드 <b>' + esc(CONFIG.DEMO_CODE) + '</b> · 기본 임원진 코드 <b>' + esc(CONFIG.DEMO_EXEC_CODE) + '</b> (둘 다 데모 전용)</p>' : '') +
-    '</div></section>';
-
-  const rowHtml = function (m) {
-    const isExec = m.role === 'executive';
-    const nextRole = isExec ? 'member' : 'executive';
-    return '<article class="adm-row">' +
-      '<div class="adm-row-main">' +
-        '<div class="adm-row-title"><strong>' + esc(m.name || '(이름 없음)') + '</strong>' +
-          '<span class="adm-pill ' + (isExec ? 'exec' : 'member') + '">' + (isExec ? '임원진' : '회원') + '</span></div>' +
-        '<p class="adm-row-sub">' + esc(m.student_id || '학번 미입력') + (m.dept ? ' · ' + esc(m.dept) : '') + ' · ' + esc(m.phone_masked || '') + '</p>' +
-        '<p class="adm-row-sub">가입 ' + esc(fmtShortDate(m.created_at)) + (m.show_phone ? ' · 전화번호 공개 허용' : '') + '</p>' +
-      '</div>' +
-      '<div class="adm-row-actions">' +
-        '<button class="btn ' + (isExec ? 'btn-ghost' : 'btn-soft') + ' btn-sm" type="button" data-action="admin-role-open" data-id="' + esc(m.id) + '" data-role="' + nextRole + '" data-name="' + esc(m.name || '') + '">' + (isExec ? '회원으로' : '임원진로') + '</button>' +
-      '</div>' +
-    '</article>';
-  };
-
-  const listPanel = '<section class="section">' +
-    '<div class="section-head"><h2>회원 목록</h2><span class="section-meta">' + members.length + '명 · 임원진 ' + execCount + '명</span></div>' +
-    (members.length
-      ? '<div class="stack">' + members.map(rowHtml).join('') + '</div>'
-      : '<div class="adm-empty">아직 가입한 회원이 없어요.</div>') +
-    '<p class="hint">전화번호는 <b>010-****-1234</b> 형태로 마스킹돼서만 보여요. 마지막 남은 임원진은 회원으로 내릴 수 없어요.</p>' +
-  '</section>';
-
-  return codePanel + listPanel;
-}
-
-function adminInquiriesHtml() {
-  const all = state.admin.inquiries || [];
-  const filter = state.admin.inqFilter || 'all';
-  const isDone = function (i) { return !!(i.replied_at || i.reply) || i.status === '답변완료' || i.status === 'done'; };
-  const pending = all.filter(function (i) { return !isDone(i); });
-  const doneList = all.filter(isDone);
-  const list = filter === 'pending' ? pending : (filter === 'done' ? doneList : all);
-
-  const chips = '<div class="chip-scroll">' +
-    [['all', '전체', all.length], ['pending', '대기', pending.length], ['done', '완료', doneList.length]].map(function (c) {
-      return '<button class="chip' + (filter === c[0] ? ' active' : '') + '" type="button" data-action="admin-inq-filter" data-filter="' + c[0] + '">' + c[1] + ' ' + c[2] + '</button>';
-    }).join('') + '</div>';
-
-  const cardHtml = function (i) {
-    const done = isDone(i);
-    return '<article class="adm-row adm-col">' +
-      '<div class="adm-row-main">' +
-        '<div class="adm-row-title">' +
-          '<span class="tag" style="--tag-color:#0038C7;--tag-bg:#E8EFFF">' + esc(i.dept) + '</span>' +
-          '<span class="chip-ghost">' + esc(i.category) + '</span>' +
-          (i.anonymous ? '<span class="tag tag-sample">익명</span>' : '') +
-          '<span class="adm-pill ' + (done ? 'done' : 'open') + '">' + esc(inquiryStatusLabel(i.status, done)) + '</span>' +
-        '</div>' +
-        '<h3 class="adm-row-h">' + esc(i.title) + '</h3>' +
-        '<p class="adm-row-body">' + esc(i.body) + '</p>' +
-        '<p class="adm-row-sub">' + (i.anonymous ? '익명 문의' : ('보낸 사람 · ' + esc(i.sender_name || '미기재'))) + (i.contact ? ' · 연락처 ' + esc(i.contact) : '') + ' · ' + esc(fmtDateTime(i.created_at)) + '</p>' +
-        (i.reply
-          ? '<div class="adm-reply"><div class="adm-reply-head"><strong>답변</strong><span>' + esc(i.replied_by || '운영진') + ' · ' + esc(fmtDateTime(i.replied_at)) + '</span></div><p>' + esc(i.reply) + '</p></div>'
-          : '') +
-      '</div>' +
-      '<div class="adm-row-actions">' +
-        '<button class="btn ' + (done ? 'btn-ghost' : 'btn-primary') + ' btn-sm" type="button" data-action="admin-reply-open" data-id="' + esc(i.id) + '">' + (done ? '답변 수정' : '답변 작성') + '</button>' +
-      '</div>' +
-    '</article>';
-  };
-
-  return chips +
-    (list.length
-      ? '<div class="stack">' + list.map(cardHtml).join('') + '</div>'
-      : '<div class="adm-empty">' + (filter === 'pending' ? '답변 대기 중인 문의가 없어요.' : '문의가 없어요.') + '</div>') +
-    '<p class="hint">답변을 등록하면 학회원의 <b>보낸 문의 내역</b>에 임원진 답변과 상태가 함께 표시돼요.</p>';
-}
-
-function adminEventsHtml() {
-  const notices = sortedNotices();
-  const events = (state.data.events || []).slice().sort(function (a, b) {
-    return (a.sort_order || 0) - (b.sort_order || 0) || String(a.starts_on || '').localeCompare(String(b.starts_on || ''));
-  });
-
-  const noticeCard = '<section class="section">' +
-    '<div class="section-head"><h2>공지 관리</h2><span class="section-meta">' + notices.length + '개</span></div>' +
-    '<button class="btn btn-primary btn-block" type="button" data-action="admin-notice-form">+ 공지 작성</button>' +
-    '<div class="stack" style="margin-top:10px">' +
-      (notices.length ? notices.map(function (n) {
-        return '<article class="adm-row">' +
-          '<div class="adm-row-main">' +
-            '<div class="adm-row-title">' + noticeCatChip(n.category) + sampleTag(n.is_sample) + (n.pinned ? '<span class="pin">고정</span>' : '') + '</div>' +
-            '<p class="adm-row-h">' + esc(n.title) + '</p>' +
-            '<p class="adm-row-sub">' + esc(fmtShortDate(n.created_at)) + ' · ' + esc(n.author || '운영진') + '</p>' +
-          '</div>' +
-          '<div class="adm-row-actions">' +
-            '<button class="btn btn-ghost btn-sm" type="button" data-action="admin-notice-pin" data-id="' + esc(n.id) + '" data-pinned="' + (n.pinned ? 'true' : 'false') + '">' + (n.pinned ? '고정 해제' : '상단 고정') + '</button>' +
-            '<button class="btn btn-danger-ghost btn-sm" type="button" data-action="admin-notice-delete" data-id="' + esc(n.id) + '" data-title="' + esc(n.title) + '">삭제</button>' +
-          '</div>' +
-        '</article>';
-      }).join('') : '<div class="adm-empty">등록된 공지가 없어요.</div>') +
-    '</div>' +
-  '</section>';
-
-  const eventCards = events.map(function (ev) {
-    const tasks = tasksForEvent(ev.id);
-    const doneCnt = tasks.filter(function (t) { return !!t.done; }).length;
-    const dateTxt = ev.date_precision === 'month' ? (ev.date_label || (ev.starts_on ? fmtShortDate(ev.starts_on).slice(0, 7) : '월 예정')) : fmtShortDate(ev.starts_on);
-    return '<article class="adm-event">' +
-      '<div class="adm-event-top">' +
-        '<div class="adm-row-main">' +
-          '<div class="adm-row-title">' + evStatusBadge(ev.status) + eventCatChip(ev.category) + (ev.status_note ? '<span class="status-note">' + esc(ev.status_note) + '</span>' : '') + '</div>' +
-          '<h3 class="adm-row-h">' + esc(ev.title) + '</h3>' +
-          '<p class="adm-row-sub">' + esc(dateTxt) + (ev.date_label ? ' · ' + esc(ev.date_label) : '') + ' · 체크리스트 ' + doneCnt + '/' + tasks.length + '</p>' +
-          (ev.description ? '<p class="adm-row-body">' + esc(ev.description) + '</p>' : '') +
-        '</div>' +
-        '<div class="adm-row-actions">' +
-          '<button class="btn btn-soft btn-sm" type="button" data-action="admin-event-edit" data-id="' + esc(ev.id) + '">수정</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="adm-task-list">' +
-        (tasks.length ? tasks.map(function (t) {
-          const done = !!t.done;
-          return '<div class="adm-task' + (done ? ' done' : '') + '">' +
-            '<button class="task-check" type="button" data-action="admin-task-toggle" data-id="' + esc(t.id) + '" data-done="' + (done ? 'true' : 'false') + '" aria-pressed="' + done + '" aria-label="' + esc(t.title) + ' 완료 토글">' + (done ? ICON.check : '') + '</button>' +
-            '<span class="task-title">' + esc(t.title) + '</span>' +
-            '<button class="task-del" type="button" data-action="admin-task-delete" data-id="' + esc(t.id) + '" data-title="' + esc(t.title) + '" aria-label="할 일 삭제">' + ICON.close + '</button>' +
-          '</div>';
-        }).join('') : '<p class="task-empty">아직 체크리스트가 없어요.</p>') +
-        '<button class="task-add" type="button" data-action="admin-task-add" data-id="' + esc(ev.id) + '" data-title="' + esc(ev.title) + '">+ 할 일 추가</button>' +
-      '</div>' +
-    '</article>';
-  }).join('');
-
-  const eventCard = '<section class="section">' +
-    '<div class="section-head"><h2>행사 관리</h2><span class="section-meta">' + events.length + '개 · 27-1 일정</span></div>' +
-    '<div class="stack">' + (eventCards || '<div class="adm-empty">등록된 행사가 없어요.</div>') + '</div>' +
-    '<p class="hint">상태·상태 메모·날짜·날짜 라벨·설명을 수정하고, 준비 체크리스트를 추가·토글·삭제할 수 있어요.</p>' +
-  '</section>';
-
-  return noticeCard + eventCard;
-}
-
-function adminStampsHtml() {
-  const codes = state.admin.stampCodes || [];
-  const reqs = state.admin.stampRequests || [];
-  const now = Date.now();
-  const codeState = function (c) {
-    if (!c.is_active) return { cls: 'member', label: '비활성' };
-    if (c.expires_at && new Date(c.expires_at).getTime() <= now) return { cls: 'open', label: '만료' };
-    return { cls: 'done', label: '활성' };
-  };
-
-  const issueForm = '<section class="section">' +
-    '<div class="section-head"><h2>스탬프 코드 발급</h2><span class="section-meta">4자리 숫자</span></div>' +
-    '<div class="adm-card">' +
-      '<form data-form="admin-stamp-code">' +
-        '<div class="field-row">' +
-          '<label class="field" style="margin-top:0"><span>코드 (4자리) <b>*</b></span><input name="code" inputmode="numeric" maxlength="4" placeholder="예: 2701" autocomplete="off" required></label>' +
-          '<label class="field" style="margin-top:0"><span>유효기간</span><select name="days"><option value="1">1일</option><option value="7">7일</option><option value="30" selected>30일</option><option value="0">무기한</option></select></label>' +
-        '</div>' +
-        '<label class="field"><span>행사 이름 (라벨) <b>*</b></span><input name="event_label" maxlength="80" placeholder="예: 3/9 개강총회" required></label>' +
-        '<p class="form-hint">같은 코드를 다시 발급하면 행사 이름·만료일을 덮어쓰고 다시 활성화해요.</p>' +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">스탬프 코드 발급</button></div>' +
-      '</form>' +
-    '</div>' +
-  '</section>';
-
-  const codeList = '<section class="section">' +
-    '<div class="section-head"><h2>발급된 코드</h2><span class="section-meta">' + codes.length + '개</span></div>' +
-    (codes.length ? '<div class="stack">' + codes.map(function (c) {
-      const st = codeState(c);
-      const expTxt = c.expires_at ? ('만료 ' + fmtDateTime(c.expires_at)) : '만료 없음';
-      return '<article class="adm-row">' +
-        '<div class="adm-row-main">' +
-          '<div class="adm-row-title"><strong class="adm-code-num">' + esc(c.code) + '</strong><span class="adm-pill ' + st.cls + '">' + st.label + '</span></div>' +
-          '<p class="adm-row-sub">' + esc(c.event_label || '행사 이름 없음') + ' · ' + esc(expTxt) + '</p>' +
-        '</div>' +
-        '<div class="adm-row-actions">' +
-          (c.is_active
-            ? '<button class="btn btn-ghost btn-sm" type="button" data-action="admin-stamp-active" data-code="' + esc(c.code) + '" data-active="true">만료 처리</button>'
-            : '<button class="btn btn-soft btn-sm" type="button" data-action="admin-stamp-active" data-code="' + esc(c.code) + '" data-active="false">다시 활성화</button>') +
-          '<button class="btn btn-danger-ghost btn-sm" type="button" data-action="admin-stamp-delete" data-code="' + esc(c.code) + '">삭제</button>' +
-        '</div>' +
-      '</article>';
-    }).join('') + '</div>' : '<div class="adm-empty">아직 발급한 스탬프 코드가 없어요.</div>') +
-  '</section>';
-
-  const reqList = '<section class="section">' +
-    '<div class="section-head"><h2>사진 인증 요청</h2><span class="section-meta">' + reqs.length + '건</span></div>' +
-    (reqs.length ? '<div class="stack">' + reqs.map(function (r) {
-      const pending = r.status === '확인 대기';
-      const cls = r.status === '확정' ? 'done' : (r.status === '반려' ? 'open' : 'member');
-      return '<article class="adm-row adm-col">' +
-        '<div class="adm-row-main">' +
-          '<div class="adm-row-title"><strong>' + esc(r.member_name || '회원') + '</strong>' +
-            (r.student_id ? '<span class="chip-ghost">' + esc(r.student_id) + '</span>' : '') +
-            '<span class="adm-pill ' + cls + '">' + esc(r.status || '확인 대기') + '</span></div>' +
-          '<p class="adm-row-body">' + esc(r.note || '메모 없음') + '</p>' +
-          '<p class="adm-row-sub">' + esc(fmtDateTime(r.created_at)) + (r.event_label ? ' · 라벨 ' + esc(r.event_label) : '') + (r.reviewed_at ? ' · 검토 ' + esc(r.reviewed_by || '') + ' ' + esc(fmtShortDate(r.reviewed_at)) : '') + '</p>' +
-        '</div>' +
-        (pending
-          ? '<div class="adm-row-actions">' +
-              '<button class="btn btn-primary btn-sm" type="button" data-action="admin-stamp-approve" data-id="' + esc(r.id) + '">승인</button>' +
-              '<button class="btn btn-danger-ghost btn-sm" type="button" data-action="admin-stamp-reject" data-id="' + esc(r.id) + '" data-name="' + esc(r.member_name || '') + '">반려</button>' +
-            '</div>'
-          : '') +
-      '</article>';
-    }).join('') + '</div>' : '<div class="adm-empty">대기 중인 사진 인증 요청이 없어요.</div>') +
-    '<p class="hint">승인하면 해당 회원에게 <b>행사 라벨이 같은 스탬프 적립</b>이 이미 있을 때를 빼고 1건이 추가돼요.</p>' +
-  '</section>';
-
-  return issueForm + codeList + reqList;
-}
-
-function adminPostsHtml() {
-  const tab = state.admin.postTab || 'recruit';
-  const tabs = '<div class="seg seg-3" role="tablist" aria-label="글 관리 분류">' +
-    [['recruit', '조원 찾기'], ['anon', '익명 게시판'], ['sport', '모임·번개']].map(function (t) {
-      const on = tab === t[0];
-      return '<button class="seg-btn' + (on ? ' active' : '') + '" type="button" role="tab" aria-selected="' + on + '" data-action="admin-post-tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
-    }).join('') + '</div>';
-
-  let body = '';
-  if (tab === 'anon') {
-    const posts = (state.data.anonPosts || []).slice().sort(function (a, b) { return String(b.created_at || '').localeCompare(String(a.created_at || '')); });
-    body = '<p class="adm-note">' + ICON.mask + '<span><b>익명 유지:</b> 익명 글·댓글에는 작성자(회원 id·이름·학번) 컬럼이 애초에 없어요. 임원진도 작성자를 볼 수 없고, <b>삭제만</b> 할 수 있어요.</span></p>' +
-      '<div class="stack" style="margin-top:10px">' + (posts.length ? posts.map(function (p) {
-        const open = state.admin.openAnon === p.id;
-        const cs = (state.admin.anonComments && state.admin.anonComments[p.id]) || null;
-        let commentsHtml = '';
-        if (open) {
-          if (!cs) commentsHtml = '<div class="adm-comment-empty">댓글을 불러오는 중…</div>';
-          else if (!cs.length) commentsHtml = '<div class="adm-comment-empty">등록된 댓글이 없어요.</div>';
-          else commentsHtml = cs.map(function (c) {
-            return '<div class="adm-comment">' +
-              '<div class="adm-comment-head"><span class="anon-tag"><span class="avatar">?</span>' + esc(anonName(c)) + '</span>' + sampleTag(c.is_sample) +
-                '<time>' + esc(fmtShortDate(c.created_at)) + '</time>' +
-                '<button class="btn btn-danger-ghost btn-sm" type="button" data-action="admin-delete-anon-comment" data-id="' + esc(c.id) + '">삭제</button></div>' +
-              '<p>' + esc(c.body) + '</p>' +
-            '</div>';
-          }).join('');
-        }
-        return '<article class="adm-row adm-col">' +
-          '<div class="adm-row-main">' +
-            '<div class="adm-row-title">' + anonCatChip(p.category) + sampleTag(p.is_sample) + '<span class="chip-ghost">' + esc(anonName(p)) + '</span></div>' +
-            '<h3 class="adm-row-h">' + esc(p.title) + '</h3>' +
-            '<p class="adm-row-body">' + esc(p.body) + '</p>' +
-            '<p class="adm-row-sub">' + esc(fmtShortDate(p.created_at)) + ' · 공감 ' + (Number(p.likes) || 0) + ' · 댓글 ' + (Number(p.comment_count) || 0) + '</p>' +
-            (open ? '<div class="adm-comments">' + commentsHtml + '</div>' : '') +
-          '</div>' +
-          '<div class="adm-row-actions">' +
-            '<button class="btn btn-ghost btn-sm" type="button" data-action="admin-anon-comments" data-id="' + esc(p.id) + '">' + (open ? '댓글 접기' : '댓글 보기') + '</button>' +
-            '<button class="btn btn-danger-ghost btn-sm" type="button" data-action="admin-delete-anon-post" data-id="' + esc(p.id) + '" data-title="' + esc(p.title) + '">삭제</button>' +
-          '</div>' +
-        '</article>';
-      }).join('') : '<div class="adm-empty">익명 글이 없어요.</div>') + '</div>';
-  } else if (tab === 'sport') {
-    const list = (state.data.sportMeetups || []).slice().sort(function (a, b) { return String(b.created_at || '').localeCompare(String(a.created_at || '')); });
-    body = '<div class="stack">' + (list.length ? list.map(function (m) {
-      return '<article class="adm-row">' +
-        '<div class="adm-row-main">' +
-          '<div class="adm-row-title"><span class="chip-ghost">' + esc(m.club || '스꺼러') + '</span><span class="chip-ghost">' + esc(m.sport || '') + '</span>' + sampleTag(m.is_sample) + '</div>' +
-          '<h3 class="adm-row-h">' + esc(m.title) + '</h3>' +
-          '<p class="adm-row-sub">' + esc(m.meet_date || '') + ' ' + esc(m.meet_time || '') + ' · ' + esc(m.place || '') + (m.creator_name ? ' · 연 ' + esc(m.creator_name) : '') + '</p>' +
-        '</div>' +
-        '<div class="adm-row-actions">' +
-          '<button class="btn btn-danger-ghost btn-sm" type="button" data-action="admin-delete-meetup" data-id="' + esc(m.id) + '" data-title="' + esc(m.title) + '">삭제</button>' +
-        '</div>' +
-      '</article>';
-    }).join('') : '<div class="adm-empty">모임·번개 글이 없어요.</div>') + '</div>';
-  } else {
-    const posts = (state.data.posts || []).slice().sort(function (a, b) { return String(b.created_at || '').localeCompare(String(a.created_at || '')); });
-    body = '<div class="stack">' + (posts.length ? posts.map(function (p) {
-      return '<article class="adm-row">' +
-        '<div class="adm-row-main">' +
-          '<div class="adm-row-title">' + categoryChip(p.category) + sampleTag(p.is_sample) + '<span class="chip-ghost">' + esc(p.status === 'closed' ? '모집마감' : '모집중') + '</span></div>' +
-          '<h3 class="adm-row-h">' + esc(p.title) + '</h3>' +
-          '<p class="adm-row-sub">' + esc(p.host || '') + ' · ' + esc(p.leader_name || '') + ' · ' + esc(fmtShortDate(p.created_at)) + '</p>' +
-        '</div>' +
-        '<div class="adm-row-actions">' +
-          '<button class="btn btn-danger-ghost btn-sm" type="button" data-action="admin-delete-post" data-id="' + esc(p.id) + '" data-title="' + esc(p.title) + '">삭제</button>' +
-        '</div>' +
-      '</article>';
-    }).join('') : '<div class="adm-empty">조원 찾기 글이 없어요.</div>') + '</div>';
-  }
-
-  return tabs + body;
-}
-
-function openConfirmSheet(opts) {
-  const attrs = opts.attrs || {};
-  let dataAttrs = '';
-  Object.keys(attrs).forEach(function (k) {
-    dataAttrs += ' data-' + k + '="' + esc(attrs[k]) + '"';
-  });
-  const body = '' +
-    '<div class="adm-confirm">' +
-      '<p class="adm-confirm-msg">' + opts.message + '</p>' +
-      '<div class="form-actions">' +
-        '<button class="btn ' + (opts.danger ? 'btn-danger-ghost' : 'btn-primary') + ' btn-block" type="button" data-action="' + esc(opts.action) + '"' + dataAttrs + '>' + esc(opts.confirmLabel || '확인') + '</button>' +
-        '<button class="btn btn-ghost btn-block" type="button" data-action="close-sheet">취소</button>' +
-      '</div>' +
-    '</div>';
-  openSheet({ eyebrow: opts.eyebrow || 'CONFIRM', title: opts.title || '확인', bodyHtml: body });
-}
-
-function openAdminReplySheet(inqId) {
-  const item = (state.admin.inquiries || []).filter(function (i) { return i.id === inqId; })[0];
-  if (!item) { toast('문의를 찾을 수 없어요.'); return; }
-  const body = '' +
-    '<div class="detail">' +
-      '<div class="post-tags"><span class="tag" style="--tag-color:#0038C7;--tag-bg:#E8EFFF">' + esc(item.dept) + '</span><span class="chip-ghost">' + esc(item.category) + '</span>' + (item.anonymous ? '<span class="tag tag-sample">익명</span>' : '') + '</div>' +
-      '<h3 class="detail-title" style="font-size:17px">' + esc(item.title) + '</h3>' +
-      '<p class="detail-host">' + (item.anonymous ? '익명 문의' : esc(item.sender_name || '보낸 사람 미기재')) + (item.contact ? ' · ' + esc(item.contact) : '') + ' · ' + esc(fmtDateTime(item.created_at)) + '</p>' +
-      '<div class="detail-block"><h4>문의 내용</h4><p class="detail-desc">' + esc(item.body) + '</p></div>' +
-      '<form data-form="admin-reply" data-id="' + esc(item.id) + '">' +
-        '<label class="field"><span>임원진 답변 <b>*</b></span><textarea name="reply" maxlength="1500" rows="6" placeholder="학회원에게 전달할 답변을 적어 주세요." required>' + esc(item.reply || '') + '</textarea></label>' +
-        '<p class="form-hint">답변을 등록하면 문의 상태가 <b>답변완료</b>로 바뀌고, 학회원의 <b>보낸 문의 내역</b>에 표시돼요.</p>' +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">답변 등록 · 답변완료</button></div>' +
-      '</form>' +
-    '</div>';
-  openSheet({ eyebrow: 'REPLY', title: '문의 답변', bodyHtml: body });
-}
-
-function openAdminNoticeSheet() {
-  const events = sortedEvents();
-  const evOptions = '<option value="">관련 행사 없음 (선택)</option>' + events.map(function (e) {
-    return '<option value="' + esc(e.id) + '">' + esc(fmtShortDate(e.starts_on) + ' · ' + e.title) + '</option>';
-  }).join('');
-  openSheet({
-    eyebrow: 'ADMIN · NOTICE',
-    title: '공지 작성',
-    bodyHtml: '' +
-      '<form data-form="admin-notice">' +
-        '<div class="field"><span>분류 <b>*</b></span><div class="chip-wrap">' + ['행사', '학술', '모집'].map(function (c, i) {
-          return '<label class="chip-check"><input type="radio" name="category" value="' + esc(c) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(c) + '</span></label>';
-        }).join('') + '</div></div>' +
-        '<label class="field"><span>제목 <b>*</b></span><input name="title" maxlength="80" placeholder="공지 제목" required></label>' +
-        '<label class="field"><span>내용 <b>*</b></span><textarea name="body" maxlength="1500" rows="6" placeholder="공지 내용을 적어 주세요." required></textarea></label>' +
-        '<label class="field"><span>관련 행사 (선택)</span><select name="event_id">' + evOptions + '</select></label>' +
-        '<label class="field"><span>작성자</span><input name="author" maxlength="20" value="' + esc((state.memberObj && state.memberObj.name) || '운영진') + '" placeholder="운영진"></label>' +
-        '<label class="switch-row"><input type="checkbox" name="pinned"><span class="switch-ui" aria-hidden="true"></span><span>상단 고정<small>공지 목록 맨 위에 고정돼요.</small></span></label>' +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">공지 올리기</button></div>' +
-      '</form>',
-  });
-}
-
-function openAdminEventSheet(eventId) {
-  const ev = (state.data.events || []).filter(function (e) { return e.id === eventId; })[0];
-  if (!ev) { toast('행사를 찾을 수 없어요.'); return; }
-  openSheet({
-    eyebrow: 'ADMIN · EVENT',
-    title: '행사 수정',
-    bodyHtml: '' +
-      '<p class="form-hint" style="margin-top:4px"><b>' + esc(ev.title) + '</b></p>' +
-      '<form data-form="admin-event" data-id="' + esc(ev.id) + '">' +
-        '<label class="field"><span>상태 <b>*</b></span><select name="status">' + EVENT_STATUSES.map(function (s) {
-          return '<option value="' + esc(s) + '"' + (ev.status === s ? ' selected' : '') + '>' + esc(s) + '</option>';
-        }).join('') + '</select></label>' +
-        '<label class="field"><span>상태 메모</span><input name="status_note" maxlength="80" placeholder="예: 장소 미정" value="' + esc(ev.status_note || '') + '"></label>' +
-        '<div class="field-row">' +
-          '<label class="field"><span>날짜</span><input name="starts_on" type="date" value="' + esc(ev.starts_on ? String(ev.starts_on).slice(0, 10) : '') + '"></label>' +
-          '<label class="field"><span>날짜 라벨</span><input name="date_label" maxlength="40" placeholder="예: 4월 예정" value="' + esc(ev.date_label || '') + '"></label>' +
-        '</div>' +
-        '<label class="field"><span>설명</span><textarea name="description" maxlength="600" rows="4">' + esc(ev.description || '') + '</textarea></label>' +
-        '<p class="form-hint">날짜를 비우면 기존 날짜가 유지돼요. 상태 메모·날짜 라벨·설명을 비우면 지워져요.</p>' +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">행사 정보 저장</button></div>' +
-      '</form>',
-  });
-}
-
-function openAdminTaskSheet(eventId, evTitle) {
-  openSheet({
-    eyebrow: 'ADMIN · CHECKLIST',
-    title: '할 일 추가',
-    bodyHtml: '' +
-      (evTitle ? '<p class="form-hint" style="margin-top:4px"><b>' + esc(evTitle) + '</b> 준비 체크리스트에 추가합니다.</p>' : '') +
-      '<form data-form="admin-task" data-event-id="' + esc(eventId) + '">' +
-        '<label class="field"><span>할 일 <b>*</b></span><input name="title" maxlength="80" placeholder="예: 장소 예약 확인" required></label>' +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">추가하기</button></div>' +
-      '</form>',
-  });
-}
-
-function openAdminStampReviewSheet(reqId) {
-  const r = (state.admin.stampRequests || []).filter(function (x) { return x.id === reqId; })[0];
-  if (!r) { toast('요청을 찾을 수 없어요.'); return; }
-  openSheet({
-    eyebrow: 'ADMIN · STAMP',
-    title: '스탬프 인증 승인',
-    bodyHtml: '' +
-      '<div class="panel" style="box-shadow:none;border-color:var(--line);padding:4px 14px;margin-top:4px">' +
-        '<div class="info-row"><span class="info-k">회원</span><span class="info-v">' + esc(r.member_name || '회원') + (r.student_id ? ' · ' + esc(r.student_id) : '') + '</span></div>' +
-        '<div class="info-row"><span class="info-k">메모</span><span class="info-v">' + esc(r.note || '메모 없음') + '</span></div>' +
-        '<div class="info-row"><span class="info-k">보낸 시각</span><span class="info-v">' + esc(fmtDateTime(r.created_at)) + '</span></div>' +
-      '</div>' +
-      '<form data-form="admin-stamp-review" data-id="' + esc(r.id) + '">' +
-        '<label class="field"><span>행사 라벨 (스탬프 이름) <b>*</b></span><input name="event_label" maxlength="80" value="' + esc(r.note || '스티커 인증') + '" required></label>' +
-        '<p class="form-hint">승인하면 이 라벨로 <b>스탬프 적립 1건</b>이 해당 회원에게 추가돼요. 같은 라벨의 적립이 이미 있으면 중복 추가되지 않아요.</p>' +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">승인 · 스탬프 확정</button></div>' +
-      '</form>',
-  });
-}
-
-/* ---------- 콘솔 진입 · 데이터 로드 ---------- */
-
-function resetAdminState() {
-  state.admin.overview = null;
-  state.admin.members = [];
-  state.admin.inquiries = [];
-  state.admin.stampCodes = [];
-  state.admin.stampRequests = [];
-  state.admin.anonComments = {};
-  state.admin.openAnon = '';
-  state.admin.loadedSeg = '';
-  state.admin.loading = false;
-  state.admin.seg = 'overview';
-  state.admin.inqFilter = 'all';
-  state.admin.postTab = 'recruit';
-}
-
-async function openAdmin() {
-  state.subview = 'admin';
-  closeSheet();
-  try { history.replaceState(null, '', '#admin'); } catch (e) { /* ignore */ }
-  if (isExecutive()) state.admin.loading = true;
-  render();
-  window.scrollTo(0, 0);
-  if (isExecutive()) await setAdminSeg(state.admin.seg || 'overview');
-}
-
-async function setAdminSeg(seg) {
-  state.admin.seg = seg || 'overview';
-  state.admin.loading = true;
-  render();
-  await loadAdminSegment(state.admin.seg);
-  render();
-}
-
-async function loadAdminSegment(seg) {
-  if (!isExecutive()) return;
-  const key = seg || state.admin.seg || 'overview';
-  state.admin.loading = true;
-  try {
-    state.admin.overview = await state.store.adminOverview();
-    if (key === 'members') {
-      state.admin.members = (await state.store.listMembersAdmin()) || [];
-    } else if (key === 'inquiries') {
-      state.admin.inquiries = (await state.store.listAllInquiries()) || [];
-    } else if (key === 'events') {
-      await loadAll();
-    } else if (key === 'stamps') {
-      const res = await Promise.all([state.store.listStampCodes(), state.store.listAllStampRequests()]);
-      state.admin.stampCodes = res[0] || [];
-      state.admin.stampRequests = res[1] || [];
-    } else if (key === 'posts') {
-      await loadAll();
-    }
-  } catch (err) {
-    toast('콘솔 데이터를 불러오지 못했어요: ' + friendlyError(err), 'error');
-  }
-  state.admin.loading = false;
-  state.admin.loadedSeg = key;
-}
-
-async function refreshAdmin() {
-  if (!isExecutive()) { render(); return; }
-  await loadAdminSegment(state.admin.seg);
-  render();
-}
-
-/* ---------- 콘솔 폼 제출 ---------- */
-
-async function handleExecPromote(form) {
-  const code = str(new FormData(form).get('code'));
-  if (code.length < 1) { showFormError(form, '임원진 승격 코드를 입력해 주세요.'); return; }
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '확인 중…');
-  try {
-    const m = await state.store.promoteWithExecCode(code);
-    if (m && m.id) {
-      state.memberObj = m;
-      state.member = true;
-    }
-    toast('임원진으로 승격됐어요. 콘솔을 엽니다.', 'success');
-    await setAdminSeg('overview');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-async function handleAdminMemberCode(form) {
-  const code = str(new FormData(form).get('code'));
-  if (code.length < 4) { showFormError(form, '학회원 가입 코드는 4자 이상으로 정해 주세요.'); return; }
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '저장 중…');
-  try {
-    await state.store.setMemberCode(code);
-    await refreshAdmin();
-    toast('학회원 가입 코드를 변경했어요.', 'success');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-async function handleAdminExecCode(form) {
-  const code = str(new FormData(form).get('code'));
-  if (code.length < 6) { showFormError(form, '임원진 승격 코드는 6자 이상으로 정해 주세요.'); return; }
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '저장 중…');
-  try {
-    await state.store.setExecCode(code);
-    await refreshAdmin();
-    toast('임원진 승격 코드를 변경했어요.', 'success');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-async function handleAdminReplySubmit(form) {
-  const id = form.dataset.id || '';
-  const reply = str(new FormData(form).get('reply'));
-  if (reply.length < 1) { showFormError(form, '답변 내용을 적어 주세요.'); return; }
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '등록 중…');
-  try {
-    await state.store.replyInquiry(id, reply);
-    closeSheet();
-    await loadAll();
-    await refreshAdmin();
-    toast('답변을 등록했어요.', 'success');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-async function handleAdminNoticeSubmit(form) {
-  const fd = new FormData(form);
-  const data = {
-    category: str(fd.get('category')),
-    title: str(fd.get('title')),
-    body: str(fd.get('body')),
-    author: str(fd.get('author')) || '운영진',
-    pinned: !!fd.get('pinned'),
-    event_id: str(fd.get('event_id')) || null,
-  };
-  if (['행사', '학술', '모집'].indexOf(data.category) < 0) { showFormError(form, '분류를 선택해 주세요.'); return; }
-  if (data.title.length < 2) { showFormError(form, '제목을 2자 이상 적어 주세요.'); return; }
-  if (data.body.length < 5) { showFormError(form, '내용을 5자 이상 적어 주세요.'); return; }
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '올리는 중…');
-  try {
-    await state.store.createNoticeAdmin(data);
-    closeSheet();
-    await loadAll();
-    await refreshAdmin();
-    toast('공지를 올렸어요.', 'success');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-async function handleAdminEventSubmit(form) {
-  const id = form.dataset.id || '';
-  const fd = new FormData(form);
-  const data = {
-    status: str(fd.get('status')),
-    status_note: str(fd.get('status_note')),
-    starts_on: str(fd.get('starts_on')) || null,
-    date_label: str(fd.get('date_label')),
-    description: str(fd.get('description')),
-  };
-  if (EVENT_STATUSES.indexOf(data.status) < 0) { showFormError(form, '상태를 선택해 주세요.'); return; }
-  if (data.starts_on && !/^\d{4}-\d{2}-\d{2}$/.test(data.starts_on)) { showFormError(form, '날짜를 올바르게 선택해 주세요.'); return; }
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '저장 중…');
-  try {
-    await state.store.updateEvent(id, data);
-    closeSheet();
-    await loadAll();
-    await refreshAdmin();
-    toast('행사 정보를 저장했어요.', 'success');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-async function handleAdminTaskSubmit(form) {
-  const eventId = form.dataset.eventId || '';
-  const title = str(new FormData(form).get('title'));
-  if (title.length < 1) { showFormError(form, '할 일 내용을 적어 주세요.'); return; }
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '추가 중…');
-  try {
-    await state.store.addEventTask(eventId, title.slice(0, 80));
-    closeSheet();
-    await loadTasks();
-    await refreshAdmin();
-    toast('할 일을 추가했어요.', 'success');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-async function handleAdminStampCodeSubmit(form) {
-  const fd = new FormData(form);
-  const code = str(fd.get('code'));
-  const label = str(fd.get('event_label'));
-  const days = toInt(fd.get('days'));
-  if (!/^[0-9]{4}$/.test(code)) { showFormError(form, '스탬프 코드는 4자리 숫자로 입력해 주세요.'); return; }
-  if (label.length < 1) { showFormError(form, '행사 이름(라벨)을 입력해 주세요.'); return; }
-  const expiresAt = days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null;
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '발급 중…');
-  try {
-    await state.store.createStampCode(code, label.slice(0, 80), expiresAt);
-    await refreshAdmin();
-    toast('스탬프 코드 ' + code + ' 를 발급했어요.', 'success');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-async function handleAdminStampReviewSubmit(form) {
-  const id = form.dataset.id || '';
-  const label = str(new FormData(form).get('event_label'));
-  if (label.length < 1) { showFormError(form, '행사 라벨을 입력해 주세요.'); return; }
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '처리 중…');
-  try {
-    await state.store.reviewStampRequest(id, '확정', label.slice(0, 80));
-    closeSheet();
-    await refreshAdmin();
-    toast('스탬프 인증을 승인했어요.', 'success');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-/* ============================================================
    15. 렌더링 · 탭
 ============================================================ */
 
@@ -4704,8 +4405,6 @@ function render() {
     html = viewIntro();
   } else if (state.subview === 'sport') {
     html = viewSport();
-  } else if (state.subview === 'admin') {
-    html = viewAdmin();
   } else if (state.tab === 'recruit') {
     html = viewRecruit();
   } else if (state.tab === 'events') {
@@ -4721,6 +4420,8 @@ function render() {
   }
   view.innerHTML = html;
   updateTabbar();
+  updateNotifBadges();
+  initHeroCarousel();
   const cta = document.getElementById('install-cta');
   if (cta) cta.hidden = !deferredInstall;
 }
@@ -4834,19 +4535,28 @@ function setBusy(btn, busy, text) {
 function friendlyError(err) {
   const m = String((err && err.message) ? err.message : (err || ''));
   const low = m.toLowerCase();
-  if (low.indexOf('invalid_member_code') >= 0) return '학회원 코드가 올바르지 않아요.';
   if (low.indexOf('already_applied') >= 0) return '이미 지원한 모집글이에요.';
   if (low.indexOf('post_closed') >= 0) return '모집이 마감된 글이에요.';
   if (low.indexOf('not_found') >= 0) return '대상을 찾을 수 없어요. 이미 삭제됐을 수 있어요.';
-  if (low.indexOf('invalid_credentials') >= 0) return '전화번호 또는 비밀번호가 올바르지 않아요.';
+  if (low.indexOf('invalid_credentials') >= 0) return '학번 또는 비밀번호가 올바르지 않아요.';
   if (low.indexOf('invalid_session') >= 0) return '로그인이 만료됐어요. 다시 로그인해 주세요.';
   if (low.indexOf('invalid_phone') >= 0) return '전화번호를 010-0000-0000 형식으로 입력해 주세요.';
-  if (low.indexOf('phone_taken') >= 0) return '이미 가입된 전화번호예요.';
-  if (low.indexOf('weak_password') >= 0) return '비밀번호는 8자 이상으로 정해 주세요.';
+  if (low.indexOf('phone_taken') >= 0) return '이미 다른 계정에서 쓰고 있는 전화번호예요.';
+  if (low.indexOf('weak_password') >= 0) return '비밀번호는 6자 이상으로 정해 주세요.';
+  if (low.indexOf('password_reset_required') >= 0) return "임원진이 비밀번호를 초기화했어요! '첫 로그인 · 비밀번호 설정'에서 새 비밀번호를 다시 설정해 주세요.";
+  if (low.indexOf('not_registered') >= 0) return "아직 비밀번호를 설정하지 않은 학번이에요. '첫 로그인 · 비밀번호 설정'에서 먼저 비밀번호를 만들어 주세요.";
+  if (low.indexOf('roster_mismatch') >= 0 || low.indexOf('roster_not_found') >= 0) return '명부 정보(학번·이름·전화번호)와 일치하는 학회원을 찾지 못했어요.';
+  if (low.indexOf('already_registered') >= 0) return "이미 가입 완료된 학번이에요. '로그인' 탭으로 들어가거나 비밀번호 분실 요청을 이용해 주세요.";
+  if (low.indexOf('invalid_student_id') >= 0) return '학번은 숫자 8~10자리로 입력해 주세요.';
+  if (low.indexOf('invalid_house') >= 0) return 'HOUSE는 VOLT · FLUX · GATE 중에서 골라 주세요.';
+  if (low.indexOf('invalid_tag') >= 0) return '분류를 선택해 주세요.';
+  if (low.indexOf('invalid_contact_type') >= 0) return '연락 방법을 선택해 주세요.';
+  if (low.indexOf('invalid_contact') >= 0) return '연락처를 입력해 주세요.';
+  if (low.indexOf('body_too_long') >= 0) return '내용은 1500자 이하로 적어 주세요.';
+  if (low.indexOf('student_id_taken') >= 0) return '이미 다른 계정에 연결된 학번이에요.';
   if (low.indexOf('rate_limited') >= 0) return '잠시 후 다시 시도해 주세요.';
   if (low.indexOf('forbidden') >= 0) return '임원진만 사용할 수 있어요.';
   if (low.indexOf('last_executive') >= 0) return '마지막 남은 임원진은 회원으로 변경할 수 없어요.';
-  if (low.indexOf('invalid_exec_code') >= 0) return '임원진 승격 코드가 올바르지 않아요.';
   if (low.indexOf('invalid_code') >= 0) return '4자리 숫자 스탬프 코드를 입력해 주세요.';
   if (low.indexOf('weak_code') >= 0) return '코드가 너무 짧아요. (학회원 4자 이상 · 임원진 6자 이상)';
   if (low.indexOf('code_too_long') >= 0) return '코드가 너무 길어요. (64자 이하)';
@@ -4875,59 +4585,91 @@ function toast(msg, kind) {
   while (root.children.length > 3) root.removeChild(root.firstChild);
 }
 
-/* ---------- 로그인 · 학회원 가입 ---------- */
+/* ---------- 로그인 · 첫 로그인(비밀번호 설정) · 비밀번호 분실 요청 (v2.0 학번 명부 기반) ---------- */
 
 function openAuthSheet(opts) {
   const o = opts || {};
   if (o.mode) state.authMode = o.mode;
   if (o.reason != null) state.authReason = o.reason;
+  if (o.notice != null) state.authNotice = o.notice;
   renderAuthSheet();
 }
 
+function authSegBtn(mode, cur, label) {
+  return '<button class="seg-btn' + (cur === mode ? ' active' : '') + '" type="button" data-action="auth-tab" data-mode="' + mode + '">' + label + '</button>';
+}
+
 function renderAuthSheet() {
-  const mode = state.authMode === 'signup' ? 'signup' : 'login';
+  const mode = (state.authMode === 'claim' || state.authMode === 'reset') ? state.authMode : 'login';
   const demo = state.store && state.store.mode === 'demo';
   const reason = state.authReason || '';
+  const notice = state.authNotice || '';
+  const deptOptions = '<option value="">선택 안 함</option>' + FOCUS_AREAS.map(function (d) { return '<option value="' + esc(d) + '">' + esc(d) + '</option>'; }).join('');
   let body = '';
   if (reason) body += '<p class="sample-note" style="margin-top:0">' + esc(reason) + '</p>';
-  body += '<div class="seg seg-2" style="margin-top:10px">' +
-    '<button class="seg-btn' + (mode === 'login' ? ' active' : '') + '" type="button" data-action="auth-tab" data-mode="login">로그인</button>' +
-    '<button class="seg-btn' + (mode === 'signup' ? ' active' : '') + '" type="button" data-action="auth-tab" data-mode="signup">학회원 가입</button>' +
+  if (notice) body += '<p class="auth-notice">' + esc(notice) + '</p>';
+  body += '<div class="seg seg-3 seg-auth" role="tablist" aria-label="로그인 방법">' +
+    authSegBtn('login', mode, '로그인') +
+    authSegBtn('claim', mode, '첫 로그인 · 비밀번호 설정') +
+    authSegBtn('reset', mode, '비밀번호 분실 요청') +
   '</div>';
 
   if (mode === 'login') {
     body += '' +
       '<form data-form="login" autocomplete="off">' +
-        '<label class="field"><span>전화번호 <b>*</b></span>' +
-          '<input id="auth-phone" name="phone" type="tel" inputmode="numeric" maxlength="13" placeholder="010-0000-0000" autocomplete="tel" required></label>' +
+        '<label class="field"><span>학번 <b>*</b></span>' +
+          '<input id="auth-student-id" name="student_id" type="text" inputmode="numeric" maxlength="12" placeholder="예: 2025000001" autocomplete="username" required></label>' +
         '<label class="field"><span>비밀번호 <b>*</b></span>' +
           '<input name="password" type="password" maxlength="72" placeholder="비밀번호" autocomplete="current-password" required></label>' +
         '<p class="form-error" data-error></p>' +
         '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">로그인</button></div>' +
       '</form>' +
+      '<button class="auth-forgot" type="button" data-action="auth-tab" data-mode="reset">비밀번호를 잊으셨나요? 분실 요청 →</button>' +
+      '<p class="form-hint">임원진이 명부에 등록해 둔 <b>학번</b>으로 로그인해요. 아직 비밀번호를 설정하지 않았다면 <b>첫 로그인 · 비밀번호 설정</b>을 눌러 주세요.</p>' +
       (demo
-        ? '<p class="hint hint-code" style="margin-top:12px">데모 안내: 가입 탭에서 직접 가입하거나 가입 코드 <b>' + esc(CONFIG.DEMO_CODE) + '</b> 로 가입하세요. 비밀번호는 SHA-256으로 해시해 이 기기에만 저장돼요. <span>실제 배포 시에는 Supabase 로그인으로 자동 전환됩니다.</span></p>' +
+        ? '<p class="hint hint-code" style="margin-top:10px">체험 로그인: <b>2025000001</b> / <b>123456</b> · 첫 설정 체험: <b>2025000002</b> / 이서연(예시) / 010-0000-0002</p>' +
           '<button class="btn btn-soft btn-block" type="button" data-action="demo-quick-login" style="margin-top:8px">데모 체험 계정으로 바로 시작</button>'
-        : '<p class="hint">학회원 가입 시 등록한 전화번호와 비밀번호로 로그인해 주세요.</p>');
+        : '');
+  } else if (mode === 'claim') {
+    body += '' +
+      '<form data-form="claim" autocomplete="off">' +
+        '<p class="form-hint" style="margin-top:0">임원진이 명부에 등록해 둔 학회원이라면 이름·학번·전화번호 확인 후 비밀번호를 설정해 바로 들어갈 수 있어요.</p>' +
+        '<label class="field"><span>학번 <b>*</b></span>' +
+          '<input id="claim-student-id" name="student_id" type="text" inputmode="numeric" maxlength="12" placeholder="예: 2025000002" autocomplete="username" required></label>' +
+        '<label class="field"><span>이름 <b>*</b></span><input name="name" maxlength="20" placeholder="명부에 등록된 이름" autocomplete="name" required></label>' +
+        '<label class="field"><span>전화번호 <b>*</b></span>' +
+          '<input id="claim-phone" name="phone" type="tel" inputmode="numeric" maxlength="13" placeholder="010-0000-0000" autocomplete="tel" required></label>' +
+        '<label class="field"><span>비밀번호 설정 <b>*</b> (6자 이상)</span><input name="password" type="password" minlength="6" maxlength="72" placeholder="6자 이상" autocomplete="new-password" required></label>' +
+        '<label class="field"><span>비밀번호 확인 <b>*</b></span><input name="password_confirm" type="password" minlength="6" maxlength="72" placeholder="같은 비밀번호를 한 번 더" autocomplete="new-password" required></label>' +
+        '<label class="field"><span>세부 트랙 / 관심 분야 (선택)</span><select name="dept">' + deptOptions + '</select></label>' +
+        '<p class="form-error" data-error></p>' +
+        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">비밀번호 설정하고 시작하기</button></div>' +
+      '</form>' +
+      '<p class="form-hint">가입 완료 상태는 임원진 어플의 <b>학회원 명부</b>에 바로 표시돼요.</p>' +
+      (demo
+        ? '<p class="hint hint-code" style="margin-top:10px">첫 설정 체험: <b>2025000002</b> / 이서연(예시) / 010-0000-0002 · 초기화 후 재등록 체험: <b>2025000004</b> / 최수아(예시) / 010-0000-0004</p>'
+        : '');
   } else {
     body += '' +
-      '<form data-form="signup" autocomplete="off">' +
-        '<label class="field"><span>이름 <b>*</b></span><input name="name" maxlength="20" placeholder="이름" autocomplete="name" required></label>' +
-        '<div class="field-row">' +
-          '<label class="field"><span>학번</span><input name="student_id" maxlength="10" inputmode="numeric" placeholder="2025XXXXXX"></label>' +
-          '<label class="field"><span>전화번호 <b>*</b></span><input id="signup-phone" name="phone" type="tel" inputmode="numeric" maxlength="13" placeholder="010-0000-0000" required></label>' +
-        '</div>' +
-        '<label class="field"><span>비밀번호 <b>*</b> (8자 이상)</span><input name="password" type="password" minlength="8" maxlength="72" placeholder="8자 이상" autocomplete="new-password" required></label>' +
-        '<label class="field"><span>학회원 가입 코드 <b>*</b></span><input name="club_code" maxlength="40" placeholder="운영진이 공유한 가입 코드" autocapitalize="characters" autocomplete="off" required></label>' +
-        (demo
-          ? '<p class="form-hint">데모 가입 코드: <b>' + esc(CONFIG.DEMO_CODE) + '</b> (데모 전용 · 실제 배포 시 Supabase에서 변경)</p>'
-          : '<p class="form-hint">가입 코드는 운영진이 공유해요. 한 번만 입력하면 다음부터는 전화번호·비밀번호로 로그인해요.</p>') +
+      '<form data-form="password-reset" autocomplete="off">' +
+        '<p class="form-hint" style="margin-top:0">학번·이름·전화번호가 명부와 일치하면 <b>비밀번호 분실 요청</b>이 임원진 어플에 바로 표시돼요. 임원진이 확인 후 초기화하면 <b>첫 로그인 · 비밀번호 설정</b>에서 새 비밀번호를 다시 만들 수 있어요.</p>' +
+        '<label class="field"><span>학번 <b>*</b></span>' +
+          '<input id="reset-student-id" name="student_id" type="text" inputmode="numeric" maxlength="12" placeholder="예: 2025000003" autocomplete="username" required></label>' +
+        '<label class="field"><span>이름 <b>*</b></span><input name="name" maxlength="20" placeholder="명부에 등록된 이름" autocomplete="name" required></label>' +
+        '<label class="field"><span>전화번호 <b>*</b></span>' +
+          '<input id="reset-phone" name="phone" type="tel" inputmode="numeric" maxlength="13" placeholder="010-0000-0000" autocomplete="tel" required></label>' +
+        '<label class="field"><span>임원진에게 남길 메모 (선택)</span><textarea name="note" maxlength="200" rows="3" placeholder="예: 기기 변경"></textarea></label>' +
         '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">가입하고 시작하기</button></div>' +
-      '</form>';
+        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">비밀번호 분실 요청 보내기</button></div>' +
+      '</form>' +
+      '<p class="form-hint">비밀번호 분실 요청은 <b>임원진 어플 → 학회원 명부 → 비번 분실 요청</b>에 표시돼요.</p>' +
+      (demo
+        ? '<p class="hint hint-code" style="margin-top:10px">분실 요청 체험: <b>2025000003</b> / 박지훈(예시) / 010-0000-0003</p>'
+        : '');
   }
 
-  openSheet({ eyebrow: 'HIDRA ACCOUNT', title: mode === 'login' ? '로그인' : '학회원 가입', bodyHtml: body });
+  const title = mode === 'claim' ? '첫 로그인 · 비밀번호 설정' : (mode === 'reset' ? '비밀번호 분실 요청' : '로그인');
+  openSheet({ eyebrow: 'HIDRA ACCOUNT', title: title, bodyHtml: body });
 }
 
 function openAccountSheet() {
@@ -4954,75 +4696,104 @@ async function applySession(result) {
   state.sessionToken = result.token;
   state.memberObj = result.member;
   state.member = true;
-  resetAdminState();
   try { localStorage.setItem(LS.session, result.token); } catch (e) { /* ignore */ }
   const p = state.profile;
-  if (!p.name && result.member.name) p.name = result.member.name;
-  if (!p.student_id && result.member.student_id) p.student_id = result.member.student_id;
-  if (!p.dept && result.member.dept) p.dept = result.member.dept;
+  if (result.member.name) p.name = result.member.name;
+  if (result.member.student_id) p.student_id = result.member.student_id;
+  if (result.member.dept) p.dept = result.member.dept;
+  p.house = result.member.house || '';
+  p.cohort = FIXED_COHORT;
   p.show_phone = !!result.member.show_phone;
   saveProfile();
   await loadMyStuff();
   const pending = state.pending;
   state.pending = null;
   state.authReason = '';
-  if (state.subview === 'admin' && isExecutive()) state.admin.loading = true;
+  state.authNotice = '';
   closeSheet();
   render();
   runPending(pending);
-  if (state.subview === 'admin' && isExecutive()) {
-    loadAdminSegment(state.admin.seg || 'overview').then(function () {
-      if (state.subview === 'admin') render();
-    });
-  }
 }
 
 async function handleLogin(form) {
   const fd = new FormData(form);
-  const phone = normalizePhone(fd.get('phone'));
+  const studentId = normalizeStudentId(fd.get('student_id'));
   const password = String(fd.get('password') || '');
-  if (!isValidPhone(phone)) { showFormError(form, '전화번호를 010-0000-0000 형식으로 입력해 주세요.'); return; }
+  if (!/^\d{6,12}$/.test(studentId)) { showFormError(form, '학번을 숫자로 입력해 주세요. (예: 2025000001)'); return; }
   if (password.length < 1) { showFormError(form, '비밀번호를 입력해 주세요.'); return; }
   const btn = form.querySelector('button[type="submit"]');
   setBusy(btn, true, '로그인 중…');
   try {
-    const res = await state.store.login(phone, password);
+    const res = await state.store.loginMemberByStudentId(studentId, password);
     await applySession(res);
     toast('로그인됐어요. 환영합니다!', 'success');
   } catch (err) {
     setBusy(btn, false);
     const low = String(err && err.message ? err.message : '').toLowerCase();
-    if (low.indexOf('invalid_credentials') >= 0) showFormError(form, '전화번호 또는 비밀번호가 올바르지 않아요.');
+    if (low.indexOf('password_reset_required') >= 0) showFormError(form, "임원진이 비밀번호를 초기화했어요! '첫 로그인 · 비밀번호 설정'에서 새 비밀번호를 다시 설정해 주세요.");
+    else if (low.indexOf('not_registered') >= 0) showFormError(form, "아직 비밀번호를 설정하지 않은 학번이에요. '첫 로그인 · 비밀번호 설정'에서 먼저 비밀번호를 만들어 주세요.");
+    else if (low.indexOf('invalid_credentials') >= 0) showFormError(form, '학번 또는 비밀번호가 올바르지 않아요.');
     else showFormError(form, friendlyError(err));
   }
 }
 
-async function handleSignup(form) {
+async function handleClaim(form) {
   const fd = new FormData(form);
-  const name = str(fd.get('name'));
-  const studentId = normalizePhone(fd.get('student_id'));
+  const studentId = normalizeStudentId(fd.get('student_id'));
+  const name = collapseSpaces(fd.get('name'));
   const phone = normalizePhone(fd.get('phone'));
   const password = String(fd.get('password') || '');
-  const clubCode = str(fd.get('club_code'));
+  const passwordConfirm = String(fd.get('password_confirm') || '');
+  const dept = str(fd.get('dept'));
+  if (!/^\d{8,10}$/.test(studentId)) { showFormError(form, '학번은 숫자 8~10자리로 입력해 주세요. (예: 2025XXXXXX)'); return; }
   if (name.length < 1) { showFormError(form, '이름을 입력해 주세요.'); return; }
-  if (studentId && !/^\d{8,10}$/.test(studentId)) { showFormError(form, '학번은 숫자 8~10자리로 입력해 주세요. (예: 2025XXXXXX)'); return; }
   if (!isValidPhone(phone)) { showFormError(form, '전화번호를 010-0000-0000 형식으로 입력해 주세요.'); return; }
-  if (password.length < 8) { showFormError(form, '비밀번호는 8자 이상으로 정해 주세요.'); return; }
-  if (clubCode.length < 3) { showFormError(form, '학회원 가입 코드를 입력해 주세요.'); return; }
+  if (password.length < 6) { showFormError(form, '비밀번호는 6자 이상으로 정해 주세요.'); return; }
+  if (password !== passwordConfirm) { showFormError(form, '비밀번호와 비밀번호 확인이 서로 달라요.'); return; }
   const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '가입 중…');
+  setBusy(btn, true, '확인 중…');
   try {
-    const res = await state.store.register({ name: name, student_id: studentId, phone: phone, password: password, club_code: clubCode });
+    const res = await state.store.claimRosterMember({ student_id: studentId, name: name, phone: phone, password: password, dept: dept || '' });
     await applySession(res);
-    toast('환영해요! 학회원 가입이 완료됐어요.', 'success');
+    toast('환영해요! 가입 완료 · 비밀번호 설정이 끝났어요.', 'success');
   } catch (err) {
     setBusy(btn, false);
     const low = String(err && err.message ? err.message : '').toLowerCase();
-    if (low.indexOf('invalid_member_code') >= 0) showFormError(form, '학회원 가입 코드가 올바르지 않아요.');
-    else if (low.indexOf('phone_taken') >= 0) showFormError(form, '이미 가입된 전화번호예요. 로그인 탭에서 로그인해 주세요.');
-    else if (low.indexOf('weak_password') >= 0) showFormError(form, '비밀번호는 8자 이상으로 정해 주세요.');
-    else if (low.indexOf('invalid_phone') >= 0) showFormError(form, '전화번호를 010-0000-0000 형식으로 입력해 주세요.');
-    else if (low.indexOf('invalid_name') >= 0) showFormError(form, '이름을 입력해 주세요.');
+    if (low.indexOf('roster_not_found') >= 0 || low.indexOf('roster_mismatch') >= 0) showFormError(form, '명부 정보(학번·이름·전화번호)와 일치하는 학회원을 찾지 못했어요. 오타가 있거나 아직 임원진 명부에 등록되지 않았을 수 있어요.');
+    else if (low.indexOf('already_registered') >= 0) showFormError(form, "이미 가입 완료된 학번이에요. '로그인' 탭으로 들어가거나 비밀번호 분실 요청을 이용해 주세요.");
+    else if (low.indexOf('weak_password') >= 0) showFormError(form, '비밀번호는 6자 이상으로 정해 주세요.');
+    else if (low.indexOf('phone_taken') >= 0) showFormError(form, '이미 다른 계정에서 쓰고 있는 전화번호예요. 임원진에게 문의해 주세요.');
+    else if (low.indexOf('student_id_taken') >= 0) showFormError(form, '이미 다른 계정에 연결된 학번이에요. 임원진에게 문의해 주세요.');
+    else showFormError(form, friendlyError(err));
+  }
+}
+
+async function handlePasswordReset(form) {
+  const fd = new FormData(form);
+  const studentId = normalizeStudentId(fd.get('student_id'));
+  const name = collapseSpaces(fd.get('name'));
+  const phone = normalizePhone(fd.get('phone'));
+  const note = str(fd.get('note'));
+  if (!/^\d{6,12}$/.test(studentId)) { showFormError(form, '학번을 숫자로 입력해 주세요.'); return; }
+  if (name.length < 1) { showFormError(form, '이름을 입력해 주세요.'); return; }
+  if (!isValidPhone(phone)) { showFormError(form, '전화번호를 010-0000-0000 형식으로 입력해 주세요.'); return; }
+  const btn = form.querySelector('button[type="submit"]');
+  setBusy(btn, true, '보내는 중…');
+  try {
+    const res = await state.store.requestPasswordReset({ student_id: studentId, name: name, phone: phone, note: note });
+    const msg = (res && res.already_reset)
+      ? "이미 임원진이 비밀번호를 초기화했어요! '첫 로그인 · 비밀번호 설정'에서 새 비밀번호를 다시 설정해 주세요."
+      : "비밀번호 분실 요청이 임원진 어플에 전달됐어요! 임원진이 확인 후 초기화하면 '첫 로그인 · 비밀번호 설정'에서 새 비밀번호를 다시 만들 수 있어요.";
+    state.authMode = 'reset';
+    state.authNotice = msg;
+    state.authReason = '';
+    renderAuthSheet();
+    toast('비밀번호 분실 요청을 보냈어요.', 'success');
+  } catch (err) {
+    setBusy(btn, false);
+    const low = String(err && err.message ? err.message : '').toLowerCase();
+    if (low.indexOf('roster_mismatch') >= 0 || low.indexOf('roster_not_found') >= 0) showFormError(form, '명부 정보(학번·이름·전화번호)와 일치하는 학회원을 찾지 못했어요. 오타가 있거나 아직 임원진 명부에 등록되지 않았을 수 있어요.');
+    else if (low.indexOf('not_registered') >= 0) showFormError(form, "아직 가입 전이에요. '첫 로그인 · 비밀번호 설정'에서 먼저 비밀번호를 설정해 주세요.");
     else showFormError(form, friendlyError(err));
   }
 }
@@ -5030,17 +4801,7 @@ async function handleSignup(form) {
 async function demoQuickLogin() {
   if (!state.store || state.store.mode !== 'demo') return;
   try {
-    const members = state.store.read(LS.members, []);
-    let phone = '';
-    for (let i = 0; i < 30; i++) {
-      const cand = '0100000' + String(1000 + Math.floor(Math.random() * 9000));
-      if (!members.some(function (m) { return m.phone === cand; })) { phone = cand; break; }
-    }
-    if (!phone) phone = '0100000' + String(1000 + Math.floor(Math.random() * 9000));
-    const res = await state.store.register({
-      name: '체험 회원', student_id: '', phone: phone,
-      password: 'demo-' + randomHex(8), club_code: CONFIG.DEMO_CODE,
-    });
+    const res = await state.store.loginMemberByStudentId(CONFIG.DEMO_MEMBER_ID, CONFIG.DEMO_MEMBER_PW);
     await applySession(res);
     toast('데모 체험 계정으로 로그인했어요.', 'success');
   } catch (err) {
@@ -5056,7 +4817,6 @@ async function logoutMember() {
   state.sessionToken = '';
   state.member = false;
   state.memberObj = null;
-  resetAdminState();
   state.myPosts = [];
   state.myApplications = [];
   state.myInquiries = [];
@@ -5081,19 +4841,17 @@ function runPending(pending) {
   if (!pending) return;
   if (pending.type === 'apply') openApplySheet(pending.postId);
   else if (pending.type === 'post-form') openPostFormSheet();
-  else if (pending.type === 'notice-form') openNoticeFormSheet();
   else if (pending.type === 'manage') openManageSheet(pending.postId);
   else if (pending.type === 'rsvp') toggleRsvp(pending.eventId);
-  else if (pending.type === 'task-toggle') toggleTask(pending.taskId);
-  else if (pending.type === 'task-form') openTaskFormSheet(pending.eventId);
   else if (pending.type === 'anon-form') openAnonFormSheet();
   else if (pending.type === 'anon') openAnonSheet(pending.postId);
   else if (pending.type === 'detail') openDetailSheet(pending.postId);
   else if (pending.type === 'inquiry') scrollToId('inquiry-section');
   else if (pending.type === 'meetup-join') joinMeetupFlow(pending.meetupId);
   else if (pending.type === 'meetup-form') openMeetupFormSheet();
-  else if (pending.type === 'sport-note-form') openSportNoteFormSheet();
   else if (pending.type === 'zoom-checkin') handleZoomCheckin();
+  else if (pending.type === 'event-post-form') openEventPostSheet();
+  else if (pending.type === 'event-contact') openEventContact(pending.postId);
 }
 
 /* ---------- 알림 시트 ---------- */
@@ -5140,8 +4898,8 @@ function openMemberMenuSheet() {
       '</div>';
   } else {
     body = '<p class="form-hint" style="margin-top:4px">구경은 누구나! 글쓰기·지원·문의·익명 게시판 글쓰기는 로그인하면 열려요.</p>' +
-      '<div class="form-actions"><button class="btn btn-primary btn-block" type="button" data-action="open-auth">로그인 · 회원 가입</button></div>' +
-      (state.store && state.store.mode === 'demo' ? '<p class="hint hint-code">데모 체험 코드: <b>' + esc(CONFIG.DEMO_CODE) + '</b> (데모 전용)</p>' : '');
+      '<div class="form-actions"><button class="btn btn-primary btn-block" type="button" data-action="open-auth">로그인 · 첫 비밀번호 설정</button></div>' +
+      (state.store && state.store.mode === 'demo' ? '<p class="hint hint-code">데모 체험 로그인: <b>' + esc(CONFIG.DEMO_MEMBER_ID) + '</b> / <b>' + esc(CONFIG.DEMO_MEMBER_PW) + '</b> (데모 전용)</p>' : '');
   }
   openSheet({ eyebrow: 'MEMBER MODE', title: '회원 모드', bodyHtml: body });
 }
@@ -5160,8 +4918,8 @@ function openDetailSheet(postId) {
   const contactHtml = state.member
     ? '<div class="contact-box" id="detail-contact">불러오는 중…</div>'
     : '<div class="locked-box"><span class="lock-ic">' + ICON.lock + '</span>' +
-        '<div><strong>학회원 코드가 필요해요</strong><p>학회원 코드를 입력하면 오픈채팅·연락처가 보여요.</p></div>' +
-        '<button class="btn btn-soft btn-sm" type="button" data-action="open-auth" data-pending="detail" data-post="' + esc(post.id) + '">코드 입력</button></div>';
+        '<div><strong>로그인이 필요해요</strong><p>로그인하면 오픈채팅·연락처가 보여요.</p></div>' +
+        '<button class="btn btn-soft btn-sm" type="button" data-action="open-auth" data-pending="detail" data-post="' + esc(post.id) + '">로그인</button></div>';
 
   let actionBtn = '';
   if (mine) {
@@ -5187,13 +4945,13 @@ function openDetailSheet(postId) {
           '<span class="dday dday-' + st.key + '">' + esc(st.label) + '</span></div>' +
         '<div class="meta-cell"><span>모집 현황</span><strong>' + (Number(post.team_current) || 0) + ' / ' + (Number(post.team_target) || 0) + '명</strong>' +
           '<div class="seat-bar"><i style="width:' + pct + '%"></i></div></div>' +
-        '<div class="meta-cell"><span>모집자</span><strong>' + esc(post.leader_name) + (post.leader_year ? ' · ' + esc(post.leader_year) : '') + '</strong></div>' +
+        '<div class="meta-cell"><span>모집자</span><strong>' + esc(authorLabel(post.leader_name, post.leader_year)) + '</strong></div>' +
         '<div class="meta-cell"><span>난이도</span><strong>' + esc(post.level) + '</strong></div>' +
       '</div>' +
       '<div class="detail-block"><h4>모집 역할</h4><div class="role-row" style="margin-top:0">' + rolesHtml + '</div></div>' +
       '<div class="detail-block"><h4>상세 설명</h4><p class="detail-desc">' + esc(post.description) + '</p></div>' +
       '<div class="detail-block"><h4>연락처 · 오픈채팅</h4>' + contactHtml + '</div>' +
-      (post.is_sample ? '<p class="sample-note">예시 게시글입니다. 실제 모집 공고나 마감일이 아니에요. 학회원 코드로 실제 모집글을 올려 보세요.</p>' : '') +
+      (post.is_sample ? '<p class="sample-note">예시 게시글입니다. 실제 모집 공고나 마감일이 아니에요.</p>' : '') +
       '<div class="detail-actions">' + actionBtn +
         '<button class="btn btn-ghost" type="button" data-action="close-sheet">닫기</button></div>' +
     '</div>';
@@ -5283,90 +5041,49 @@ function openPostFormSheet() {
             return '<label class="chip-check"><input type="checkbox" name="roles" value="' + esc(r) + '"><span>' + esc(r) + '</span></label>';
           }).join('') + '</div>' +
         '</div>' +
-        '<div class="field-row">' +
-          '<label class="field"><span>모집자 이름 <b>*</b></span><input name="leader_name" maxlength="20" placeholder="이름" value="' + esc(state.profile.name || '') + '" required></label>' +
-          '<label class="field"><span>학년 · 소속</span><input name="leader_year" maxlength="20" placeholder="예: 3학년"></label>' +
+        '<div class="panel profile-locked" style="box-shadow:none;border-color:var(--line);padding:8px 14px;margin:2px 0 8px">' +
+          '<div class="info-row"><span class="info-k">모집자 (올린 사람)</span><span class="info-v">' + esc(authorLabel((state.memberObj && state.memberObj.name) || state.profile.name, formatYearTag((state.memberObj && state.memberObj.student_id) || state.profile.student_id))) + '</span></div>' +
         '</div>' +
+        '<p class="form-hint" style="margin-top:0">올린 사람은 <b>내 계정 이름 · {YY}학번</b>으로 자동 표시돼요. (다른 이름으로 바꿀 수 없어요)</p>' +
         '<label class="field"><span>상세 설명 <b>*</b></span><textarea name="description" maxlength="1200" rows="5" placeholder="주제, 준비물, 회의 일정, 원하는 팀원을 자유롭게 적어 주세요." required></textarea></label>' +
         '<label class="field"><span>오픈채팅 · 연락처 <b>*</b></span><input name="contact_info" maxlength="120" placeholder="카카오톡 오픈채팅 링크 또는 연락처" required></label>' +
         '<label class="switch-row"><input type="checkbox" name="show_phone"' + (state.profile.show_phone ? ' checked' : '') + '><span class="switch-ui" aria-hidden="true"></span>' +
           '<span>전화번호 공개 허용<small>끄면 오픈채팅·연락처만 보여요. 켜면 로그인한 학회원에게 내 전화번호가 보여요. (기본 OFF)</small></span></label>' +
-        '<p class="form-hint">연락처는 로그인한 학회원에게만 보이고, 게시판에는 노출되지 않아요.</p>' +
+        '<p class="form-hint">연락처는 로그인한 학회원에게만 보이고, 게시판에는 노출되지 않아요. 지원서가 들어오면 <b>알림</b>으로 알려 드려요.</p>' +
         '<p class="form-error" data-error></p>' +
         '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">모집글 올리기</button></div>' +
       '</form>',
   });
 }
 
-/* ---------- 공지 작성 시트 ---------- */
-
-function openNoticeFormSheet() {
-  const events = sortedEvents();
-  const evOptions = '<option value="">관련 행사 없음 (선택)</option>' + events.map(function (e) {
-    return '<option value="' + esc(e.id) + '">' + esc(fmtShortDate(e.starts_on) + ' · ' + e.title) + '</option>';
-  }).join('');
-  openSheet({
-    eyebrow: 'NEW NOTICE',
-    title: '공지 작성',
-    bodyHtml: '' +
-      '<form data-form="notice">' +
-        '<div class="field"><span>분류 <b>*</b></span>' +
-          '<div class="chip-wrap">' + ['행사', '학술', '모집'].map(function (c, i) {
-            return '<label class="chip-check"><input type="radio" name="category" value="' + esc(c) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(c) + '</span></label>';
-          }).join('') + '</div>' +
-        '</div>' +
-        '<label class="field"><span>제목 <b>*</b></span><input name="title" maxlength="80" placeholder="공지 제목" required></label>' +
-        '<label class="field"><span>내용 <b>*</b></span><textarea name="body" maxlength="1500" rows="6" placeholder="공지 내용을 적어 주세요." required></textarea></label>' +
-        '<label class="field"><span>관련 행사 (선택)</span><select name="event_id">' + evOptions + '</select></label>' +
-        '<label class="field"><span>작성자</span><input name="author" maxlength="20" value="' + esc(state.profile.name || '운영진') + '" placeholder="운영진"></label>' +
-        '<label class="switch-row"><input type="checkbox" name="pinned"><span class="switch-ui" aria-hidden="true"></span>' +
-          '<span>상단 고정<small>공지 목록 맨 위에 고정돼요.</small></span></label>' +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">공지 올리기</button></div>' +
-      '</form>',
-  });
-}
-
-/* ---------- 할 일 추가 시트 ---------- */
-
-function openTaskFormSheet(eventId) {
-  const ev = (state.data.events || []).filter(function (e) { return e.id === eventId; })[0];
-  openSheet({
-    eyebrow: 'CHECKLIST',
-    title: '할 일 추가',
-    bodyHtml: '' +
-      (ev ? '<p class="form-hint" style="margin-top:4px"><b>' + esc(ev.title) + '</b> 준비 체크리스트에 추가합니다.</p>' : '') +
-      '<form data-form="task" data-event-id="' + esc(eventId) + '">' +
-        '<label class="field"><span>할 일 <b>*</b></span><input name="title" maxlength="80" placeholder="예: 장소 예약 확인" required></label>' +
-        '<p class="form-error" data-error></p>' +
-        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">추가하기</button></div>' +
-      '</form>',
-  });
-}
-
-/* ---------- 프로필 · 학회원증 정보 시트 ---------- */
+/* ---------- 프로필 · 학회원증 정보 시트 (v2.0 — 이름·학번·전화번호·기수는 명부 연동 읽기 전용) ---------- */
 
 function openProfileSheet() {
   const p = state.profile;
+  const m = (state.member && state.memberObj) ? state.memberObj : null;
+  const yt = studentYearTag(m ? m.student_id : p.student_id);
+  const lockedRows = m
+    ? '<div class="info-row"><span class="info-k">이름</span><span class="info-v">' + esc(m.name || '-') + '</span></div>' +
+      '<div class="info-row"><span class="info-k">학번</span><span class="info-v">' + esc(m.student_id || '-') + (yt ? ' (' + esc(yt) + ')' : '') + '</span></div>' +
+      '<div class="info-row"><span class="info-k">전화번호</span><span class="info-v">' + esc(formatPhone(m.phone || '') || '-') + '</span></div>' +
+      '<div class="info-row"><span class="info-k">기수</span><span class="info-v">' + esc(FIXED_COHORT) + '</span></div>'
+    : '<div class="info-row"><span class="info-k">이름 · 학번 · 전화번호</span><span class="info-v">로그인 후 임원진 명부와 연동</span></div>' +
+      '<div class="info-row"><span class="info-k">기수</span><span class="info-v">' + esc(FIXED_COHORT) + '</span></div>';
   openSheet({
     eyebrow: 'PROFILE',
     title: '프로필 · 학회원증 정보',
     bodyHtml: '' +
-      '<p class="form-hint" style="margin-top:6px">입력한 정보는 이 기기에만 저장돼요. (익명 게시판에는 저장되지 않아요)</p>' +
-      (state.member && state.memberObj ? '<div class="panel" style="box-shadow:none;border-color:var(--line);padding:2px 12px;margin-top:10px"><div class="info-row"><span class="info-k">로그인 전화번호</span><span class="info-v">' + esc(formatPhone(state.memberObj.phone || '')) + '</span></div></div>' : '') +
+      '<div class="panel profile-locked" style="box-shadow:none;border-color:var(--line);padding:2px 14px;margin-top:10px">' + lockedRows + '</div>' +
+      '<p class="form-hint" style="margin-top:8px">이름 · 학번 · 전화번호 · 기수는 <b>임원진이 명부에서 등록한 값</b>이라 회원은 수정할 수 없어요. 바꿔야 하면 임원진에게 요청해 주세요.</p>' +
       '<form data-form="profile">' +
-        '<label class="field"><span>이름</span><input name="name" maxlength="12" placeholder="예: 최정윤" value="' + esc(p.name) + '"></label>' +
-        '<div class="field-row">' +
-          '<label class="field"><span>학번</span><input name="student_id" maxlength="16" inputmode="numeric" placeholder="예: 202712345" value="' + esc(p.student_id) + '"></label>' +
-          '<label class="field"><span>기수</span><input name="cohort" maxlength="16" placeholder="예: 30기 · 27학번" value="' + esc(p.cohort) + '"></label>' +
-        '</div>' +
-        '<label class="field"><span>전공</span><input name="major" maxlength="24" placeholder="예: 전자공학부" value="' + esc(p.major) + '"></label>' +
-        '<div class="field"><span>부서 (학회원증 표시)</span><div class="chip-wrap">' +
-          '<label class="chip-check"><input type="radio" name="dept" value=""' + (!p.dept ? ' checked' : '') + '><span>선택 안 함</span></label>' +
-          CARD_DEPTS.map(function (d) {
-            return '<label class="chip-check"><input type="radio" name="dept" value="' + esc(d) + '"' + (p.dept === d ? ' checked' : '') + '><span>' + esc(d) + '</span></label>';
+        '<div class="field"><span>HOUSE (학회원증 표시)</span><div class="chip-wrap house-chips">' +
+          '<label class="chip-check house-check"><input type="radio" name="house" value=""' + (!p.house ? ' checked' : '') + '><span>미배정</span></label>' +
+          HOUSES.map(function (h) {
+            const hm = HOUSE_META[h];
+            return '<label class="chip-check house-check"><input type="radio" name="house" value="' + esc(h) + '"' + (p.house === h ? ' checked' : '') + '><span style="--house:' + hm.color + ';--house-soft:' + hm.soft + '">' + esc(h) + '</span></label>';
           }).join('') +
         '</div></div>' +
+        '<label class="field"><span>전공</span><input name="major" maxlength="24" placeholder="예: 전자공학부" value="' + esc(p.major) + '"></label>' +
         '<div class="field"><span>관심분야</span><div class="chip-wrap">' + ROLES.map(function (r) {
           return '<label class="chip-check"><input type="checkbox" name="interests" value="' + esc(r) + '"' + (p.interests.indexOf(r) >= 0 ? ' checked' : '') + '><span>' + esc(r) + '</span></label>';
         }).join('') + '</div></div>' +
@@ -5427,7 +5144,8 @@ function applicantHtml(a) {
         '<span class="app-status app-' + sm.cls + '">' + esc(sm.label) + '</span>' +
       '</div>' +
       (a.intro ? '<p class="applicant-intro">' + esc(a.intro) + '</p>' : '') +
-      '<div class="applicant-contact"><span>연락처</span><b>' + linkify(a.contact_info || '') + '</b></div>' +
+      '<div class="applicant-contact"><span>연락처</span><b>' + linkify(a.contact_info || '') + '</b>' +
+        (a.contact_info ? '<button class="btn btn-soft btn-sm" type="button" data-action="copy-applicant-contact" data-value="' + esc(a.contact_info) + '">연락처 복사</button>' : '') + '</div>' +
       '<div class="applicant-foot"><time>' + esc(fmtDateTime(a.created_at)) + '</time><span>' + (a.notify ? '결과 알림 요청' : '알림 없음') + '</span></div>' +
       '<div class="applicant-actions">' +
         (a.status !== 'accepted' ? '<button class="btn btn-primary btn-sm" type="button" data-action="app-status" data-id="' + esc(a.id) + '" data-status="accepted">수락</button>' : '') +
@@ -5451,10 +5169,9 @@ function openNoticeSheet(noticeId) {
       '<p class="detail-host">' + esc(notice.author || '운영진') + ' · ' + esc(fmtShortDate(notice.created_at)) + '</p>' +
       (evTitle ? '<span class="notice-ev">관련 행사 · ' + esc(evTitle) + '</span>' : '') +
       '<div class="detail-block"><p class="detail-desc">' + esc(notice.body) + '</p></div>' +
-      (notice.is_sample ? '<p class="sample-note">예시 공지입니다. 학회원 코드로 실제 공지를 작성해 보세요.</p>' : '') +
+      (notice.is_sample ? '<p class="sample-note">예시 공지입니다. 실제 공지는 임원진이 작성해요.</p>' : '') +
       '<div class="detail-actions">' +
         '<button class="btn btn-ghost" type="button" data-action="close-sheet">닫기</button>' +
-        (state.member ? '<button class="btn btn-danger-ghost" type="button" data-action="delete-notice" data-id="' + esc(notice.id) + '">삭제</button>' : '') +
       '</div>' +
     '</div>';
   openSheet({ eyebrow: '공지사항', title: '공지', bodyHtml: bodyHtml });
@@ -5483,6 +5200,54 @@ function openAnonFormSheet() {
 }
 
 /* ---------- 카드 토글 ---------- */
+
+function buildMemberCardFacesHtml() {
+  const p = state.profile;
+  const hm = houseMeta(p.house);
+  const front = '' +
+    '<div class="card-face card-front">' +
+      '<div class="card-frame" aria-hidden="true"></div>' +
+      '<div class="cf-top">' +
+        '<img class="cf-emblem" src="./assets/emblem-gold.png" alt="" width="64" height="64">' +
+        '<div class="cf-title">' +
+          '<p class="cf-eyebrow">OFFICIAL MEMBER · 30기</p>' +
+          '<p class="cf-brand">HIDRA</p>' +
+          '<p class="cf-sub">Hanyang IC Design Research Association · 한양대 ERICA 전자공학부</p>' +
+        '</div>' +
+        '<div class="cf-est"><span class="est-pill">EST. 1998</span><span class="est-sub">30TH ANNIVERSARY</span></div>' +
+      '</div>' +
+      '<div class="cf-line" aria-hidden="true"></div>' +
+      '<div class="cf-mid">' +
+        '<div class="cf-name-block">' +
+          '<p class="cf-label">MEMBER</p>' +
+          '<p class="cf-name' + (p.name ? '' : ' is-empty') + '">' + esc(p.name || '이름 미연동') + '</p>' +
+          '<p class="cf-id">' + esc(cardIdLine()) + '</p>' +
+        '</div>' +
+        '<div class="cf-dept">' +
+          '<p class="cf-label">HOUSE</p>' +
+          '<span class="cf-dept-badge cf-house-badge" style="--dept:' + hm.color + '">' + esc(p.house || '미배정') + '</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="cf-bottom"><span>IG @hidra.__.official</span><span>제30대(30기) · HOUSE ' + esc(p.house || '미배정') + '</span></div>' +
+    '</div>';
+
+  const back = '' +
+    '<div class="card-face card-back">' +
+      '<div class="card-frame" aria-hidden="true"></div>' +
+      '<div class="cb-top">' +
+        '<img class="cb-emblem" src="./assets/emblem-gold.png" alt="" width="36" height="36">' +
+        '<div class="cb-title">' +
+          '<p class="cb-brand">HIDRA · 27-1</p>' +
+          '<p class="cb-eyebrow">ACTIVITY STICKER CARD</p>' +
+          '<p class="cb-sub">4·7번 상품 증정 · 10개 달성 시 뱃지 + 정회원 등록</p>' +
+        '</div>' +
+      '</div>' +
+      '<div class="stamp-grid">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(stampHtml).join('') + '</div>' +
+      '<div class="cb-bottom" id="card-progress">' + esc(cardProgressText()) + '</div>' +
+    '</div>';
+
+  return '<div class="card-scene"><div class="card3d' + (p.flipped ? ' flipped' : '') + '" id="member-card" data-action="flip-card" title="눌러서 앞면·뒷면 뒤집기">' + front + back + '</div></div>';
+}
 
 function toggleFlip() {
   state.profile.flipped = !state.profile.flipped;
@@ -5536,8 +5301,9 @@ async function handlePostSubmit(form) {
     team_current: toInt(fd.get('team_current')),
     roles: fd.getAll('roles').map(String),
     level: str(fd.get('level')),
-    leader_name: str(fd.get('leader_name')),
-    leader_year: str(fd.get('leader_year')),
+    /* v2.0 — 올린 사람은 계정에서 자동 (이름 · {YY}학번). 다른 이름으로 바꿔 쓸 수 없어요 */
+    leader_name: (state.memberObj && state.memberObj.name) || state.profile.name || '',
+    leader_year: formatYearTag((state.memberObj && state.memberObj.student_id) || state.profile.student_id) || '',
     description: str(fd.get('description')),
     contact_info: str(fd.get('contact_info')),
     show_phone: !!fd.get('show_phone'),
@@ -5574,7 +5340,7 @@ function validatePost(d) {
   if (!(d.team_current >= 1 && d.team_current <= d.team_target)) return '현재 인원은 1명 이상, 모집 정원 이하로 정해 주세요.';
   if (!d.roles.length) return '모집 역할을 1개 이상 선택해 주세요.';
   if (LEVELS.indexOf(d.level) < 0) return '난이도를 선택해 주세요.';
-  if (d.leader_name.length < 1) return '모집자 이름을 적어 주세요.';
+  if (d.leader_name.length < 1) return '로그인 후 모집글을 올려 주세요. (모집자 이름은 계정 이름으로 표시돼요)';
   if (d.description.length < 10) return '상세 설명을 10자 이상 적어 주세요.';
   if (d.contact_info.length < 2) return '오픈채팅 링크나 연락처를 적어 주세요.';
   return '';
@@ -5605,56 +5371,7 @@ async function handleApplySubmit(form) {
     closeSheet();
     await loadAll();
     render();
-    toast('지원서를 보냈어요!', 'success');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-async function handleNoticeSubmit(form) {
-  const fd = new FormData(form);
-  const data = {
-    category: str(fd.get('category')),
-    title: str(fd.get('title')),
-    body: str(fd.get('body')),
-    author: str(fd.get('author')) || '운영진',
-    pinned: !!fd.get('pinned'),
-    event_id: str(fd.get('event_id')) || null,
-  };
-  if (['행사', '학술', '모집'].indexOf(data.category) < 0) { showFormError(form, '분류를 선택해 주세요.'); return; }
-  if (data.title.length < 2) { showFormError(form, '제목을 2자 이상 적어 주세요.'); return; }
-  if (data.body.length < 5) { showFormError(form, '내용을 5자 이상 적어 주세요.'); return; }
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '올리는 중…');
-  try {
-    await state.store.createNotice(data);
-    closeSheet();
-    await loadAll();
-    state.events.seg = 'notices';
-    state.subview = null;
-    state.tab = 'events';
-    render();
-    toast('공지를 올렸어요.', 'success');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-async function handleTaskSubmit(form) {
-  const eventId = form.dataset.eventId || '';
-  const fd = new FormData(form);
-  const title = str(fd.get('title'));
-  if (title.length < 1) { showFormError(form, '할 일 내용을 적어 주세요.'); return; }
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '추가 중…');
-  try {
-    await state.store.createEventTask(eventId, title.slice(0, 80));
-    closeSheet();
-    await loadTasks();
-    render();
-    toast('할 일을 추가했어요.', 'success');
+    toast('지원서를 보냈어요! 모집자에게 알림이 전달돼요.', 'success');
   } catch (e) {
     setBusy(btn, false);
     showFormError(form, friendlyError(e));
@@ -5664,21 +5381,23 @@ async function handleTaskSubmit(form) {
 async function handleProfileSubmit(form) {
   const fd = new FormData(form);
   const p = state.profile;
-  p.name = str(fd.get('name')).slice(0, 12);
-  p.student_id = str(fd.get('student_id')).slice(0, 16);
-  p.cohort = str(fd.get('cohort')).slice(0, 16);
+  /* v2.0 — 이름 · 학번 · 전화번호는 명부 연동 값이라 여기서 수정하지 않아요. (HOUSE · 전공 · 관심분야 · 전화번호 공개만) */
   p.major = str(fd.get('major')).slice(0, 24);
-  const dept = str(fd.get('dept'));
-  p.dept = CARD_DEPTS.indexOf(dept) >= 0 ? dept : '';
+  const house = str(fd.get('house')).toUpperCase();
+  p.house = HOUSES.indexOf(house) >= 0 ? house : '';
   p.interests = fd.getAll('interests').map(String).filter(function (x) { return ROLES.indexOf(x) >= 0; });
   p.show_phone = !!fd.get('show_phone');
+  p.cohort = FIXED_COHORT;
   saveProfile();
   if (state.member && state.memberObj) {
     try {
-      const m = await state.store.updateMemberProfile({ name: p.name, student_id: p.student_id, dept: p.dept, show_phone: p.show_phone });
+      const m = await state.store.updateMemberProfile({ dept: state.memberObj.dept || '', house: p.house, show_phone: p.show_phone });
       if (m && m.id) {
         state.memberObj = m;
+        p.house = m.house || '';
         p.show_phone = !!m.show_phone;
+        if (m.name) p.name = m.name;
+        if (m.student_id) p.student_id = m.student_id;
         saveProfile();
       }
     } catch (e) {
@@ -5799,7 +5518,17 @@ async function handleAction(action, el) {
     return;
   }
   if (action === 'sport-filter') { state.sport.sport = el.dataset.sport || '전체'; render(); return; }
-  if (action === 'zoom-checkin') { requireMember('줌공 참여 표시는 로그인 후 가능해요.', { type: 'zoom-checkin' }); return; }
+  if (action === 'zoom-checkin') { requireMember('공부방 참여 표시는 로그인 후 가능해요.', { type: 'zoom-checkin' }); return; }
+  if (action === 'discord-join') {
+    const live = state.discordLive || {};
+    const url = String(live.invite_url || '');
+    if (live.demo) { toast('데모 [예시] 화면이에요 — 실제 배포에서는 Discord 공부방 초대 링크로 연결돼요.'); return; }
+    if (/^https?:\/\//i.test(url)) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
+    const anyLink = (state.data.sportMeetups || []).filter(function (m) { return meetupClub(m) === '줌공' && m.zoom_link; })[0];
+    if (anyLink && /^https?:\/\//i.test(String(anyLink.zoom_link))) { window.open(String(anyLink.zoom_link), '_blank', 'noopener,noreferrer'); return; }
+    toast('아직 Discord 공부방 초대 링크가 설정되지 않았어요. 임원진에게 문의해 주세요.', 'error');
+    return;
+  }
   if (action === 'close-intro' || action === 'close-subview') {
     state.subview = null;
     try { history.replaceState(null, '', '#' + state.tab); } catch (e) { /* ignore */ }
@@ -5810,8 +5539,84 @@ async function handleAction(action, el) {
   /* 소모임 (스꺼러 · 독서클럽 · 줌공 · 번개) */
   if (action === 'join-meetup') { requireMember('참가 신청은 로그인 후 가능해요.', { type: 'meetup-join', meetupId: id }); return; }
   if (action === 'open-meetup-form') { requireMember('번개를 열려면 로그인 후 가능해요.', { type: 'meetup-form' }); return; }
-  if (action === 'open-sport-note-form') { requireMember('기록·공지 작성은 로그인 후 가능해요.', { type: 'sport-note-form' }); return; }
   if (action === 'open-stamp-add') { openStampSheet(); return; }
+
+  /* 홈 배너 캐러셀 · 개강총회 안내글 바로가기 (v2.0) */
+  if (action === 'hero-dot') { heroPauseUntil = Date.now() + 9000; heroGoTo(toInt(el.dataset.idx)); return; }
+  if (action === 'open-gaechong') { heroPauseUntil = Date.now() + 9000; openGaechongGuide(); return; }
+
+  /* 지원 알림 (v2.0) */
+  if (action === 'open-notifications') { openNotificationsSheet(); return; }
+  if (action === 'mark-all-read') {
+    try {
+      await state.store.markNotificationsRead(null);
+      await loadMyStuff();
+      const root = document.getElementById('sheet-root');
+      if (root && root.classList.contains('open')) openNotificationsSheet(); else render();
+      toast('알림을 모두 읽음 처리했어요.');
+    } catch (err) { toast('읽음 처리하지 못했어요: ' + friendlyError(err), 'error'); }
+    return;
+  }
+  if (action === 'mark-notif-read') {
+    try {
+      await state.store.markNotificationsRead(id);
+      await loadMyStuff();
+      const root = document.getElementById('sheet-root');
+      if (root && root.classList.contains('open')) openNotificationsSheet(); else render();
+    } catch (err) { toast('읽음 처리하지 못했어요: ' + friendlyError(err), 'error'); }
+    return;
+  }
+  if (action === 'copy-notif-text') { await copyTextValue(el.dataset.text || '', '연락처를 복사했어요.'); return; }
+  if (action === 'copy-applicant-contact') { await copyTextValue(el.dataset.value || '', '지원자 연락처를 복사했어요.'); return; }
+
+  /* 이벤트 게시판 (v2.0 — 로그인한 학회원 누구나 글 작성 · 연락하기) */
+  if (action === 'event-post-tag') { state.eventBoard.tag = el.dataset.tag || '전체'; render(); return; }
+  if (action === 'open-event-post-form') { requireMember('이벤트 글을 쓰려면 로그인이 필요해요.', { type: 'event-post-form' }); return; }
+  if (action === 'event-contact') { requireMember('연락처를 보려면 로그인이 필요해요.', { type: 'event-contact', postId: id }); return; }
+  if (action === 'copy-event-contact') {
+    const value = el.dataset.value || '';
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(value);
+        toast('연락처를 복사했어요.', 'success');
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        toast('연락처를 복사했어요.', 'success');
+      }
+    } catch (e) {
+      toast('복사하지 못했어요. 연락처를 길게 눌러 직접 복사해 주세요: ' + value, 'error');
+    }
+    return;
+  }
+  if (action === 'event-post-status') {
+    const next = el.dataset.status === 'closed' ? 'closed' : 'open';
+    try {
+      await state.store.updateEventBoardPostStatus(id, next);
+      await loadAll();
+      render();
+      toast(next === 'closed' ? '글을 마감 처리했어요.' : '글을 다시 열었어요.', 'success');
+    } catch (err) {
+      toast('변경하지 못했어요: ' + friendlyError(err), 'error');
+    }
+    return;
+  }
+  if (action === 'event-post-delete') {
+    if (!window.confirm('이 이벤트 글을 삭제할까요? 연락처도 함께 삭제돼요.')) return;
+    try {
+      await state.store.deleteEventBoardPost(id);
+      await loadAll();
+      render();
+      toast('이벤트 글을 삭제했어요.');
+    } catch (err) {
+      toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
+    }
+    return;
+  }
 
   /* 로그인 · 계정 */
   if (action === 'open-auth') {
@@ -5824,12 +5629,23 @@ async function handleAction(action, el) {
   }
   if (action === 'open-account') { openAccountSheet(); return; }
   if (action === 'open-profile-edit') { closeSheet(); openProfileSheet(); return; }
-  if (action === 'auth-tab') { state.authMode = el.dataset.mode === 'signup' ? 'signup' : 'login'; renderAuthSheet(); return; }
+  if (action === 'auth-tab') {
+    state.authMode = (el.dataset.mode === 'claim' || el.dataset.mode === 'reset') ? el.dataset.mode : 'login';
+    state.authNotice = '';
+    renderAuthSheet();
+    return;
+  }
   if (action === 'demo-quick-login') { await demoQuickLogin(); return; }
   if (action === 'logout') { await logoutMember(); return; }
   if (action === 'open-notifs') { openNotifsSheet(); return; }
 
-  /* 홈 — 학회원증 / 캘린더 */
+  /* 홈 — 학회원증 아코디언 / 캘린더 */
+  if (action === 'toggle-home-card') {
+    state.homeCardOpen = !state.homeCardOpen;
+    render();
+    if (state.homeCardOpen) setTimeout(function () { scrollToId('home-card-drawer'); }, 60);
+    return;
+  }
   if (action === 'go-card') {
     switchTab('profile');
     setTimeout(function () { scrollToId('member-card-section'); }, 90);
@@ -5871,12 +5687,12 @@ async function handleAction(action, el) {
   }
 
   /* 조원 찾기 */
-  if (action === 'open-post-form') { requireMember('모집글을 쓰려면 학회원 코드가 필요해요.', { type: 'post-form' }); return; }
+  if (action === 'open-post-form') { requireMember('모집글을 쓰려면 로그인이 필요해요.', { type: 'post-form' }); return; }
   if (action === 'open-detail') { openDetailSheet(id); return; }
-  if (action === 'apply-post') { requireMember('지원하려면 학회원 코드가 필요해요.', { type: 'apply', postId: id }); return; }
+  if (action === 'apply-post') { requireMember('지원하려면 로그인이 필요해요.', { type: 'apply', postId: id }); return; }
   if (action === 'recruit-sub') { state.recruit.sub = el.dataset.sub; render(); return; }
   if (action === 'chip-cat') { state.recruit.category = el.dataset.cat; render(); return; }
-  if (action === 'open-manage') { requireMember('지원자 관리는 학회원 코드가 필요해요.', { type: 'manage', postId: id }); return; }
+  if (action === 'open-manage') { requireMember('지원자 관리는 로그인이 필요해요.', { type: 'manage', postId: id }); return; }
   if (action === 'app-status') { await setAppStatus(id, el.dataset.status); return; }
   if (action === 'toggle-post-closed') { await togglePostClosed(id); return; }
   if (action === 'delete-post') { await deletePostFlow(id); return; }
@@ -5884,14 +5700,9 @@ async function handleAction(action, el) {
 
   /* 행사판 */
   if (action === 'ev-seg') { state.events.seg = el.dataset.seg; render(); return; }
-  if (action === 'open-task-form') { requireMember('할 일 추가는 회원 모드에서 가능해요.', { type: 'task-form', eventId: id }); return; }
-  if (action === 'toggle-task') { requireMember('체크리스트는 회원 모드에서 체크할 수 있어요.', { type: 'task-toggle', taskId: id }); return; }
-  if (action === 'delete-task') { await deleteTaskFlow(id); return; }
-  if (action === 'toggle-rsvp') { requireMember('참여 관심 표시는 회원 모드에서 가능해요.', { type: 'rsvp', eventId: id }); return; }
+  if (action === 'toggle-rsvp') { requireMember('참여 관심 표시는 로그인 후 가능해요.', { type: 'rsvp', eventId: id }); return; }
   if (action === 'notice-cat') { state.events.noticeCat = el.dataset.cat; render(); return; }
   if (action === 'open-notice') { openNoticeSheet(id); return; }
-  if (action === 'open-notice-form') { requireMember('공지를 쓰려면 학회원 코드가 필요해요.', { type: 'notice-form' }); return; }
-  if (action === 'delete-notice') { await deleteNoticeFlow(id); return; }
 
   /* 소통 — 임원진 연락 */
   if (action === 'comm-seg') { state.comm.seg = el.dataset.seg; render(); return; }
@@ -5908,300 +5719,6 @@ async function handleAction(action, el) {
   if (action === 'flip-card') { toggleFlip(); return; }
   if (action === 'toggle-stamp') { toggleStamp(Number(el.dataset.n)); return; }
   if (action === 'edit-profile') { openProfileSheet(); return; }
-
-  /* 임원진 전용 콘솔 (#admin) */
-  if (action === 'open-admin') { await openAdmin(); return; }
-  if (action === 'admin-seg') { await setAdminSeg(el.dataset.seg || 'overview'); return; }
-  if (action === 'purge-samples') {
-    const o = state.admin.overview || {};
-    const total = (Number(o.sample_posts) || 0) + (Number(o.sample_notices) || 0) + (Number(o.sample_anon_posts) || 0) + (Number(o.sample_anon_comments) || 0) + (Number(o.sample_sport_meetups) || 0) + (Number(o.sample_sport_notes) || 0);
-    openConfirmSheet({
-      eyebrow: 'PURGE SAMPLES',
-      title: '[예시] 데이터 정리',
-      message: '<b>[예시] 데이터 ' + total + '건</b>을 지워요.<br>조원 찾기 글 · 공지 · 익명 글/댓글 · 모임·번개 · 모임 기록 중 <b>is_sample = true</b> 인 것만 삭제하고, <b>행사 일정·준비 체크리스트·스터디는 그대로</b> 둬요. 되돌릴 수 없어요.',
-      confirmLabel: '[예시] ' + total + '건 정리하기',
-      danger: true,
-      action: 'confirm-purge',
-    });
-    return;
-  }
-  if (action === 'confirm-purge') {
-    try {
-      const res = await state.store.purgeSamples();
-      closeSheet();
-      await loadAll();
-      await refreshAdmin();
-      const total = (res && Number(res.total)) || 0;
-      toast('[예시] 데이터 ' + total + '건을 정리했어요.', 'success');
-    } catch (err) {
-      closeSheet();
-      toast('정리하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-role-open') {
-    const role = el.dataset.role || 'member';
-    const nm = el.dataset.name || '회원';
-    openConfirmSheet({
-      eyebrow: 'MEMBER ROLE',
-      title: role === 'executive' ? '임원진으로 변경' : '회원으로 변경',
-      message: role === 'executive'
-        ? '<b>' + esc(nm) + '</b> 님을 <b>임원진(executive)</b>으로 변경해요. 이 계정은 임원진 콘솔의 모든 기능을 쓰게 돼요.'
-        : '<b>' + esc(nm) + '</b> 님을 <b>일반 회원(member)</b>으로 변경해요. 단, 마지막 남은 임원진은 내릴 수 없어요.',
-      confirmLabel: role === 'executive' ? '임원진으로 변경' : '회원으로 변경',
-      danger: role !== 'executive',
-      action: 'confirm-role',
-      attrs: { id: id, role: role },
-    });
-    return;
-  }
-  if (action === 'confirm-role') {
-    const role = el.dataset.role || 'member';
-    try {
-      const updated = await state.store.setMemberRole(id, role);
-      if (updated && state.memberObj && updated.id === state.memberObj.id) {
-        state.memberObj = Object.assign({}, state.memberObj, { role: updated.role || role });
-      }
-      closeSheet();
-      await refreshAdmin();
-      toast(role === 'executive' ? '임원진으로 변경했어요.' : '회원으로 변경했어요.', 'success');
-    } catch (err) {
-      closeSheet();
-      toast('변경하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-reply-open') { openAdminReplySheet(id); return; }
-  if (action === 'admin-inq-filter') { state.admin.inqFilter = el.dataset.filter || 'all'; render(); return; }
-  if (action === 'admin-notice-form') { openAdminNoticeSheet(); return; }
-  if (action === 'admin-notice-pin') {
-    const willPin = el.dataset.pinned !== 'true';
-    try {
-      await state.store.setNoticePinned(id, willPin);
-      await loadAll();
-      await refreshAdmin();
-      toast(willPin ? '공지를 상단 고정했어요.' : '공지 고정을 해제했어요.', 'success');
-    } catch (err) {
-      toast('변경하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-notice-delete') {
-    openConfirmSheet({
-      eyebrow: 'DELETE NOTICE', title: '공지 삭제',
-      message: '<b>' + esc(el.dataset.title || '공지') + '</b> 공지를 삭제해요. 되돌릴 수 없어요.',
-      confirmLabel: '공지 삭제', danger: true, action: 'confirm-notice-delete', attrs: { id: id },
-    });
-    return;
-  }
-  if (action === 'confirm-notice-delete') {
-    try {
-      await state.store.deleteNoticeAdmin(id);
-      closeSheet();
-      await loadAll();
-      await refreshAdmin();
-      toast('공지를 삭제했어요.');
-    } catch (err) {
-      closeSheet();
-      toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-event-edit') { openAdminEventSheet(id); return; }
-  if (action === 'admin-task-add') { openAdminTaskSheet(id, el.dataset.title || ''); return; }
-  if (action === 'admin-task-toggle') {
-    const nextDone = el.dataset.done !== 'true';
-    try {
-      await state.store.setAdminEventTaskDone(id, nextDone);
-      await loadTasks();
-      await refreshAdmin();
-    } catch (err) {
-      toast('체크하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-task-delete') {
-    openConfirmSheet({
-      eyebrow: 'DELETE TASK', title: '할 일 삭제',
-      message: '할 일 <b>' + esc(el.dataset.title || '') + '</b>을(를) 삭제해요.',
-      confirmLabel: '할 일 삭제', danger: true, action: 'confirm-task-delete', attrs: { id: id },
-    });
-    return;
-  }
-  if (action === 'confirm-task-delete') {
-    try {
-      await state.store.deleteAdminEventTask(id);
-      closeSheet();
-      await loadTasks();
-      await refreshAdmin();
-      toast('할 일을 삭제했어요.');
-    } catch (err) {
-      closeSheet();
-      toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-stamp-active') {
-    const code = el.dataset.code || '';
-    const active = el.dataset.active !== 'true';
-    try {
-      await state.store.setStampCodeActive(code, active);
-      await refreshAdmin();
-      toast(active ? '스탬프 코드 ' + code + ' 를 다시 활성화했어요.' : '스탬프 코드 ' + code + ' 를 만료 처리했어요.');
-    } catch (err) {
-      toast('변경하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-stamp-delete') {
-    const code = el.dataset.code || '';
-    openConfirmSheet({
-      eyebrow: 'DELETE STAMP CODE', title: '스탬프 코드 삭제',
-      message: '코드 <b>' + esc(code) + '</b> 와 이 코드로 적립된 기록을 함께 삭제해요. 되돌릴 수 없어요.',
-      confirmLabel: '코드 삭제', danger: true, action: 'confirm-stamp-delete', attrs: { code: code },
-    });
-    return;
-  }
-  if (action === 'confirm-stamp-delete') {
-    const code = el.dataset.code || '';
-    try {
-      await state.store.deleteStampCode(code);
-      closeSheet();
-      await refreshAdmin();
-      toast('스탬프 코드를 삭제했어요.');
-    } catch (err) {
-      closeSheet();
-      toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-stamp-approve') { openAdminStampReviewSheet(id); return; }
-  if (action === 'admin-stamp-reject') {
-    openConfirmSheet({
-      eyebrow: 'REJECT STAMP', title: '스탬프 인증 반려',
-      message: '<b>' + esc(el.dataset.name || '회원') + '</b> 님의 사진 인증 요청을 반려할까요?',
-      confirmLabel: '반려', danger: true, action: 'confirm-stamp-reject', attrs: { id: id },
-    });
-    return;
-  }
-  if (action === 'confirm-stamp-reject') {
-    try {
-      await state.store.reviewStampRequest(id, '반려', '');
-      closeSheet();
-      await refreshAdmin();
-      toast('스탬프 인증을 반려했어요.');
-    } catch (err) {
-      closeSheet();
-      toast('반려하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-post-tab') { state.admin.postTab = el.dataset.tab || 'recruit'; state.admin.openAnon = ''; render(); return; }
-  if (action === 'admin-anon-comments') {
-    if (state.admin.openAnon === id) { state.admin.openAnon = ''; render(); return; }
-    state.admin.openAnon = id;
-    state.admin.anonComments = state.admin.anonComments || {};
-    state.admin.anonComments[id] = null;
-    render();
-    try {
-      const list = await state.store.listAnonCommentsAdmin(id);
-      state.admin.anonComments[id] = list || [];
-    } catch (err) {
-      state.admin.anonComments[id] = [];
-      toast('댓글을 불러오지 못했어요: ' + friendlyError(err), 'error');
-    }
-    if (state.admin.openAnon === id) render();
-    return;
-  }
-  if (action === 'admin-delete-post') {
-    openConfirmSheet({
-      eyebrow: 'DELETE POST', title: '모집글 삭제',
-      message: '<b>' + esc(el.dataset.title || '모집글') + '</b> 을(를) 삭제해요. 지원서·연락처도 함께 삭제돼요.',
-      confirmLabel: '모집글 삭제', danger: true, action: 'confirm-delete-post', attrs: { id: id },
-    });
-    return;
-  }
-  if (action === 'confirm-delete-post') {
-    try {
-      await state.store.deletePostAdmin(id);
-      closeSheet();
-      await loadAll();
-      await refreshAdmin();
-      toast('모집글을 삭제했어요.');
-    } catch (err) {
-      closeSheet();
-      toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-delete-anon-post') {
-    openConfirmSheet({
-      eyebrow: 'DELETE ANON POST', title: '익명 글 삭제',
-      message: '<b>' + esc(el.dataset.title || '익명 글') + '</b> 을(를) 삭제해요. 댓글도 함께 삭제되며, <b>작성자는 누구도 알 수 없어요.</b>',
-      confirmLabel: '익명 글 삭제', danger: true, action: 'confirm-delete-anon-post', attrs: { id: id },
-    });
-    return;
-  }
-  if (action === 'confirm-delete-anon-post') {
-    try {
-      await state.store.deleteAnonPost(id);
-      if (state.admin.openAnon === id) state.admin.openAnon = '';
-      closeSheet();
-      await loadAnon();
-      await refreshAdmin();
-      toast('익명 글을 삭제했어요.');
-    } catch (err) {
-      closeSheet();
-      toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-delete-anon-comment') {
-    openConfirmSheet({
-      eyebrow: 'DELETE ANON COMMENT', title: '익명 댓글 삭제',
-      message: '이 <b>익명 댓글</b>을 삭제해요. <b>작성자는 알 수 없어요.</b>',
-      confirmLabel: '댓글 삭제', danger: true, action: 'confirm-delete-anon-comment', attrs: { id: id },
-    });
-    return;
-  }
-  if (action === 'confirm-delete-anon-comment') {
-    try {
-      await state.store.deleteAnonComment(id);
-      const openId = state.admin.openAnon;
-      if (openId && state.admin.anonComments && state.admin.anonComments[openId]) {
-        state.admin.anonComments[openId] = state.admin.anonComments[openId].filter(function (c) { return c.id !== id; });
-      }
-      closeSheet();
-      await loadAnon();
-      await refreshAdmin();
-      toast('익명 댓글을 삭제했어요.');
-    } catch (err) {
-      closeSheet();
-      toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
-  if (action === 'admin-delete-meetup') {
-    openConfirmSheet({
-      eyebrow: 'DELETE MEETUP', title: '모임·번개 삭제',
-      message: '<b>' + esc(el.dataset.title || '모임') + '</b> 을(를) 삭제해요. 참가 신청도 함께 삭제돼요.',
-      confirmLabel: '모임 삭제', danger: true, action: 'confirm-delete-meetup', attrs: { id: id },
-    });
-    return;
-  }
-  if (action === 'confirm-delete-meetup') {
-    try {
-      await state.store.deleteSportMeetup(id);
-      closeSheet();
-      await loadSport();
-      await refreshAdmin();
-      toast('모임·번개를 삭제했어요.');
-    } catch (err) {
-      closeSheet();
-      toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
-    }
-    return;
-  }
 
   /* 백업 · 설치 */
   if (action === 'export-json') { exportJson(); return; }
@@ -6245,44 +5762,6 @@ async function toggleRsvp(eventId) {
     toast(res && res.interested ? '참여 관심을 표시했어요.' : '참여 관심을 취소했어요.', res && res.interested ? 'success' : undefined);
   } catch (err) {
     toast('표시하지 못했어요: ' + friendlyError(err), 'error');
-  }
-}
-
-async function toggleTask(taskId) {
-  const t = (state.data.tasks || []).filter(function (x) { return x.id === taskId; })[0];
-  if (!t) return;
-  const nextDone = !t.done;
-  try {
-    await state.store.setEventTaskDone(taskId, nextDone);
-    await loadTasks();
-    render();
-  } catch (err) {
-    toast('체크하지 못했어요: ' + friendlyError(err), 'error');
-  }
-}
-
-async function deleteTaskFlow(taskId) {
-  if (!window.confirm('이 할 일을 삭제할까요?')) return;
-  try {
-    await state.store.deleteEventTask(taskId);
-    await loadTasks();
-    render();
-    toast('할 일을 삭제했어요.');
-  } catch (err) {
-    toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
-  }
-}
-
-async function setEventStatus(eventId, status) {
-  if (EVENT_STATUSES.indexOf(status) < 0) return;
-  try {
-    await state.store.setEventStatus(eventId, status);
-    await loadAll();
-    render();
-    toast('행사 상태를 "' + status + '"(으)로 바꿨어요.', 'success');
-  } catch (err) {
-    toast('상태를 바꾸지 못했어요: ' + friendlyError(err), 'error');
-    render();
   }
 }
 
@@ -6373,22 +5852,13 @@ async function cancelApplicationFlow(appId) {
   }
 }
 
-async function deleteNoticeFlow(noticeId) {
-  if (!window.confirm('이 공지를 삭제할까요?')) return;
-  try {
-    await state.store.deleteNotice(noticeId);
-    closeSheet();
-    await loadAll();
-    render();
-    toast('공지를 삭제했어요.');
-  } catch (err) {
-    toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
-  }
-}
-
 async function resetDemoFlow() {
-  if (!window.confirm('데모 데이터를 처음 상태로 되돌릴까요? 내가 쓴 모집글·지원서·익명 글도 지워져요.')) return;
+  if (!window.confirm('데모 데이터를 처음 상태로 되돌릴까요? 내가 쓴 모집글·지원서·익명 글과 체험 계정·명부도 처음 시드로 돌아가요.')) return;
   try { await state.store.reset(); } catch (e) { /* ignore */ }
+  state.member = false;
+  state.memberObj = null;
+  state.sessionToken = '';
+  try { localStorage.removeItem(LS.session); } catch (e) { /* ignore */ }
   await loadAll();
   await loadAnon();
   render();
@@ -6402,8 +5872,7 @@ async function syncShowPhone(show) {
   if (state.member && state.memberObj) {
     try {
       const m = await state.store.updateMemberProfile({
-        name: state.profile.name, student_id: state.profile.student_id,
-        dept: state.profile.dept, show_phone: show,
+        dept: state.profile.dept, house: state.profile.house, show_phone: show,
       });
       if (m && m.id) {
         state.memberObj = m;
@@ -6458,6 +5927,7 @@ async function handleMeetupSubmit(form) {
     club: club, sport: str(fd.get('sport')), title: str(fd.get('title')),
     meet_date: str(fd.get('meet_date')), meet_time: str(fd.get('meet_time')),
     place: str(fd.get('place')), capacity: toInt(fd.get('capacity')), description: str(fd.get('description')),
+    zoom_link: str(fd.get('zoom_link')).slice(0, 300),
   };
   if (clubCfg(club).sports.indexOf(data.sport) < 0) { showFormError(form, '분류를 선택해 주세요.'); return; }
   if (data.title.length < 2) { showFormError(form, '제목을 2자 이상 적어 주세요.'); return; }
@@ -6475,27 +5945,6 @@ async function handleMeetupSubmit(form) {
     state.sport.sport = '전체';
     render();
     toast(club + ' 모임을 열었어요!', 'success');
-  } catch (e) {
-    setBusy(btn, false);
-    showFormError(form, friendlyError(e));
-  }
-}
-
-async function handleSportNoteSubmit(form) {
-  const fd = new FormData(form);
-  const club = CLUBS[form.dataset.club] ? form.dataset.club : '스꺼러';
-  const data = { club: club, kind: str(fd.get('kind')), title: str(fd.get('title')), body: str(fd.get('body')) };
-  if (['기록', '공지'].indexOf(data.kind) < 0) { showFormError(form, '분류를 선택해 주세요.'); return; }
-  if (data.title.length < 2) { showFormError(form, '제목을 2자 이상 적어 주세요.'); return; }
-  if (data.body.length < 5) { showFormError(form, '내용을 5자 이상 적어 주세요.'); return; }
-  const btn = form.querySelector('button[type="submit"]');
-  setBusy(btn, true, '올리는 중…');
-  try {
-    await state.store.createSportNote(data);
-    closeSheet();
-    await loadSport();
-    render();
-    toast('올렸어요.', 'success');
   } catch (e) {
     setBusy(btn, false);
     showFormError(form, friendlyError(e));
@@ -6558,7 +6007,7 @@ async function handleZoomCheckin() {
     state.zoomMine = !!on;
     state.zoomCount = Number(await state.store.listZoomCheckinCount()) || 0;
     render();
-    toast(on ? '지금 줌공 참여중으로 표시했어요!' : '참여 표시를 해제했어요.');
+    toast(on ? '지금 공부방 참여중으로 표시했어요!' : '참여 표시를 해제했어요.');
   } catch (e) {
     toast('참여 표시를 바꾸지 못했어요: ' + friendlyError(e), 'error');
   }
@@ -6657,6 +6106,8 @@ function loadProfile() {
     if (typeof c.major === 'string') p.major = c.major.slice(0, 24);
     if (typeof c.cohort === 'string') p.cohort = c.cohort.slice(0, 16);
     if (typeof c.dept === 'string') p.dept = c.dept;
+    if (typeof c.house === 'string') p.house = HOUSES.indexOf(c.house) >= 0 ? c.house : '';
+    p.cohort = FIXED_COHORT;
     if (Array.isArray(c.interests)) p.interests = c.interests.filter(function (x) { return ROLES.indexOf(x) >= 0; });
     if (Array.isArray(c.stamps)) {
       p.stamps = c.stamps.filter(function (n) { return Number.isInteger(n) && n >= 1 && n <= 10; })
@@ -6672,8 +6123,9 @@ function saveProfile() {
       name: state.profile.name,
       student_id: state.profile.student_id,
       major: state.profile.major,
-      cohort: state.profile.cohort,
+      cohort: FIXED_COHORT,
       dept: state.profile.dept,
+      house: state.profile.house,
       interests: state.profile.interests,
       stamps: state.profile.stamps,
     }));
@@ -6739,6 +6191,7 @@ async function loadMyStuff() {
       state.store.listMyAnonLikes(),
       state.store.listMySportRsvps(),
       state.store.listStampRequests(),
+      state.store.listMyNotifications(),
     ]);
     state.myPosts = results[0] || [];
     state.myApplications = results[1] || [];
@@ -6747,6 +6200,8 @@ async function loadMyStuff() {
     state.myAnonLikes = results[4] || [];
     state.mySportRsvps = results[5] || [];
     state.stampRequests = results[6] || [];
+    const nt = results[7] || {};
+    state.notifications = { items: nt.items || [], unread: Number(nt.unread_count) || 0 };
   } catch (err) {
     state.myPosts = [];
     state.myApplications = [];
@@ -6755,6 +6210,7 @@ async function loadMyStuff() {
     state.myAnonLikes = [];
     state.mySportRsvps = [];
     state.stampRequests = [];
+    state.notifications = { items: [], unread: 0 };
     console.error(err);
   }
 }
@@ -6799,6 +6255,7 @@ async function loadAll() {
     state.store.listSportNotes(),
     state.store.listSportRsvpCounts(),
     state.store.listZoomCheckinCount(),
+    state.store.listEventBoardPosts('전체'),
   ]);
   state.data.posts = results[0] || [];
   state.data.notices = results[1] || [];
@@ -6815,6 +6272,15 @@ async function loadAll() {
   (results[9] || []).forEach(function (r) { smap[r.meetup_id] = Number(r.cnt) || 0; });
   state.sportRsvpCounts = smap;
   state.zoomCount = Number(results[10]) || 0;
+  state.data.eventPosts = results[11] || [];
+  /* v2.0 — Discord 공부방 라이브 카드: 마이그레이션 전(404 등)이어도 조용히 넘어감 */
+  state.discordLive = null;
+  if (state.store && typeof state.store.getDiscordStudyLive === 'function') {
+    try {
+      const live = await state.store.getDiscordStudyLive();
+      state.discordLive = (live && typeof live === 'object') ? live : null;
+    } catch (e) { state.discordLive = null; }
+  }
   if (state.member) await loadMyStuff();
 }
 
@@ -6831,9 +6297,11 @@ async function restoreSession() {
       state.member = true;
       state.memberObj = m;
       state.profile.show_phone = !!m.show_phone;
-      if (!state.profile.name && m.name) state.profile.name = m.name;
-      if (!state.profile.student_id && m.student_id) state.profile.student_id = m.student_id;
-      if (!state.profile.dept && m.dept) state.profile.dept = m.dept;
+      if (m.name) state.profile.name = m.name;
+      if (m.student_id) state.profile.student_id = m.student_id;
+      if (m.dept) state.profile.dept = m.dept;
+      state.profile.house = m.house || '';
+      state.profile.cohort = FIXED_COHORT;
     } else {
       state.sessionToken = '';
       try { localStorage.removeItem(LS.session); } catch (e) { /* ignore */ }
@@ -6881,29 +6349,19 @@ function bindEvents() {
     e.preventDefault();
     const kind = form.dataset.form;
     if (kind === 'login') handleLogin(form);
-    else if (kind === 'signup') handleSignup(form);
+    else if (kind === 'claim') handleClaim(form);
+    else if (kind === 'password-reset') handlePasswordReset(form);
     else if (kind === 'post') handlePostSubmit(form);
     else if (kind === 'apply') handleApplySubmit(form);
-    else if (kind === 'notice') handleNoticeSubmit(form);
-    else if (kind === 'task') handleTaskSubmit(form);
     else if (kind === 'profile') handleProfileSubmit(form);
     else if (kind === 'inquiry') handleInquirySubmit(form);
     else if (kind === 'anon') handleAnonSubmit(form);
     else if (kind === 'anon-comment') handleAnonCommentSubmit(form);
     else if (kind === 'meetup') handleMeetupSubmit(form);
     else if (kind === 'meetup-join') handleMeetupJoinSubmit(form);
-    else if (kind === 'sport-note') handleSportNoteSubmit(form);
     else if (kind === 'stamp-code') handleStampCodeSubmit(form);
     else if (kind === 'stamp-photo') handleStampPhotoSubmit(form);
-    else if (kind === 'exec-promote') handleExecPromote(form);
-    else if (kind === 'admin-member-code') handleAdminMemberCode(form);
-    else if (kind === 'admin-exec-code') handleAdminExecCode(form);
-    else if (kind === 'admin-reply') handleAdminReplySubmit(form);
-    else if (kind === 'admin-notice') handleAdminNoticeSubmit(form);
-    else if (kind === 'admin-event') handleAdminEventSubmit(form);
-    else if (kind === 'admin-task') handleAdminTaskSubmit(form);
-    else if (kind === 'admin-stamp-code') handleAdminStampCodeSubmit(form);
-    else if (kind === 'admin-stamp-review') handleAdminStampReviewSubmit(form);
+    else if (kind === 'event-post') handleEventPostSubmit(form);
   });
 
   document.addEventListener('input', function (e) {
@@ -6945,7 +6403,7 @@ function bindEvents() {
           box.appendChild(img);
         });
       }
-    } else if (t.id === 'auth-phone' || t.id === 'signup-phone') {
+    } else if (t.id === 'claim-phone' || t.id === 'reset-phone') {
       const formatted = formatPhone(t.value);
       if (t.value !== formatted) t.value = formatted;
     } else if (t.id === 'inquiry-anon') {
@@ -6953,8 +6411,6 @@ function bindEvents() {
       if (field) field.style.display = t.checked ? 'none' : '';
       const inp = field ? field.querySelector('input') : null;
       if (inp) inp.disabled = !!t.checked;
-    } else if (t.dataset && t.dataset.statusSelect) {
-      setEventStatus(t.dataset.statusSelect, t.value);
     }
   });
 
@@ -6989,7 +6445,8 @@ function bindEvents() {
   window.addEventListener('hashchange', function () {
     const h = String(location.hash || '').replace('#', '');
     if (h === 'admin') {
-      if (state.subview !== 'admin') openAdmin();
+      /* v2.0 — 옛 #admin 북마크 → 임원진 전용 어플 */
+      location.href = './admin.html';
     } else if (['home', 'recruit', 'anon', 'events', 'comm', 'profile'].indexOf(h) >= 0) {
       if (state.subview || state.tab !== h) switchTab(h);
     }
@@ -7008,8 +6465,11 @@ async function boot() {
 
   const hashTab = String(location.hash || '').replace('#', '');
   if (hashTab === 'admin') {
-    state.subview = 'admin';
-  } else if (['home', 'recruit', 'anon', 'events', 'comm', 'profile'].indexOf(hashTab) >= 0) {
+    /* v2.0 — 임원진 콘솔은 별도 임원진 어플(admin.html)로 분리. 옛 #admin 북마크도 그대로 동작 */
+    location.replace('./admin.html');
+    return;
+  }
+  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile'].indexOf(hashTab) >= 0) {
     state.tab = hashTab;
   }
 
@@ -7032,13 +6492,7 @@ async function boot() {
   }
 
   bindEvents();
-  if (state.subview === 'admin' && isExecutive()) state.admin.loading = true;
   render();
-  if (state.subview === 'admin' && isExecutive()) {
-    loadAdminSegment(state.admin.seg || 'overview').then(function () {
-      if (state.subview === 'admin') render();
-    });
-  }
   registerServiceWorker();
 }
 
