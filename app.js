@@ -11,7 +11,7 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=214';
+import { CONFIG } from './config.js?v=215';
 
 const APP_VERSION = '2.0.0';
 
@@ -2662,7 +2662,7 @@ function viewHome() {
           '</button>' +
           '<button class="ob-qr" type="button" data-action="open-intro" aria-label="30th HIDRA 히드라 소개 페이지">' + ICON.card + '<span>30th HIDRA</span></button>' +
         '</div>' +
-        '<p class="ob-mcard-msg"><span class="ob-dplus">' + esc(memberDplusLabel()) + '</span> · ' + esc(nextEventSummary()) + '</p>' +
+        '<p class="ob-mcard-msg"><span class="ob-dplus">' + esc(memberDplusLabel()) + '</span><span class="ob-next-ev">' + esc(nextEventSummary()) + '</span></p>' +
         '<div class="ob-mcard-stats">' +
           '<button class="ob-stat" type="button" data-action="go-tab" data-tab="recruit"><span>모집</span><b>' + openPosts.length + '</b></button>' +
           '<button class="ob-stat" type="button" data-action="toggle-home-card"><span>스탬프</span><b>' + stampLen + '/10</b></button>' +
@@ -3032,7 +3032,7 @@ function viewEvents() {
       evSegBtn('timeline', '타임라인', seg) +
       evSegBtn('notices', '공지', seg) +
     '</div>' +
-    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=214">+ 일정 추가 · 수정 (임원진 전용)</a>' : '');
+    (isExecutive() ? '<a class="btn btn-primary btn-block" style="margin:10px 0 2px" href="./admin.html?v=215">+ 일정 추가 · 수정 (임원진 전용)</a>' : '');
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
   else if (seg === 'calendar') body = calCardHtml();
@@ -4210,12 +4210,13 @@ async function fetchDiscordWidgetLive() {
 function memberDplusLabel() {
   const m = state.memberObj;
   const raw = m && m.created_at ? Date.parse(m.created_at) : NaN;
-  if (!Number.isFinite(raw)) return 'HIDRA💙 D+ 00';
+  if (!Number.isFinite(raw)) return 'HIDRA💙 D+ 01';
   const kstDay = function (ms) {
     const d = new Date(ms + 9 * 3600000);
     return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
   };
-  const diff = Math.max(0, Math.floor((kstDay(Date.now()) - kstDay(raw)) / 86400000));
+  /* 가입한 날이 1일! */
+  const diff = Math.max(0, Math.floor((kstDay(Date.now()) - kstDay(raw)) / 86400000)) + 1;
   return 'HIDRA💙 D+ ' + String(diff).padStart(2, '0');
 }
 

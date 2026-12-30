@@ -2138,7 +2138,8 @@ body.admin-body { background: var(--bg, #EBF1FA); }
 .intro-ev-body strong { font-size: 13.5px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .intro-ev-body small { font-size: 11px; color: var(--ink-3); }
 
-.ob-dplus { color: #191F28; font-weight: 800; letter-spacing: .01em; }
+.ob-dplus { display: block; color: #191F28; font-weight: 400; letter-spacing: .01em; }
+.ob-next-ev { display: block; margin-top: 3px; color: var(--ink-2); font-size: 12.5px; font-weight: 400; }
 [data-theme="dark"] .ob-dplus { color: #EDF2FB; }
 
 /* v2.1.0 — 행사 정보 4줄 (날짜·시간·위치·내용) & 구글폼 참여 버튼 */
