@@ -128,6 +128,11 @@ export const DEMO_COURSE_DEADLINES = [
   { id: 'demo-dl-08', course_name: '선형대수', course_code: 'GEN2051', professor: '김민수', section: '01분반', semester: '2027-1',
     kind: 'midterm', title: '중간고사', day_offset: 45, hh: 10, mm: 0, location: '제1공학관 201호', note: '2027-1 학기 — 학기 필터 예시',
     author_label: 'HIDRA 임원진', is_exec_verified: true, confirm: 3, dispute: 0 },
+  /* v2.3.13 — 승인 대기 제보 예시 (게스트 학회원이 제보 → 임원진 승인 후 공개 · admin.html?demo=1 에서 승인/반려 체험) */
+  { id: 'demo-dl-09', course_name: '전자기학2', course_code: 'ELE2010', professor: '이방욱', section: '02분반', semester: '2026-겨울',
+    kind: 'final', title: '기말고사 일정 제보 (승인 대기 예시)', day_offset: 6, hh: 14, mm: 0, location: '제2공학관 204호', note: '승인 대기 예시 — 임원진 앱에서 승인하면 알림판에 올라가요',
+    author_label: '25학번', is_exec_verified: false, confirm: 0, dispute: 0,
+    approval_status: 'pending', created_by: 'demo-sb-member', reject_reason: '' },
 ];
 
 /**
@@ -691,7 +696,8 @@ export async function seedDemoSandbox(ctx) {
           id: d.id, course_name: d.course_name, course_code: d.course_code || '', professor: d.professor,
           section: d.section || '', semester: d.semester, kind: d.kind, title: d.title,
           due_at: want, location: d.location || '', note: d.note || '',
-          created_by: null, author_label: d.author_label, is_exec_verified: !!d.is_exec_verified,
+          created_by: d.created_by || null, author_label: d.author_label, is_exec_verified: !!d.is_exec_verified,
+          approval_status: d.approval_status || 'approved', reject_reason: d.reject_reason || '',
           is_sample: true, created_at: iso(now - 6 * HOUR),
         });
         dlChanged = true;
@@ -699,6 +705,13 @@ export async function seedDemoSandbox(ctx) {
         ex.due_at = want;
         dlChanged = true;
       }
+      /* v2.3.13 — 이미 시드된 예시에도 승인 상태 필드 보정 (멱등) */
+      if (ex && !ex.approval_status) {
+        ex.approval_status = d.approval_status || 'approved';
+        if (!('reject_reason' in ex)) ex.reject_reason = d.reject_reason || '';
+        dlChanged = true;
+      }
+      if (ex && d.created_by && !ex.created_by) { ex.created_by = d.created_by; dlChanged = true; }
       for (let i = 0; i < (d.confirm || 0); i++) {
         if (!dlVotes.some(function (v) { return v && v.deadline_id === d.id && v.member_id === 'demo-voter-c' + i; })) {
           dlVotes.push({ deadline_id: d.id, member_id: 'demo-voter-c' + i, vote: 'confirm', created_at: iso(now - 5 * HOUR) });
@@ -714,6 +727,9 @@ export async function seedDemoSandbox(ctx) {
     });
     if (dlChanged) lsSet(LS.courseDeadlines, dls);
     if (dlvChanged) lsSet(LS.deadlineVotes, dlVotes);
+    /* v2.3.13 — 알림받기 구독 저장소 (없으면 빈 배열) */
+    if (LS.deadlineAlerts && lsGet(LS.deadlineAlerts) === null) lsSet(LS.deadlineAlerts, []);
+    if (LS.chatRoomHides && lsGet(LS.chatRoomHides) === null) lsSet(LS.chatRoomHides, []);
   }
 }
 

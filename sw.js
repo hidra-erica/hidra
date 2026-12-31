@@ -1,6 +1,8 @@
 /* ============================================================
    HIDRA Hub · sw.js — Service Worker (PWA offline shell)
    v2.0.0 — 일반 어플(index.html) + 임원진 어플(admin.html) 듀얼 PWA
+   v2.3.13-r1 — 🔔 시험·과제 알림받기 · 임원진 승인제(대기/반려/승인) · 개별 임원진 1:1 문의(list_exec_directory) · 수강편람 과목 선택기(erica-courses.json)
+              · 채팅방 나가기 확장(1:1·조원·자유·익명·문의 · 새 메시지 오면 복귀 · HOUSE 불가) · 홈 소모임 타일 · 20초 채팅 배지 갱신
    v2.3.12-r2 — 밥약 방 참여자 시트 안내도 날짜별(미래 방은 '1/2 00:00까지 유지')로 수정
    v2.3.12-r1 — 🍚 주간 학식(오늘~+6일 날짜 칩 바 · 미래 날짜 메뉴 · 메뉴 없는 날 미리 방 열기) + 🍚 미리 밥약 채팅방(대상 날짜 다음 날 00:00 만료 · 채팅함 '미리 참여' 배지)
    v2.3.11-r1 — ⏰ 과목·교수님별 시험·과제 알림판(집단지성 공유판 · 외부인 열람) + 📅 캘린더(.ics · VALARM 하루 전·3시간 전) · 홈 라운지 슬림 진입 카드 · #deadlines
@@ -25,21 +27,22 @@
    - 새 버전 배포 시 CACHE 이름의 버전을 올려 주세요.
 ============================================================ */
 
-const CACHE = 'hidra-hub-v2.3.12-r2';
+const CACHE = 'hidra-hub-v2.3.13-r1';
 const SHELL = [
   './',
   './index.html',
   './admin.html',
   './demo.html',
-  './styles.css?v=2312',
-  './config.js?v=2312',
-  './app.js?v=2312',
-  './demo-seed.js?v=2312',
-  './admin.js?v=2312',
+  './styles.css?v=2313',
+  './config.js?v=2313',
+  './app.js?v=2313',
+  './demo-seed.js?v=2313',
+  './admin.js?v=2313',
   './manifest.json',
   './admin-manifest.json',
   './data/opportunities.json',
   './data/cafeteria.json',
+  './data/erica-courses.json',
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/apple-touch-icon.png',
