@@ -1,5 +1,8 @@
 /* ============================================================
-   HIDRA Hub · app.js  (v2.3.10 — 일반 학회원 어플)
+   HIDRA Hub · app.js  (v2.3.11 — 일반 학회원 어플)
+   - v2.3.11 ⏰ 과목·교수님별 시험·과제 알림판(집단지성 공유판 · 외부인 열람 가능) + 📅 캘린더(.ics · VALARM 하루 전·3시간 전)
+            · 홈 에리카 라운지 학식 아래 슬림 진입 카드 · #deadlines 풀페이지(검색·필터·내 과목 담기·맞아요/날짜 다름·검증됨 배지)
+            · + 일정 제보 시트(작성자 라벨 25학번 · HIDRA 임원진만 표시 · 실명/학번/전번 미저장)
    - v2.3.10 🍜 오늘의 에리카 학식 접힘 상태 개편: 지금 시간대(아침/점심/저녁) 우선 · 가로 스냅 슬라이드 1줄 슬림 카드
             (카드 본문 탭 → 전체 펼침 · 같이먹어요 버튼은 바로 밥약 채팅방 · 펼침 상태는 기존 그대로)
    - v2.3.9 ✅ 조원 찾기 1:1 채팅방 '팀원 확정' 버튼(작성자 전용 · 확정한 사람만 모집 인원 +1 · 취소 시 -1 · 정원 도달 자동 모집 마감/재모집)
@@ -26,10 +29,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=2310';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=2310';
+import { CONFIG } from './config.js?v=2311';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=2311';
 
-const APP_VERSION = '2.3.10';
+const APP_VERSION = '2.3.11';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -518,6 +521,10 @@ const LS = {
   chatReads: LS_PREFIX + '_chat_reads_v1',
   chatRoomMembers: LS_PREFIX + '_chat_room_members_v1',
   postConfirmed: LS_PREFIX + '_post_confirmed_v1',
+  /* v2.3.11 — 과목·교수님별 시험·과제 알림판 (데모 모드 저장 · 내 과목 담기 구독) */
+  courseDeadlines: LS_PREFIX + '_course_deadlines_v1',
+  deadlineVotes: LS_PREFIX + '_course_deadline_votes_v1',
+  myCourses: LS_PREFIX + '_my_courses_v1',
 };
 const SESSION_DAYS = 365;
 
@@ -927,6 +934,9 @@ class DemoStore {
     if (localStorage.getItem(LS.chatReads) === null) this.write(LS.chatReads, []);
     if (localStorage.getItem(LS.chatRoomMembers) === null) this.write(LS.chatRoomMembers, []);
     if (localStorage.getItem(LS.postConfirmed) === null) this.write(LS.postConfirmed, []);
+    if (localStorage.getItem(LS.courseDeadlines) === null) this.write(LS.courseDeadlines, []);
+    if (localStorage.getItem(LS.deadlineVotes) === null) this.write(LS.deadlineVotes, []);
+    if (localStorage.getItem(LS.myCourses) === null) this.write(LS.myCourses, []);
     /* v2.3.1 — 데모 샌드박스(demo.html · ?demo=1)일 때만: 데모 계정 3개 + 풍성한 시드 */
     if (DEMO_SANDBOX) {
       try { await seedDemoSandbox({ LS: LS, hashPassword: hashPassword, randomHex: randomHex }); } catch (e) { console.error(e); }
@@ -2267,11 +2277,87 @@ class DemoStore {
     return { discord_username: u || '' };
   }
 
+  /* ----- v2.3.11 과목·교수님별 시험·과제 알림판 (데모: localStorage — 실서버 RPC 와 같은 응답 모양) ----- */
+  _dlPublic(it) {
+    const me = state.memberObj || null;
+    const votes = this.read(LS.deadlineVotes, []).filter(function (v) { return v && v.deadline_id === it.id; });
+    const confirm = votes.filter(function (v) { return v.vote === 'confirm'; }).length;
+    const dispute = votes.filter(function (v) { return v.vote === 'dispute'; }).length;
+    const mine = votes.filter(function (v) { return me && v.member_id === me.id; })[0] || null;
+    const isExecV = !!it.is_exec_verified;
+    return {
+      id: it.id, course_name: it.course_name, course_code: it.course_code || '', professor: it.professor,
+      section: it.section || '', semester: it.semester || '2026-겨울', kind: it.kind, title: it.title,
+      due_at: it.due_at, location: it.location || '', note: it.note || '',
+      author_label: it.author_label || '익명 학우', is_sample: !!it.is_sample,
+      confirm_count: confirm, dispute_count: dispute,
+      is_exec_verified: isExecV, verified: (isExecV || (confirm >= 2 && confirm > dispute)),
+      my_vote: mine ? mine.vote : null,
+      is_mine: !!(me && it.created_by && it.created_by === me.id),
+      created_at: it.created_at || it.due_at,
+    };
+  }
+  async listCourseDeadlines() {
+    const self = this;
+    const rows = this.read(LS.courseDeadlines, []);
+    const out = rows.map(function (it) { return self._dlPublic(it); });
+    const now = Date.now();
+    out.sort(function (a, b) {
+      const an = new Date(a.due_at).getTime() >= now ? 0 : 1;
+      const bn = new Date(b.due_at).getTime() >= now ? 0 : 1;
+      if (an !== bn) return an - bn;
+      return (an === 0) ? (new Date(a.due_at).getTime() - new Date(b.due_at).getTime())
+                        : (new Date(b.due_at).getTime() - new Date(a.due_at).getTime());
+    });
+    return out;
+  }
+  async createCourseDeadline(p) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const rows = this.read(LS.courseDeadlines, []);
+    const exec = me.role === 'executive';
+    const sid = String(me.student_id || '');
+    const label = exec ? 'HIDRA 임원진' : (/^\d{4}/.test(sid) ? sid.slice(2, 4) + '학번' : '익명 학우');
+    const row = {
+      id: uid(), course_name: p.course_name, course_code: p.course_code || '', professor: p.professor,
+      section: p.section || '', semester: p.semester || '2026-겨울', kind: p.kind, title: p.title,
+      due_at: new Date(p.due_at).toISOString(), location: p.location || '', note: p.note || '',
+      created_by: me.id, author_label: label, is_exec_verified: exec, is_sample: false,
+      created_at: new Date().toISOString(),
+    };
+    rows.unshift(row);
+    this.write(LS.courseDeadlines, rows);
+    return this._dlPublic(row);
+  }
+  async voteCourseDeadline(deadlineId, vote) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const rows = this.read(LS.courseDeadlines, []);
+    const it = rows.filter(function (x) { return x.id === deadlineId; })[0];
+    if (!it) throw new Error('not_found');
+    const rest = this.read(LS.deadlineVotes, []).filter(function (v) { return v && !(v.deadline_id === deadlineId && v.member_id === me.id); });
+    if (vote) rest.push({ deadline_id: deadlineId, member_id: me.id, vote: vote, created_at: new Date().toISOString() });
+    this.write(LS.deadlineVotes, rest);
+    const pub = this._dlPublic(it);
+    return { deadline_id: deadlineId, confirm_count: pub.confirm_count, dispute_count: pub.dispute_count, my_vote: pub.my_vote, is_exec_verified: pub.is_exec_verified, verified: pub.verified };
+  }
+  async deleteCourseDeadline(deadlineId) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const rows = this.read(LS.courseDeadlines, []);
+    const it = rows.filter(function (x) { return x.id === deadlineId; })[0];
+    if (!it) throw new Error('not_found');
+    if (me.role !== 'executive' && it.created_by !== me.id) throw new Error('forbidden');
+    this.write(LS.courseDeadlines, rows.filter(function (x) { return x.id !== deadlineId; }));
+    this.write(LS.deadlineVotes, this.read(LS.deadlineVotes, []).filter(function (v) { return v && v.deadline_id !== deadlineId; }));
+    return true;
+  }
+
   reset() {
     [LS.posts, LS.notices, LS.events, LS.studies, LS.tasks, LS.applications, LS.rsvps,
       LS.inquiries, LS.anonPosts, LS.anonComments, LS.anonLikes, LS.anonNoteKeys, LS.sportMeetups, LS.sportNotes, LS.sportRsvps, LS.stampRequests, LS.zoomCheckins,
       LS.stampCodes, LS.stampClaims, LS.settings, LS.roster, LS.execCodes, LS.members, LS.authSessions, LS.session,
-      LS.eventBoardPosts, LS.eventBoardContacts, LS.notifications, LS.chatRooms, LS.chatMessages, LS.chatReads, LS.chatRoomMembers, LS.postConfirmed, DEMO_OPP_BOOKMARKS_KEY].forEach(function (k) {
+      LS.eventBoardPosts, LS.eventBoardContacts, LS.notifications, LS.chatRooms, LS.chatMessages, LS.chatReads, LS.chatRoomMembers, LS.postConfirmed, LS.courseDeadlines, LS.deadlineVotes, LS.myCourses, DEMO_OPP_BOOKMARKS_KEY].forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) { /* ignore */ }
     });
     return this.init();
@@ -2635,6 +2721,25 @@ class SupabaseStore {
     return this.rpc('toggle_opportunity_bookmark', { p_token: this.token(), p_opp_id: String(oppId == null ? '' : oppId) });
   }
 
+  /* ----- v2.3.11 과목·교수님별 시험·과제 알림판 — SECURITY DEFINER RPC 4개 (테이블 직접 접근은 401) ----- */
+  listCourseDeadlines() {
+    const t = this.token();
+    return this.rpc('list_course_deadlines', { p_token: t || null, p_semester: null, p_search: null });
+  }
+  createCourseDeadline(p) {
+    return this.rpc('create_course_deadline', {
+      p_token: this.token(), p_course_name: p.course_name, p_professor: p.professor, p_kind: p.kind, p_title: p.title,
+      p_due_at: p.due_at, p_course_code: p.course_code || null, p_section: p.section || null,
+      p_semester: p.semester || '2026-겨울', p_location: p.location || null, p_note: p.note || null,
+    });
+  }
+  voteCourseDeadline(deadlineId, vote) {
+    return this.rpc('vote_course_deadline', { p_token: this.token(), p_deadline_id: deadlineId, p_vote: vote || null });
+  }
+  deleteCourseDeadline(deadlineId) {
+    return this.rpc('delete_course_deadline', { p_token: this.token(), p_deadline_id: deadlineId });
+  }
+
   reset() { return Promise.resolve(); }
 }
 
@@ -2701,6 +2806,8 @@ const state = {
   caf: { data: null, ready: false, error: false, open: false, counts: {} },
   /* v2.3.6 디스코드 공부방 — 이달의 디공왕 순위표 */
   study: { period: 'month', data: null, loading: false, error: false },
+  /* v2.3.11 과목·교수님별 시험·과제 알림판 — 필터 · 학기 · 검색 · 내 과목(localStorage) */
+  dl: { filter: 'all', semester: '2026-겨울', q: '', data: null, ready: false, error: false, myCourses: [] },
 };
 
 let deferredInstall = null;
@@ -6175,6 +6282,8 @@ function loungeSectionHtml() {
   return '<section class="section lounge" aria-label="에리카 라운지">' +
     '<div class="section-head"><h2>에리카 라운지</h2><span class="section-meta">로그인 없이 누구나</span></div>' +
     '<div class="lounge-body" id="cafe-card-body">' + cafeteriaCardInner() + '</div>' +
+    /* v2.3.11 — 오늘의 에리카 학식 슬림 카드 아래: 시험·과제 마감 알림판 슬림 진입 카드 (비로그인도 열람) */
+    '<div class="lounge-body" id="dl-cta-body">' + dlHomeCtaHtml() + '</div>' +
   '</section>';
 }
 function oppCountHtml() {
@@ -6460,6 +6569,524 @@ function openOppToTeam(id) {
    15. 렌더링 · 탭
 ============================================================ */
 
+/* ============================================================
+   v2.3.11 — 과목·교수님별 시험·과제 알림판 (집단지성 공유판 + .ics 캘린더)
+   - 공개 읽기: list_course_deadlines (비로그인 외부인 OK · PII 0건)
+   - 쓰기: create_course_deadline · vote_course_deadline · delete_course_deadline (세션 토큰 검증)
+   - '내 과목 담기' 구독은 localStorage (로그인 없이도 동작 · 과목명+교수님 조합)
+   - 📅 캘린더(.ics): RFC 5545 VEVENT + VALARM 2개(하루 전 -P1D · 3시간 전 -PT3H)를 브라우저에서 즉시 생성
+============================================================ */
+
+const DL_KINDS = [
+  { key: 'midterm', label: '중간고사', color: '#8E2448', bg: '#F9E7EE', dur: 120 },
+  { key: 'final', label: '기말고사', color: '#8E2448', bg: '#F9E7EE', dur: 120 },
+  { key: 'hw', label: '과제', color: '#1E4FA3', bg: '#E8EFFF', dur: 30 },
+  { key: 'quiz', label: '퀴즈', color: '#5B2A86', bg: '#F0E8F9', dur: 30 },
+  { key: 'project', label: '프로젝트', color: '#165345', bg: '#E2F2EB', dur: 60 },
+  { key: 'other', label: '기타', color: '#5B6785', bg: '#EBEFF7', dur: 30 },
+];
+const DL_KIND_META = {};
+DL_KINDS.forEach(function (k) { DL_KIND_META[k.key] = k; });
+const DL_FILTERS = [
+  { key: 'mine', label: '내 과목만' },
+  { key: 'all', label: '전체' },
+  { key: 'exam', label: '시험' },
+  { key: 'hw', label: '과제' },
+  { key: 'quiz', label: '퀴즈' },
+  { key: 'project', label: '프로젝트' },
+  { key: 'other', label: '기타' },
+];
+const DL_SEMESTERS = ['2026-겨울', '2027-1'];
+
+let dlLoadPromise = null;
+
+function dlKindMeta(kind) { return DL_KIND_META[kind] || DL_KIND_META.other; }
+
+/* ISO 시각 → KST 벽시계 조각 (브라우저 시간대와 무관하게 항상 KST 기준) */
+function dlKst(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return null;
+  const k = new Date(d.getTime() + 9 * 3600000);
+  return {
+    y: k.getUTCFullYear(), m: k.getUTCMonth() + 1, d: k.getUTCDate(),
+    hh: k.getUTCHours(), mm: k.getUTCMinutes(), dow: k.getUTCDay(), ms: d.getTime(),
+  };
+}
+function dlFmtWhen(iso) {
+  const p = dlKst(iso);
+  if (!p) return '';
+  return p.y + '.' + pad2(p.m) + '.' + pad2(p.d) + ' (' + WEEKDAYS[p.dow] + ') ' + pad2(p.hh) + ':' + pad2(p.mm) + ' KST';
+}
+function dlShortWhen(iso) {
+  const p = dlKst(iso);
+  if (!p) return '';
+  return p.m + '.' + p.d + ' (' + WEEKDAYS[p.dow] + ') ' + pad2(p.hh) + ':' + pad2(p.mm);
+}
+/* 오늘(KST) 기준 남은 날짜 수 (오늘 = 0) */
+function dlDaysLeft(it) {
+  const p = dlKst(it && it.due_at);
+  if (!p) return null;
+  const t = kstTodayStr().split('-').map(Number);
+  return Math.round((Date.UTC(p.y, p.m - 1, p.d) - Date.UTC(t[0], t[1] - 1, t[2])) / 86400000);
+}
+/* D-N 배지: 지났으면 마감됨 · 오늘이면 D-DAY · 3일 이내는 빨강/주황 강조 */
+function dlBadge(it) {
+  const p = dlKst(it && it.due_at);
+  if (!p) return { label: '', cls: 'normal' };
+  if (p.ms < Date.now()) return { label: '마감됨', cls: 'past' };
+  const d = dlDaysLeft(it);
+  if (d === null) return { label: '', cls: 'normal' };
+  if (d <= 0) return { label: 'D-DAY', cls: 'today' };
+  if (d <= 3) return { label: 'D-' + d, cls: 'urgent' };
+  return { label: 'D-' + d, cls: 'normal' };
+}
+
+/* ---------- 내 과목 담기 (localStorage · 로그인 불필요) ---------- */
+function dlCourseKey(it) { return str(it && it.course_name) + '|' + str(it && it.professor); }
+function dlReadMyCourses() {
+  try {
+    const raw = localStorage.getItem(LS.myCourses);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr.filter(function (x) { return typeof x === 'string' && x; }) : [];
+  } catch (e) { return []; }
+}
+function dlWriteMyCourses() {
+  try { localStorage.setItem(LS.myCourses, JSON.stringify(state.dl.myCourses || [])); } catch (e) { /* ignore */ }
+}
+function dlIsSubscribed(it) { return (state.dl.myCourses || []).indexOf(dlCourseKey(it)) >= 0; }
+
+/* ---------- 필터 · 검색 ---------- */
+function dlSemesterOptions() {
+  const set = DL_SEMESTERS.slice();
+  (state.dl.data || []).forEach(function (it) { if (it && it.semester && set.indexOf(it.semester) < 0) set.push(it.semester); });
+  return set;
+}
+function dlFiltered() {
+  const s = state.dl;
+  const q = collapseSpaces(s.q || '').toLowerCase();
+  return (s.data || []).filter(function (it) {
+    if (s.semester && s.semester !== '전체' && it.semester !== s.semester) return false;
+    if (s.filter === 'mine' && !dlIsSubscribed(it)) return false;
+    if (s.filter === 'exam' && it.kind !== 'midterm' && it.kind !== 'final') return false;
+    if (['hw', 'quiz', 'project', 'other'].indexOf(s.filter) >= 0 && it.kind !== s.filter) return false;
+    if (q) {
+      const hay = [it.course_name, it.professor, it.section, it.course_code, it.title].join(' ').toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  });
+}
+function dlCountHtml() {
+  const s = state.dl;
+  if (!s.ready) return '불러오는 중…';
+  if (s.error) return '일정을 불러오지 못했어요';
+  const all = (s.data || []).length;
+  const list = dlFiltered().length;
+  if (list === all && !collapseSpaces(s.q || '')) return '전체 ' + all + '건';
+  return list + '건 / 전체 ' + all + '건';
+}
+function dlChipsHtml() {
+  const s = state.dl;
+  const mineN = (s.data || []).filter(dlIsSubscribed).length;
+  return DL_FILTERS.map(function (f) {
+    const label = (f.key === 'mine' && mineN > 0) ? (f.label + ' ' + mineN) : f.label;
+    return '<button class="chip' + (s.filter === f.key ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (s.filter === f.key) + '" data-action="dl-filter" data-filter="' + f.key + '">' + esc(label) + '</button>';
+  }).join('');
+}
+
+/* ---------- 홈(에리카 라운지) 슬림 진입 카드 ---------- */
+function dlHomeCtaHtml() {
+  const s = state.dl;
+  const rows = [];
+  if (s.ready && !s.error) {
+    const now = Date.now();
+    const up = (s.data || []).filter(function (it) { return new Date(it.due_at).getTime() >= now; })
+      .slice().sort(function (a, b) { return new Date(a.due_at).getTime() - new Date(b.due_at).getTime(); });
+    const mineUp = up.filter(dlIsSubscribed);
+    const pick = (mineUp.length ? mineUp : up).slice(0, 2);
+    pick.forEach(function (it) {
+      const b = dlBadge(it);
+      rows.push('<div class="dl-cta-row">' +
+        '<span class="dl-dday sm ' + b.cls + '">' + esc(b.label) + '</span>' +
+        '<span class="dl-cta-main"><b>' + esc(it.course_name) + '</b> ' + esc(it.title) + '</span>' +
+        '<span class="dl-cta-when">' + esc(dlShortWhen(it.due_at)) + '</span>' +
+      '</div>');
+    });
+  }
+  let body = '';
+  if (!s.ready) body = '<div class="dl-cta-empty">일정을 불러오는 중…</div>';
+  else if (s.error) body = '<div class="dl-cta-empty">일정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</div>';
+  else if (!rows.length) body = '<div class="dl-cta-empty">아직 올라온 일정이 없어요. 첫 시험·과제 일정을 올려 같은 분반 학우를 도와주세요!</div>';
+  else body = '<div class="dl-cta-rows">' + rows.join('') + '</div>';
+  return '<div class="lounge-card dl-cta" role="button" tabindex="0" data-action="open-deadlines" aria-label="시험·과제 마감 알림판 열기">' +
+    '<div class="lounge-card-head dl-cta-head">' +
+      '<span class="lounge-card-ico dl-cta-ico" aria-hidden="true">⏰</span>' +
+      '<div class="lounge-card-title"><strong>시험·과제 마감 알림판</strong><small>과목·교수님별 마감 공유 · 캘린더(.ics) 알림</small></div>' +
+    '</div>' +
+    body +
+    '<div class="dl-cta-foot"><span>전체 보기 / 내 과목 담기</span><b aria-hidden="true">→</b></div>' +
+  '</div>';
+}
+
+/* ---------- 일정 카드 목록 ---------- */
+function dlCardHtml(it) {
+  const meta = dlKindMeta(it.kind);
+  const b = dlBadge(it);
+  const sub = dlIsSubscribed(it);
+  const cls = 'dl-card' + (b.cls === 'past' ? ' is-past' : '') + ((b.cls === 'urgent' || b.cls === 'today') ? ' is-urgent' : '');
+  const canDel = !!(it.is_mine || isExecutive());
+  const myVote = it.my_vote || '';
+  return '<article class="' + cls + '" data-dl-id="' + esc(it.id) + '">' +
+    '<div class="dl-card-top">' +
+      '<span class="dl-kind" style="color:' + meta.color + ';background:' + meta.bg + '">' + esc(meta.label) + '</span>' +
+      (it.verified ? '<span class="dl-verified">' + ICON.check + '검증됨</span>' : '') +
+      (it.is_sample ? '<span class="dl-sample">예시</span>' : '') +
+      '<span class="dl-dday ' + b.cls + '">' + esc(b.label) + '</span>' +
+    '</div>' +
+    '<h3 class="dl-course">' + esc(it.course_name) + (it.course_code ? ' <small>' + esc(it.course_code) + '</small>' : '') + '</h3>' +
+    '<p class="dl-prof">' + esc(it.professor) + (it.section ? ' · ' + esc(it.section) : '') + (it.semester ? ' · ' + esc(it.semester) : '') + '</p>' +
+    '<p class="dl-title">' + esc(it.title) + '</p>' +
+    '<p class="dl-when"><span aria-hidden="true">🕒</span> ' + esc(dlFmtWhen(it.due_at)) + (it.location ? ' · ' + esc(it.location) : '') + '</p>' +
+    (it.note ? '<p class="dl-note">' + esc(it.note) + '</p>' : '') +
+    '<p class="dl-author">' + esc(it.author_label || '익명 학우') + ' 제보</p>' +
+    '<div class="dl-actions">' +
+      '<div class="dl-act-row dl-vote-row">' +
+        '<button class="dl-btn dl-vote dl-vote-ok' + (myVote === 'confirm' ? ' on' : '') + '" type="button" data-action="dl-vote" data-id="' + esc(it.id) + '" data-vote="confirm" aria-pressed="' + (myVote === 'confirm' ? 'true' : 'false') + '">맞아요 👍 <b>' + (Number(it.confirm_count) || 0) + '</b></button>' +
+        '<button class="dl-btn dl-vote dl-vote-no' + (myVote === 'dispute' ? ' on' : '') + '" type="button" data-action="dl-vote" data-id="' + esc(it.id) + '" data-vote="dispute" aria-pressed="' + (myVote === 'dispute' ? 'true' : 'false') + '">날짜 다름 ⚠️ <b>' + (Number(it.dispute_count) || 0) + '</b></button>' +
+      '</div>' +
+      '<div class="dl-act-row dl-sub-row">' +
+        '<button class="dl-btn dl-sub' + (sub ? ' on' : '') + '" type="button" data-action="dl-sub" data-id="' + esc(it.id) + '" aria-pressed="' + (sub ? 'true' : 'false') + '">' + (sub ? '★ 담김' : '☆ 내 과목 담기') + '</button>' +
+        '<button class="dl-btn dl-ics" type="button" data-action="dl-ics" data-id="' + esc(it.id) + '" aria-label="' + esc(it.course_name + ' ' + it.title + ' 캘린더(.ics)에 추가') + '">📅 캘린더(.ics)</button>' +
+        (canDel ? '<button class="dl-btn dl-del" type="button" data-action="dl-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.course_name + ' ' + it.title + ' 일정 삭제') + '">삭제</button>' : '') +
+      '</div>' +
+    '</div>' +
+  '</article>';
+}
+function dlListHtml() {
+  const s = state.dl;
+  if (!s.ready) return '<div class="opp-loading"><span class="spinner"></span>일정을 불러오는 중…</div>';
+  if (s.error) {
+    return '<div class="empty"><strong>일정을 불러오지 못했어요</strong><p>인터넷 연결을 확인하고 다시 시도해 주세요.</p>' +
+      '<button class="btn btn-primary btn-sm" type="button" data-action="dl-retry">다시 불러오기</button></div>';
+  }
+  const all = s.data || [];
+  if (!all.length) {
+    return '<div class="empty dl-empty">' +
+      '<span class="dl-empty-ic" aria-hidden="true">⏰</span>' +
+      '<strong>아직 올라온 일정이 없어요.</strong>' +
+      '<p>첫 시험·과제 일정을 올려 같은 분반 학우들을 도와주세요!</p>' +
+      '<button class="btn btn-primary btn-sm" type="button" data-action="dl-open-form">+ 일정 제보</button>' +
+    '</div>';
+  }
+  const list = dlFiltered();
+  if (!list.length) {
+    if (s.filter === 'mine' && !(s.myCourses || []).length) {
+      return '<div class="empty"><strong>아직 담아 둔 과목이 없어요</strong><p>일정 카드의 ☆ 내 과목 담기를 누르면 담은 과목·교수님 일정만 모아 보여 드려요. 로그인 없이도 저장돼요!</p>' +
+        '<button class="btn btn-soft btn-sm" type="button" data-action="dl-filter" data-filter="all">전체 일정 보기</button></div>';
+    }
+    return '<div class="empty"><strong>조건에 맞는 일정이 없어요</strong><p>검색어나 필터를 바꿔 보세요.</p>' +
+      '<button class="btn btn-soft btn-sm" type="button" data-action="dl-filter" data-filter="all">전체 일정 보기</button></div>';
+  }
+  return list.map(dlCardHtml).join('');
+}
+
+/* ---------- #deadlines 풀페이지 ---------- */
+function viewDeadlines() {
+  const s = state.dl;
+  const opts = dlSemesterOptions();
+  const semSelect = '<select id="dl-semester" class="sort-select dl-semester" aria-label="학기 선택">' +
+    '<option value="전체"' + (s.semester === '전체' ? ' selected' : '') + '>학기 전체</option>' +
+    opts.map(function (v) { return '<option value="' + esc(v) + '"' + (s.semester === v ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') +
+  '</select>';
+  return '' +
+    '<div class="dl-top">' +
+      '<button class="link-btn dl-back" type="button" data-action="go-tab" data-tab="home">← 뒤로</button>' +
+      '<button class="btn btn-primary btn-sm dl-add-btn" type="button" data-action="dl-open-form">+ 일정 제보</button>' +
+    '</div>' +
+    '<header class="dl-hero">' +
+      '<p class="eyebrow">EXAM · ASSIGNMENT BOARD</p>' +
+      '<h1>과목·교수님별<br>시험·과제 알림판</h1>' +
+      '<p class="dl-hero-sub">같은 과목 학우들과 함께 채우는 마감 달력이에요. <b>📅 캘린더(.ics)</b>를 누르면 <b>하루 전 · 3시간 전 알림</b>과 함께 아이폰·삼성·구글 캘린더에 바로 담겨요.</p>' +
+    '</header>' +
+    '<div class="search-wrap">' +
+      '<span class="search-ic">' + ICON.search + '</span>' +
+      '<input id="dl-search" class="search-input" type="search" placeholder="과목·교수님·분반 검색" value="' + esc(s.q) + '" autocomplete="off" aria-label="과목·교수님·분반 검색">' +
+    '</div>' +
+    '<div class="chip-scroll" id="dl-chips" role="tablist" aria-label="일정 필터">' + dlChipsHtml() + '</div>' +
+    '<div class="list-controls dl-controls">' +
+      '<span class="opp-count" id="dl-count">' + dlCountHtml() + '</span>' +
+      semSelect +
+    '</div>' +
+    '<button class="dl-export-my" type="button" data-action="dl-export-my">' +
+      '<span class="dl-export-t">📅 내 과목 전체(.ics)</span><span class="dl-export-s">담아 둔 과목의 다가오는 일정을 한 파일로</span>' +
+    '</button>' +
+    '<div id="dl-list" class="stack">' + dlListHtml() + '</div>' +
+    '<p class="opp-foot">같은 과목·교수님·분반 학우들이 함께 채우는 집단지성 알림판이에요. 임원진이 올렸거나 <b>맞아요 👍</b>가 2명 이상이고 날짜 다름보다 많으면 <b>검증됨</b> 배지가 붙어요. 작성자 표시는 25학번 · HIDRA 임원진처럼 최소한만 공개돼요.</p>';
+}
+
+function dlPatchListDom() {
+  const list = document.getElementById('dl-list');
+  if (list) list.innerHTML = dlListHtml();
+  const cnt = document.getElementById('dl-count');
+  if (cnt) cnt.innerHTML = dlCountHtml();
+}
+function dlPatchDom() {
+  dlPatchListDom();
+  const chips = document.getElementById('dl-chips');
+  if (chips) chips.innerHTML = dlChipsHtml();
+  const cta = document.getElementById('dl-cta-body');
+  if (cta) cta.innerHTML = dlHomeCtaHtml();
+}
+
+async function loadDeadlines(force) {
+  if (dlLoadPromise) return dlLoadPromise;
+  if (state.dl.ready && !force) return;
+  state.dl.error = false;
+  dlLoadPromise = (async function () {
+    try {
+      const rows = await state.store.listCourseDeadlines();
+      state.dl.data = Array.isArray(rows) ? rows : [];
+      state.dl.ready = true;
+      state.dl.error = false;
+    } catch (e) {
+      state.dl.error = true;
+      state.dl.ready = true;
+      state.dl.data = state.dl.data || [];
+    } finally {
+      dlLoadPromise = null;
+    }
+    dlPatchDom();
+  })();
+  return dlLoadPromise;
+}
+
+/* ---------- 제보 시트 ---------- */
+function dlOpenFormSheet() {
+  if (!state.member) { requireMember('일정 제보는 로그인 후 가능해요.', { type: 'dl-form' }); return; }
+  const defSem = (state.dl.semester && state.dl.semester !== '전체') ? state.dl.semester : '2026-겨울';
+  const semOpts = dlSemesterOptions();
+  if (semOpts.indexOf(defSem) < 0) semOpts.unshift(defSem);
+  openSheet({
+    eyebrow: 'EXAM · ASSIGNMENT BOARD',
+    title: '시험·과제 일정 제보',
+    bodyHtml: '' +
+      '<form data-form="deadline" autocomplete="off">' +
+        '<p class="form-hint" style="margin-top:0">작성자 이름·학번·전화번호는 공개되지 않아요(예: 25학번 · HIDRA 임원진만 표시).</p>' +
+        '<div class="field-row">' +
+          '<label class="field"><span>과목명 <b>*</b></span><input name="course_name" maxlength="60" placeholder="예: 회로이론" required></label>' +
+          '<label class="field"><span>교수님 <b>*</b></span><input name="professor" maxlength="40" placeholder="예: 이정훈" required></label>' +
+        '</div>' +
+        '<div class="field"><span>종류 <b>*</b></span><div class="chip-wrap">' +
+          DL_KINDS.map(function (k, i) {
+            return '<label class="chip-check"><input type="radio" name="kind" value="' + esc(k.key) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(k.label) + '</span></label>';
+          }).join('') +
+        '</div></div>' +
+        '<label class="field"><span>제목 <b>*</b></span><input name="title" maxlength="80" placeholder="예: HW#03 Ch05~06 / 중간고사" required></label>' +
+        '<label class="field"><span>마감·시험 일시 (KST) <b>*</b></span><input name="due_local" type="datetime-local" required></label>' +
+        '<div class="field-row">' +
+          '<label class="field"><span>학기</span><select name="semester">' + semOpts.map(function (v) { return '<option value="' + esc(v) + '"' + (v === defSem ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('') + '</select></label>' +
+          '<label class="field"><span>분반 (선택)</span><input name="section" maxlength="30" placeholder="예: 01분반"></label>' +
+        '</div>' +
+        '<div class="field-row">' +
+          '<label class="field"><span>학수번호 (선택)</span><input name="course_code" maxlength="20" placeholder="예: ELE2003"></label>' +
+          '<label class="field"><span>장소·제출 경로 (선택)</span><input name="location" maxlength="80" placeholder="예: 제1공학관 301호 / LMS"></label>' +
+        '</div>' +
+        '<label class="field"><span>메모 (선택 · 240자)</span><textarea name="note" maxlength="240" rows="3" placeholder="배점·범위 등"></textarea></label>' +
+        '<p class="form-error" data-error></p>' +
+        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">일정 올리기</button></div>' +
+      '</form>',
+  });
+}
+
+async function handleDeadlineSubmit(form) {
+  const fd = new FormData(form);
+  const btn = form.querySelector('button[type="submit"]');
+  const course_name = collapseSpaces(fd.get('course_name') || '');
+  const professor = collapseSpaces(fd.get('professor') || '');
+  const kind = str(fd.get('kind'));
+  const title = collapseSpaces(fd.get('title') || '');
+  const dueLocal = str(fd.get('due_local'));
+  const semester = str(fd.get('semester')) || '2026-겨울';
+  const section = collapseSpaces(fd.get('section') || '');
+  const course_code = collapseSpaces(fd.get('course_code') || '');
+  const location = collapseSpaces(fd.get('location') || '');
+  const note = str(fd.get('note') || '');
+  if (!course_name) return showFormError(form, '과목명을 입력해 주세요.');
+  if (!professor) return showFormError(form, '교수님 성함을 입력해 주세요.');
+  if (!kind || !DL_KIND_META[kind]) return showFormError(form, '종류를 선택해 주세요.');
+  if (!title) return showFormError(form, '제목을 입력해 주세요.');
+  if (title.length > 80) return showFormError(form, '제목은 80자 이하로 적어 주세요.');
+  if (note.length > 240) return showFormError(form, '메모는 240자 이하로 적어 주세요.');
+  if (!dueLocal || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(dueLocal)) return showFormError(form, '마감·시험 일시를 입력해 주세요.');
+  const due = new Date(dueLocal + ':00+09:00');
+  if (isNaN(due.getTime())) return showFormError(form, '마감·시험 일시를 확인해 주세요.');
+  setBusy(btn, true, '올리는 중…');
+  try {
+    const created = await state.store.createCourseDeadline({
+      course_name: course_name, course_code: course_code || null, professor: professor, section: section || null,
+      semester: semester, kind: kind, title: title, due_at: due.toISOString(),
+      location: location || null, note: note || null,
+    });
+    setBusy(btn, false);
+    closeSheet();
+    if (state.dl.semester !== '전체' && created && created.semester && created.semester !== state.dl.semester) state.dl.semester = created.semester;
+    if (state.dl.filter !== 'all' && state.dl.filter !== 'mine') state.dl.filter = 'all';
+    if (created && created.id) {
+      state.dl.data = [created].concat((state.dl.data || []).filter(function (x) { return x.id !== created.id; }));
+      state.dl.ready = true;
+    }
+    render();
+    loadDeadlines(true).catch(function () {});
+    toast('일정을 올렸어요. 같은 분반 학우에게 큰 도움이 돼요!', 'success');
+  } catch (err) {
+    setBusy(btn, false);
+    showFormError(form, friendlyError(err));
+  }
+}
+
+/* ---------- 투표 · 내 과목 담기 · 삭제 ---------- */
+async function dlVote(id, vote) {
+  const it = (state.dl.data || []).filter(function (x) { return x.id === id; })[0];
+  if (!it) return;
+  if (!state.member) { requireMember('맞아요·날짜 다름 투표는 로그인 후 가능해요.', { type: 'dl-vote', deadlineId: id, vote: vote }); return; }
+  const next = (it.my_vote === vote) ? null : vote;
+  try {
+    const r = await state.store.voteCourseDeadline(id, next);
+    it.my_vote = (r && r.my_vote !== undefined) ? r.my_vote : next;
+    it.confirm_count = Number(r && r.confirm_count) || 0;
+    it.dispute_count = Number(r && r.dispute_count) || 0;
+    it.verified = !!(r && r.verified);
+    dlPatchDom();
+    if (next === 'confirm') toast('맞아요 👍 표를 남겼어요.');
+    else if (next === 'dispute') toast('날짜 다름 ⚠️ 표를 남겼어요.');
+    else toast('투표를 취소했어요.');
+  } catch (err) {
+    toast('투표하지 못했어요: ' + friendlyError(err), 'error');
+  }
+}
+function dlSubscribeToggle(id) {
+  const it = (state.dl.data || []).filter(function (x) { return x.id === id; })[0];
+  if (!it) return;
+  const key = dlCourseKey(it);
+  const arr = (state.dl.myCourses || []).slice();
+  const i = arr.indexOf(key);
+  if (i >= 0) arr.splice(i, 1); else arr.push(key);
+  state.dl.myCourses = arr;
+  dlWriteMyCourses();
+  dlPatchDom();
+  if (i >= 0) toast(it.course_name + ' · ' + it.professor + ' 과목을 내 과목에서 뺐어요.');
+  else toast(it.course_name + ' · ' + it.professor + ' 과목을 담았어요. 내 과목만에서 모아 볼 수 있어요.');
+}
+async function dlDeleteFlow(id) {
+  const it = (state.dl.data || []).filter(function (x) { return x.id === id; })[0];
+  if (!it) return;
+  if (!window.confirm('"' + it.course_name + ' · ' + it.title + '" 일정을 삭제할까요? 투표도 함께 지워져요.')) return;
+  try {
+    await state.store.deleteCourseDeadline(id);
+    state.dl.data = (state.dl.data || []).filter(function (x) { return x.id !== id; });
+    dlPatchDom();
+    toast('일정을 삭제했어요.');
+  } catch (err) {
+    const m = String((err && err.message) ? err.message : (err || '')).toLowerCase();
+    if (m.indexOf('forbidden') >= 0) toast('본인이 올린 일정이나 임원진만 삭제할 수 있어요.', 'error');
+    else toast('삭제하지 못했어요: ' + friendlyError(err), 'error');
+  }
+}
+
+/* ---------- RFC 5545 .ics 생성 (KST → UTC 정확 변환 · VALARM 하루 전 + 3시간 전) ---------- */
+function icsEsc(v) {
+  return String(v == null ? '' : v)
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,');
+}
+/* 한 줄 75 octets 초과 시 줄 접기 (UTF-8 바이트 기준 · 이어지는 줄은 공백 1개로 시작) */
+function icsFold(line) {
+  const enc = new TextEncoder();
+  const out = [];
+  let cur = '';
+  let bytes = 0;
+  const chars = Array.from(String(line));
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    const b = enc.encode(ch).length;
+    if (bytes + b > 75) { out.push(cur); cur = ' ' + ch; bytes = 1 + b; }
+    else { cur += ch; bytes += b; }
+  }
+  out.push(cur);
+  return out.join('\r\n');
+}
+function icsUtc(d) {
+  return d.getUTCFullYear() + pad2(d.getUTCMonth() + 1) + pad2(d.getUTCDate()) + 'T' +
+    pad2(d.getUTCHours()) + pad2(d.getUTCMinutes()) + pad2(d.getUTCSeconds()) + 'Z';
+}
+function dlIcsEventLines(it) {
+  const meta = dlKindMeta(it.kind);
+  const start = new Date(it.due_at);
+  const end = new Date(start.getTime() + (Number(meta.dur) || 30) * 60000);
+  const summary = '[' + meta.label + '] ' + it.course_name + ' — ' + it.title;
+  const desc = [
+    it.course_name + (it.course_code ? ' (' + it.course_code + ')' : '') + ' · ' + it.professor + (it.section ? ' · ' + it.section : ''),
+    '종류: ' + meta.label + (it.semester ? ' · ' + it.semester : ''),
+    '마감·시각(KST): ' + dlFmtWhen(it.due_at),
+    it.location ? '장소/제출 경로: ' + it.location : '',
+    it.note ? '메모: ' + it.note : '',
+    '출처: HIDRA Hub 시험·과제 알림판 · https://hidra-erica.github.io/hidra/',
+  ].filter(function (x) { return !!x; }).join('\n');
+  const lines = [
+    'BEGIN:VEVENT',
+    'UID:dl-' + String(it.id) + '@hidra-hub',
+    'DTSTAMP:' + icsUtc(new Date()),
+    'DTSTART:' + icsUtc(start),
+    'DTEND:' + icsUtc(end),
+    'SUMMARY:' + icsEsc(summary),
+    'DESCRIPTION:' + icsEsc(desc),
+  ];
+  if (it.location) lines.push('LOCATION:' + icsEsc(it.location));
+  lines.push('CATEGORIES:' + icsEsc('HIDRA,' + meta.label));
+  lines.push('STATUS:CONFIRMED');
+  lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('⏰ 하루 전 알림 · ' + summary), 'TRIGGER:-P1D', 'END:VALARM');
+  lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc('⏰ 3시간 전 알림 · ' + summary), 'TRIGGER:-PT3H', 'END:VALARM');
+  lines.push('END:VEVENT');
+  return lines;
+}
+function dlBuildIcs(items) {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//HIDRA ERICA//HIDRA Hub v' + APP_VERSION + '//KO',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'X-WR-CALNAME:' + icsEsc('HIDRA 시험·과제 알림판'),
+    'X-WR-TIMEZONE:Asia/Seoul',
+  ];
+  (items || []).forEach(function (it) { lines.push.apply(lines, dlIcsEventLines(it)); });
+  lines.push('END:VCALENDAR');
+  return lines.map(icsFold).join('\r\n') + '\r\n';
+}
+function dlIcsSafeName(v) {
+  return String(v == null ? '' : v).replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, '_').slice(0, 36);
+}
+function dlDownloadIcs(id) {
+  const it = (state.dl.data || []).filter(function (x) { return x.id === id; })[0];
+  if (!it) { toast('일정을 찾을 수 없어요.', 'error'); return; }
+  const name = 'HIDRA_' + dlIcsSafeName(it.course_name) + '_' + dlIcsSafeName(it.title) + '.ics';
+  downloadFile(name, dlBuildIcs([it]), 'text/calendar;charset=utf-8');
+  toast('캘린더 파일(.ics)을 내려받았어요. 열면 하루 전·3시간 전 알림이 함께 등록돼요.', 'success');
+}
+function dlDownloadMyIcs() {
+  if (!(state.dl.myCourses || []).length) { toast('먼저 일정 카드의 ☆ 내 과목 담기로 과목을 담아 주세요.'); return; }
+  const now = Date.now();
+  const items = (state.dl.data || []).filter(function (it) {
+    return dlIsSubscribed(it) && new Date(it.due_at).getTime() >= now;
+  }).slice().sort(function (a, b) { return new Date(a.due_at).getTime() - new Date(b.due_at).getTime(); });
+  if (!items.length) { toast('담아 둔 과목에 다가오는 일정이 없어요.'); return; }
+  const name = 'HIDRA_내과목_시험과제_' + kstTodayStr().replace(/-/g, '') + '.ics';
+  downloadFile(name, dlBuildIcs(items), 'text/calendar;charset=utf-8');
+  toast('담아 둔 과목 일정 ' + items.length + '건을 한 파일(.ics)로 내려받았어요.', 'success');
+}
+
 function render() {
   const view = document.getElementById('view');
   if (!view) return;
@@ -6482,6 +7109,8 @@ function render() {
     html = viewChat();
   } else if (state.tab === 'opportunities') {
     html = viewOpportunities();
+  } else if (state.tab === 'deadlines') {
+    html = viewDeadlines();
   } else {
     html = viewHome();
   }
@@ -6509,7 +7138,7 @@ function updateTabbar() {
   const btns = document.querySelectorAll('#tabbar .tab-btn');
   for (let i = 0; i < btns.length; i++) {
     const b = btns[i];
-    const on = !state.subview && (b.dataset.tab === state.tab || (state.tab === 'opportunities' && b.dataset.tab === 'home'));
+    const on = !state.subview && (b.dataset.tab === state.tab || ((state.tab === 'opportunities' || state.tab === 'deadlines') && b.dataset.tab === 'home'));
     b.classList.toggle('active', on);
     if (on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
@@ -6517,7 +7146,7 @@ function updateTabbar() {
 }
 
 function switchTab(tab, opts) {
-  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat', 'opportunities'].indexOf(tab) < 0) return;
+  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat', 'opportunities', 'deadlines'].indexOf(tab) < 0) return;
   state.subview = null;
   if (state.tab === 'chat' && tab !== 'chat') state.chatRoom = null;
   if (tab === 'chat') state.chatRoom = null;
@@ -6540,6 +7169,8 @@ function switchTab(tab, opts) {
     if (!state.opp.ready) loadCampusFeed();
     else loadOppBookmarks().catch(function () {});
   }
+  /* v2.3.11 — 시험·과제 알림판 진입 시 최신 일정·투표 다시 조회 */
+  if (tab === 'deadlines') loadDeadlines(true).catch(function () {});
 }
 
 function leaveChatRoom() {
@@ -7543,6 +8174,21 @@ function friendlyError(err) {
   if (low.indexOf('already_applied') >= 0) return '이미 지원한 모집글이에요.';
   if (low.indexOf('post_closed') >= 0) return '모집이 마감된 글이에요.';
   if (low.indexOf('not_found') >= 0) return '대상을 찾을 수 없어요. 이미 삭제됐을 수 있어요.';
+  /* v2.3.11 시험·과제 알림판 */
+  if (low.indexOf('course_required') >= 0) return '과목명을 입력해 주세요.';
+  if (low.indexOf('professor_required') >= 0) return '교수님 성함을 입력해 주세요.';
+  if (low.indexOf('title_required') >= 0) return '제목을 입력해 주세요.';
+  if (low.indexOf('due_required') >= 0 || low.indexOf('invalid_due_at') >= 0) return '마감·시험 일시를 입력해 주세요.';
+  if (low.indexOf('title_too_long') >= 0) return '제목은 80자 이하로 적어 주세요.';
+  if (low.indexOf('note_too_long') >= 0) return '메모는 240자 이하로 적어 주세요.';
+  if (low.indexOf('course_too_long') >= 0) return '과목명은 60자 이하로 적어 주세요.';
+  if (low.indexOf('professor_too_long') >= 0) return '교수님 성함은 40자 이하로 적어 주세요.';
+  if (low.indexOf('location_too_long') >= 0) return '장소·제출 경로는 80자 이하로 적어 주세요.';
+  if (low.indexOf('section_too_long') >= 0) return '분반은 30자 이하로 적어 주세요.';
+  if (low.indexOf('semester_too_long') >= 0) return '학기는 20자 이하로 적어 주세요.';
+  if (low.indexOf('course_code_too_long') >= 0) return '학수번호는 20자 이하로 적어 주세요.';
+  if (low.indexOf('invalid_deadline_kind') >= 0) return '종류를 선택해 주세요.';
+  if (low.indexOf('invalid_vote') >= 0) return '투표 값을 다시 확인해 주세요.';
   if (low.indexOf('invalid_credentials') >= 0) return '학번 또는 비밀번호가 올바르지 않아요.';
   if (low.indexOf('invalid_session') >= 0) return '로그인이 만료됐어요. 다시 로그인해 주세요.';
   if (low.indexOf('invalid_phone') >= 0) return '전화번호를 010-0000-0000 형식으로 입력해 주세요.';
@@ -7729,6 +8375,8 @@ async function applySession(result) {
   try { await loadAnon(); } catch (e) { /* ignore */ }
   /* v2.3.5 — 로그인 직후 내 🔖 저장한 공고 갱신 */
   try { await loadOppBookmarks(); } catch (e) { /* ignore */ }
+  /* v2.3.11 — 로그인 직후 내 투표·내가 쓴 시험·과제 일정 갱신 */
+  try { await loadDeadlines(true); } catch (e) { /* ignore */ }
   /* v2.3.1 — 로그인 직후 조원 찾기 글 작성자 매핑을 바로 갱신 (1:1 채팅 상대 찾기) */
   if (typeof state.store.listPostOwners === 'function') {
     try { state.postOwners = (await state.store.listPostOwners()) || {}; } catch (e) { /* ignore */ }
@@ -7863,6 +8511,7 @@ async function logoutMember() {
   toast('로그아웃했어요.');
   render();
   try { loadOppBookmarks(); } catch (e) { /* ignore */ }
+  try { loadDeadlines(true); } catch (e) { /* ignore */ }
 }
 
 function requireMember(reason, pending) {
@@ -7900,6 +8549,8 @@ function runPending(pending) {
   else if (pending.type === 'discord-join') discordJoinFlow();
   else if (pending.type === 'meal-chat') mealChatFlow(pending.caf, pending.slot);
   else if (pending.type === 'study-link') openDiscordLinkSheet();
+  else if (pending.type === 'dl-form') dlOpenFormSheet();
+  else if (pending.type === 'dl-vote') dlVote(pending.deadlineId, pending.vote);
 }
 
 /* ---------- 알림 시트 ---------- */
@@ -8757,6 +9408,16 @@ async function handleAction(action, el) {
   }
   /* v2.3.3 — 에리카 라운지: 대회·대외활동 자동 피드 */
   if (action === 'open-opportunities') { switchTab('opportunities'); return; }
+  /* v2.3.11 — ⏰ 과목·교수님별 시험·과제 알림판 */
+  if (action === 'open-deadlines') { switchTab('deadlines'); return; }
+  if (action === 'dl-filter') { state.dl.filter = el.dataset.filter || 'all'; render(); return; }
+  if (action === 'dl-open-form') { dlOpenFormSheet(); return; }
+  if (action === 'dl-vote') { await dlVote(id, el.dataset.vote || ''); return; }
+  if (action === 'dl-sub') { dlSubscribeToggle(id); return; }
+  if (action === 'dl-ics') { dlDownloadIcs(id); return; }
+  if (action === 'dl-export-my') { dlDownloadMyIcs(); return; }
+  if (action === 'dl-del') { await dlDeleteFlow(id); return; }
+  if (action === 'dl-retry') { loadDeadlines(true).catch(function () {}); return; }
   if (action === 'opp-filter') {
     state.opp.filter = el.dataset.filter || 'all';
     state.opp.limit = 40;
@@ -9710,6 +10371,7 @@ function bindEvents() {
     else if (kind === 'stamp-photo') handleStampPhotoSubmit(form);
     else if (kind === 'event-post') handleEventPostSubmit(form);
     else if (kind === 'chat-send') handleChatSend(form);
+    else if (kind === 'deadline') handleDeadlineSubmit(form);
   });
 
   document.addEventListener('input', function (e) {
@@ -9737,6 +10399,9 @@ function bindEvents() {
       state.opp.q = t.value;
       state.opp.limit = 40;
       patchCampusDom();
+    } else if (t.id === 'dl-search') {
+      state.dl.q = t.value;
+      dlPatchListDom();
     }
   });
 
@@ -9747,6 +10412,9 @@ function bindEvents() {
       state.opp.sort = t.value;
       state.opp.limit = 40;
       patchCampusDom();
+    } else if (t.id === 'dl-semester') {
+      state.dl.semester = t.value || '전체';
+      render();
     } else if (t.id === 'recruit-sort') {
       state.recruit.sort = t.value;
       const list = document.getElementById('recruit-list');
@@ -9840,7 +10508,7 @@ function bindEvents() {
     if (h === 'admin') {
       /* v2.0 — 옛 #admin 북마크 → 회장단·부장단 전용 어플 */
       location.href = './admin.html';
-    } else if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat', 'opportunities'].indexOf(h) >= 0) {
+    } else if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat', 'opportunities', 'deadlines'].indexOf(h) >= 0) {
       if (state.subview || state.tab !== h) switchTab(h);
     }
   });
@@ -9862,6 +10530,7 @@ async function boot() {
   } catch (e) { /* ignore */ }
   loadProfile();
   loadHiddenAnon();
+  state.dl.myCourses = dlReadMyCourses();
   state.deviceKey = getDeviceKey();
   try { state.notifSeen = localStorage.getItem(LS.notifSeen) || ''; } catch (e) { /* ignore */ }
 
@@ -9871,7 +10540,7 @@ async function boot() {
     location.replace('./admin.html');
     return;
   }
-  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat', 'opportunities'].indexOf(hashTab) >= 0) {
+  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat', 'opportunities', 'deadlines'].indexOf(hashTab) >= 0) {
     state.tab = hashTab;
   }
 
@@ -9900,6 +10569,8 @@ async function boot() {
   loadCampusFeed().catch(function () {});
   /* v2.3.6 — 이달의 디공왕 순위표 백그라운드 로드 */
   loadStudyBoard();
+  /* v2.3.11 — 시험·과제 마감 알림판 백그라운드 로드 (홈 슬림 카드 미리보기) */
+  loadDeadlines().catch(function () {});
 }
 
 boot();

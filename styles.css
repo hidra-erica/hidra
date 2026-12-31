@@ -3110,3 +3110,151 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 [data-theme="dark"] .cafe-slim-menu-txt { color: #E4EBF8; }
 [data-theme="dark"] .cafe-slim-menu .cafe-more { color: #A9B9D3; }
 [data-theme="dark"] .cafe-slim-hint { color: #B3C0D6; }
+
+/* ============================================================
+   v2.3.11 — ⏰ 과목·교수님별 시험·과제 알림판
+   (홈 에리카 라운지 슬림 진입 카드 + #deadlines 풀페이지 + .ics 캘린더 버튼)
+============================================================ */
+/* 홈: 에리카 라운지 — 오늘의 학식 슬림 카드 아래 1칸 진입 카드 */
+.dl-cta {
+  cursor: pointer; padding: 12px 14px 10px;
+  transition: transform .12s; -webkit-tap-highlight-color: transparent;
+}
+.dl-cta:active { transform: scale(.99); }
+.dl-cta-head { margin-bottom: 8px; }
+.dl-cta-ico { background: #FFF1D6; }
+.dl-cta-rows { display: flex; flex-direction: column; gap: 6px; }
+.dl-cta-row {
+  display: flex; align-items: center; gap: 7px; min-width: 0;
+  padding: 7px 9px; border-radius: 12px; background: var(--surface-2);
+}
+.dl-cta-main {
+  flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 600; color: var(--ink-2);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dl-cta-main b { font-weight: 800; color: var(--ink); margin-right: 2px; }
+.dl-cta-when { flex: none; font-size: 10.5px; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dl-cta-empty { padding: 3px 2px 5px; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
+.dl-cta-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  margin-top: 8px; padding: 9px 12px; border-radius: 12px;
+  background: #EEF3FF; color: #1E48B8; font-size: 12.5px; font-weight: 800;
+}
+.dl-cta-foot b { font-size: 15px; line-height: 1; }
+
+/* D-N 배지 (홈 미리보기 · 공유판 카드 공용) */
+.dl-dday {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 8px;
+  font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.3;
+}
+.dl-dday.sm { font-size: 10px; padding: 2px 6px; border-radius: 7px; }
+.dl-dday.normal { background: #E8EFFF; color: #0038C7; }
+.dl-dday.urgent { background: #FFE9DF; color: #C2410C; }
+.dl-dday.today { background: #E02020; color: #FFFFFF; }
+.dl-dday.past { background: #EEF1F8; color: #7A859E; }
+
+/* #deadlines 풀페이지 */
+.dl-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; }
+.dl-back { padding-left: 0; font-weight: 700; }
+.dl-add-btn { min-height: 36px; }
+.dl-hero { padding: 4px 2px 12px; }
+.dl-hero h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.03em; line-height: 1.22; }
+.dl-hero-sub { margin: 7px 0 0; font-size: 12px; line-height: 1.55; color: var(--ink-3); }
+.dl-hero-sub b { color: var(--ink-2); }
+.dl-controls { margin-top: 0; }
+.dl-semester { max-width: 132px; }
+.dl-export-my {
+  appearance: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-height: 46px; padding: 0 13px; margin-bottom: 12px;
+  border-radius: 14px; border: 1px solid #C9D6F2; background: #EEF3FF; color: #1E48B8;
+  text-align: left;
+}
+.dl-export-t { flex: none; font-size: 12.5px; font-weight: 800; white-space: nowrap; }
+.dl-export-s { flex: 1; min-width: 0; font-size: 10.5px; font-weight: 600; color: #4C67A8; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-export-my:active { transform: scale(.985); }
+
+.dl-empty { gap: 4px; }
+.dl-empty-ic { font-size: 30px; line-height: 1; margin-bottom: 2px; }
+
+.dl-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  padding: 13px 14px 12px; box-shadow: var(--shadow-card);
+}
+.dl-card.is-urgent { border-color: #FFD8C2; }
+.dl-card.is-past { opacity: .84; }
+.dl-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.dl-kind { font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; letter-spacing: -.01em; }
+.dl-verified {
+  display: inline-flex; align-items: center; gap: 2px;
+  font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
+  background: #DFF5EA; color: #0E7A54;
+}
+.dl-verified .ic { width: 11px; height: 11px; stroke-width: 2.6; }
+.dl-sample { font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #EEF1F8; color: #5B6785; }
+.dl-card-top .dl-dday { margin-left: auto; }
+.dl-course { margin: 0; font-size: 15.5px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); line-height: 1.3; }
+.dl-course small { font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: 0; }
+.dl-prof { margin: 2px 0 0; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.dl-title { margin: 8px 0 0; font-size: 14px; font-weight: 700; line-height: 1.4; color: var(--ink); letter-spacing: -.01em; }
+.dl-when { margin: 7px 0 0; font-size: 12px; font-weight: 700; color: var(--ink-2); line-height: 1.45; font-variant-numeric: tabular-nums; }
+.dl-note {
+  margin: 7px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-2);
+  font-size: 11.5px; line-height: 1.5; color: var(--ink-2);
+}
+.dl-author { margin: 8px 0 0; font-size: 10.5px; font-weight: 600; color: var(--ink-3); }
+.dl-actions { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.dl-act-row { display: flex; gap: 6px; min-width: 0; }
+.dl-btn {
+  appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  min-height: 38px; padding: 0 9px; border-radius: 11px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink-2);
+  font-size: 12px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap;
+  min-width: 0; overflow: hidden;
+}
+.dl-btn:active { transform: scale(.97); }
+.dl-btn b { font-variant-numeric: tabular-nums; }
+.dl-vote { flex: 1 1 0; }
+.dl-vote-ok { background: #EEF4FF; border-color: #BDD0F7; color: #1E48B8; }
+.dl-vote-ok.on { background: var(--cobalt); border-color: var(--cobalt); color: #fff; }
+.dl-vote-no { background: var(--surface); border-color: var(--line); color: var(--ink-2); }
+.dl-vote-no.on { background: #C2410C; border-color: #C2410C; color: #fff; }
+.dl-sub { flex: 1 1 0; background: #FFF8E1; border-color: #EAD48C; color: #7A5C0B; }
+.dl-sub.on { background: var(--navy); border-color: var(--navy); color: #F3DD96; }
+.dl-ics { flex: 1.2 1 0; background: #E2F2EB; border-color: #B9DECF; color: #165345; }
+.dl-del { flex: none; padding: 0 10px; background: #FFF5F7; border-color: #F3D3DC; color: #8E2448; }
+
+/* 다크 모드 */
+[data-theme="dark"] .dl-cta-ico { background: #33290F; }
+[data-theme="dark"] .dl-cta-main { color: #B3C0D6; }
+[data-theme="dark"] .dl-cta-main b { color: #E4EBF8; }
+[data-theme="dark"] .dl-cta-when { color: #9AA9C2; }
+[data-theme="dark"] .dl-cta-empty { color: #9AA9C2; }
+[data-theme="dark"] .dl-cta-foot { background: #16264A; color: #A9C6FF; }
+[data-theme="dark"] .dl-dday.normal { background: #1A2740; color: #8FB8FF; }
+[data-theme="dark"] .dl-dday.urgent { background: #3A2418; color: #FFB38A; }
+[data-theme="dark"] .dl-dday.today { background: #C43A3A; color: #FFFFFF; }
+[data-theme="dark"] .dl-dday.past { background: #1C2942; color: #8C9AB5; }
+[data-theme="dark"] .dl-hero-sub { color: #9AA9C2; }
+[data-theme="dark"] .dl-hero-sub b { color: #D6E0F2; }
+[data-theme="dark"] .dl-export-my { background: #16264A; border-color: #2A3D61; color: #A9C6FF; }
+[data-theme="dark"] .dl-export-s { color: #8FA3C8; }
+[data-theme="dark"] .dl-card.is-urgent { border-color: #5A3A26; }
+[data-theme="dark"] .dl-kind { filter: brightness(.92); }
+[data-theme="dark"] .dl-verified { background: #123B31; color: #6FE0B4; }
+[data-theme="dark"] .dl-sample { background: #1C2942; color: #9AA9C2; }
+[data-theme="dark"] .dl-course { color: #E4EBF8; }
+[data-theme="dark"] .dl-course small { color: #8C9AB5; }
+[data-theme="dark"] .dl-prof { color: #B3C0D6; }
+[data-theme="dark"] .dl-title { color: #E4EBF8; }
+[data-theme="dark"] .dl-when { color: #C9D3E6; }
+[data-theme="dark"] .dl-note { color: #C9D3E6; }
+[data-theme="dark"] .dl-author { color: #8C9AB5; }
+[data-theme="dark"] .dl-btn { background: var(--surface); border-color: #2A3D61; color: #B3C0D6; }
+[data-theme="dark"] .dl-vote-ok { background: #14203C; border-color: #2A3D61; color: #9FC0FF; }
+[data-theme="dark"] .dl-vote-ok.on { background: #2A56B8; border-color: #2A56B8; color: #ffffff; }
+[data-theme="dark"] .dl-vote-no.on { background: #B4461A; border-color: #B4461A; color: #ffffff; }
+[data-theme="dark"] .dl-sub { background: #33290F; border-color: #5A4A1C; color: #E6C96E; }
+[data-theme="dark"] .dl-sub.on { background: #F3DD96; border-color: #F3DD96; color: #0B1B44; }
+[data-theme="dark"] .dl-ics { background: #123B31; border-color: #1E5B4C; color: #6FE0B4; }
+[data-theme="dark"] .dl-del { background: #3A1B27; border-color: #5A2A3B; color: #FF9DB4; }

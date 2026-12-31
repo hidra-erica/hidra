@@ -1,5 +1,5 @@
 /* ============================================================
-   HIDRA Hub · demo-seed.js  (v2.3.10 — 데모 샌드박스 전용 · v2.3.9 팀원 확정 체험용 DEEPX 방 추가)
+   HIDRA Hub · demo-seed.js  (v2.3.11 — 데모 샌드박스 전용 · 시험·과제 마감 알림판 예시 8건 추가)
    ------------------------------------------------------------
    · demo.html 또는 ?demo=1 로 들어왔을 때만 호출됩니다.
      (CONFIG.DEMO_SANDBOX === true · localStorage 접두사 hidra_hub_demo_sandbox_v1)
@@ -100,6 +100,35 @@ export const DEMO_STUDY_BOARDS = {
     ],
   },
 };
+
+/* v2.3.11 — 시험·과제 마감 알림판 데모 예시 (가상 일정 · day_offset 은 오늘 KST 기준 상대 일시)
+   실서버(public.course_deadlines)에는 절대 넣지 않는 데모 샌드박스 전용 가상 데이터 */
+export const DEMO_COURSE_DEADLINES = [
+  { id: 'demo-dl-01', course_name: '회로이론', course_code: 'ELE2003', professor: '이정훈', section: '01분반', semester: '2026-겨울',
+    kind: 'hw', title: 'HW#03 Ch05~06', day_offset: 1, hh: 23, mm: 59, location: 'LMS 제출', note: '5·6장 연습문제 풀이 · 20점',
+    author_label: '25학번', is_exec_verified: false, confirm: 3, dispute: 0 },
+  { id: 'demo-dl-02', course_name: '회로이론', course_code: 'ELE2003', professor: '이정훈', section: '01분반', semester: '2026-겨울',
+    kind: 'midterm', title: '중간고사', day_offset: 8, hh: 10, mm: 0, location: '제1공학관 301호', note: '범위 Ch1~4 · 60분',
+    author_label: 'HIDRA 임원진', is_exec_verified: true, confirm: 5, dispute: 0 },
+  { id: 'demo-dl-03', course_name: '전자기학2', course_code: 'ELE2010', professor: '이방욱', section: '02분반', semester: '2026-겨울',
+    kind: 'hw', title: 'HW#04 벡터 퍼텐셜', day_offset: 3, hh: 23, mm: 59, location: 'LMS 제출', note: '풀이 과정 포함 · 10점',
+    author_label: '24학번', is_exec_verified: false, confirm: 1, dispute: 0 },
+  { id: 'demo-dl-04', course_name: '전자기학2', course_code: 'ELE2010', professor: '이방욱', section: '02분반', semester: '2026-겨울',
+    kind: 'final', title: '기말고사', day_offset: 12, hh: 14, mm: 0, location: '제2공학관 204호', note: 'Ch5~9 · 공학용 계산기 지참',
+    author_label: 'HIDRA 임원진', is_exec_verified: true, confirm: 4, dispute: 0 },
+  { id: 'demo-dl-05', course_name: '선형대수', course_code: 'GEN2051', professor: '김민수', section: '01분반', semester: '2026-겨울',
+    kind: 'quiz', title: 'Quiz 3 (고유값·고유벡터)', day_offset: 2, hh: 12, mm: 0, location: '온라인 퀴즈 (LMS)', note: '20분 · 10문항',
+    author_label: '25학번', is_exec_verified: false, confirm: 2, dispute: 1 },
+  { id: 'demo-dl-06', course_name: '선형대수', course_code: 'GEN2051', professor: '김민수', section: '01분반', semester: '2026-겨울',
+    kind: 'project', title: '팀 프로젝트 최종 보고서', day_offset: 18, hh: 23, mm: 59, location: '이메일 제출', note: '5인 1조 · 8장 이내',
+    author_label: '25학번', is_exec_verified: false, confirm: 1, dispute: 0 },
+  { id: 'demo-dl-07', course_name: '회로이론', course_code: 'ELE2003', professor: '이정훈', section: '01분반', semester: '2026-겨울',
+    kind: 'hw', title: 'HW#02 Ch03~04', day_offset: -2, hh: 23, mm: 59, location: 'LMS 제출', note: '지난 일정 예시 — 마감됨 배지 확인용',
+    author_label: '25학번', is_exec_verified: false, confirm: 4, dispute: 0 },
+  { id: 'demo-dl-08', course_name: '선형대수', course_code: 'GEN2051', professor: '김민수', section: '01분반', semester: '2027-1',
+    kind: 'midterm', title: '중간고사', day_offset: 45, hh: 10, mm: 0, location: '제1공학관 201호', note: '2027-1 학기 — 학기 필터 예시',
+    author_label: 'HIDRA 임원진', is_exec_verified: true, confirm: 3, dispute: 0 },
+];
 
 /**
  * 데모 샌드박스 시드 (멱등 — 이미 있는 항목은 유지, 없으면 추가)
@@ -594,6 +623,49 @@ export async function seedDemoSandbox(ctx) {
     notifChanged = true;
   }
   if (notifChanged) lsSet(LS.notifications, notifications);
+
+  /* ---------- 6) v2.3.11 — ⏰ 시험·과제 마감 알림판 예시 8건 + 투표 시드 (오늘 KST 기준 상대 일시로 매일 재고정) ---------- */
+  if (LS.courseDeadlines && LS.deadlineVotes) {
+    const dls = lsGet(LS.courseDeadlines) || [];
+    const dlVotes = lsGet(LS.deadlineVotes) || [];
+    let dlChanged = false, dlvChanged = false;
+    const kstBase = new Date(now + 9 * HOUR);
+    const kstIso = function (dayOffset, hh, mm) {
+      const utc = Date.UTC(kstBase.getUTCFullYear(), kstBase.getUTCMonth(), kstBase.getUTCDate() + dayOffset, hh, mm, 0);
+      return new Date(utc - 9 * HOUR).toISOString();
+    };
+    DEMO_COURSE_DEADLINES.forEach(function (d) {
+      const want = kstIso(d.day_offset, d.hh, d.mm);
+      let ex = dls.filter(function (x) { return x && x.id === d.id; })[0] || null;
+      if (!ex) {
+        dls.push({
+          id: d.id, course_name: d.course_name, course_code: d.course_code || '', professor: d.professor,
+          section: d.section || '', semester: d.semester, kind: d.kind, title: d.title,
+          due_at: want, location: d.location || '', note: d.note || '',
+          created_by: null, author_label: d.author_label, is_exec_verified: !!d.is_exec_verified,
+          is_sample: true, created_at: iso(now - 6 * HOUR),
+        });
+        dlChanged = true;
+      } else if (ex.due_at !== want) {
+        ex.due_at = want;
+        dlChanged = true;
+      }
+      for (let i = 0; i < (d.confirm || 0); i++) {
+        if (!dlVotes.some(function (v) { return v && v.deadline_id === d.id && v.member_id === 'demo-voter-c' + i; })) {
+          dlVotes.push({ deadline_id: d.id, member_id: 'demo-voter-c' + i, vote: 'confirm', created_at: iso(now - 5 * HOUR) });
+          dlvChanged = true;
+        }
+      }
+      for (let j = 0; j < (d.dispute || 0); j++) {
+        if (!dlVotes.some(function (v) { return v && v.deadline_id === d.id && v.member_id === 'demo-voter-d' + j; })) {
+          dlVotes.push({ deadline_id: d.id, member_id: 'demo-voter-d' + j, vote: 'dispute', created_at: iso(now - 5 * HOUR) });
+          dlvChanged = true;
+        }
+      }
+    });
+    if (dlChanged) lsSet(LS.courseDeadlines, dls);
+    if (dlvChanged) lsSet(LS.deadlineVotes, dlVotes);
+  }
 }
 
 /* ============================================================
