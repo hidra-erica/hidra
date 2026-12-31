@@ -105,6 +105,7 @@ revoke all on public.discord_study_samples from public, anon, authenticated;
 -- ------------------------------------------------------------
 
 -- 4-1) member_public_json — discord_username 추가 (본인 세션 응답에만)
+--      ⚠️ 기존 필드(is_owner · exec_tier · sticker_slots 포함)를 절대 빠뜨리지 않는다! (v2.3.6 회귀 방지)
 create or replace function public.member_public_json(m public.members, include_phone boolean)
 returns jsonb
 language sql
@@ -117,6 +118,9 @@ as $$
     'dept', coalesce(m.dept, ''),
     'house', coalesce(m.house, ''),
     'role', m.role,
+    'exec_tier', coalesce(m.exec_tier, 'staff'),
+    'is_owner', coalesce(m.is_owner, false),
+    'sticker_slots', coalesce(m.sticker_slots, '{}'::integer[]),
     'show_phone', m.show_phone,
     'created_at', m.created_at,
     'discord_username', coalesce(m.discord_username, '')
