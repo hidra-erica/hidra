@@ -642,6 +642,11 @@ function isExecutive() {
   return !!(state.member && state.memberObj && state.memberObj.role === 'executive');
 }
 
+/* 데모(localStorage) 모드인지 — 로그아웃·세션 복원 시 스탬프 초기화 분기 */
+function isDemo() {
+  return !!(state.store && state.store.mode === 'demo');
+}
+
 /* 문의 상태 라벨 ('open'/'done' 과 기존 한글 상태 모두 호환) */
 function inquiryStatusLabel(status, done) {
   const s = String(status || '');
