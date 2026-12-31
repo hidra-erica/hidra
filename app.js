@@ -7824,7 +7824,7 @@ async function handleAnonCommentSubmit(form) {
 async function handleAction(action, el) {
   const id = el.dataset.id || '';
 
-  if (action === 'close-sheet') { closeSheet(); return; }
+  if (action === 'close-sheet') { state.pending = null; closeSheet(); return; }
 
   /* 탭 이동 */
   if (action === 'go-tab') {
