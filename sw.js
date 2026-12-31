@@ -1,6 +1,7 @@
 /* ============================================================
    HIDRA Hub · sw.js — Service Worker (PWA offline shell)
    v2.0.0 — 일반 어플(index.html) + 임원진 어플(admin.html) 듀얼 PWA
+   v2.3.0 — 1:1 인앱 채팅(chat_rooms · chat_messages · chat_reads)
    - 정적 앱 셸만 캐시합니다. (CDN 폰트/외부 요청은 건드리지 않음)
    - 페이지 이동(navigate)은 network-first → 실패 시 캐시된 해당 페이지
    - 정적 자산은 cache-first + 백그라운드 업데이트
