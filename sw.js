@@ -8,17 +8,17 @@
    - 새 버전 배포 시 CACHE 이름의 버전을 올려 주세요.
 ============================================================ */
 
-const CACHE = 'hidra-hub-v2.3.1-r2';
+const CACHE = 'hidra-hub-v2.3.1-r3';
 const SHELL = [
   './',
   './index.html',
   './admin.html',
   './demo.html',
-  './styles.css?v=231',
-  './config.js?v=231',
-  './app.js?v=231',
-  './demo-seed.js?v=231',
-  './admin.js?v=231',
+  './styles.css?v=231&r=2',
+  './config.js?v=231&r=2',
+  './app.js?v=231&r=2',
+  './demo-seed.js?v=231&r=2',
+  './admin.js?v=231&r=2',
   './manifest.json',
   './admin-manifest.json',
   './assets/icon-192.png',
@@ -37,12 +37,7 @@ const SHELL = [
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      /* v2.3.1 — 같은 ?v=231 로 파일이 갱신되더라도 확실히 새로 받도록 cache:'reload' 로 받아 넣음 */
-      return Promise.all(SHELL.map(function (url) {
-        return fetch(new Request(url, { cache: 'reload' })).then(function (res) {
-          if (res && res.ok) return cache.put(url, res);
-        }).catch(function () { /* 개별 실패는 무시하고 나머지 캐시 */ });
-      }));
+      return cache.addAll(SHELL);
     }).then(function () {
       return self.skipWaiting();
     })

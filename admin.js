@@ -15,8 +15,8 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=231';
-import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=231';
+import { CONFIG } from './config.js?v=231&r=2';
+import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=231&r=2';
 
 const APP_VERSION = '2.3.1';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
