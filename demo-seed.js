@@ -1,5 +1,5 @@
 /* ============================================================
-   HIDRA Hub · demo-seed.js  (v2.3.6 — 데모 샌드박스 전용 · 같이먹어요·이달의 디공왕 예시 추가)
+   HIDRA Hub · demo-seed.js  (v2.3.7 — 데모 샌드박스 전용 · 익명 쪽지 예시 2건 추가)
    ------------------------------------------------------------
    · demo.html 또는 ?demo=1 로 들어왔을 때만 호출됩니다.
      (CONFIG.DEMO_SANDBOX === true · localStorage 접두사 hidra_hub_demo_sandbox_v1)
@@ -366,6 +366,51 @@ export async function seedDemoSandbox(ctx) {
     });
   });
 
+  /* ---------- 3-e) v2.3.7 익명 쪽지 — 익명 글·댓글 매칭 키 + 익명 쪽지 대화방 2건 ----------
+     · seed-anon-1 글쓴이 = 서지우(예시) / seed-anon-2 글쓴이 = 게스트(학회원 역할)
+     · 쪽지방은 양쪽 모두 '익명'으로만 표시 · 이름·학번·HOUSE 는 응답에 나오지 않음
+     · seed-anon-3·4·5 는 매칭 키 없음 → '쪽지 불가(이전 글)' 체험용 */
+  const anonKeys = lsGet(LS.anonNoteKeys) || [];
+  let anonKeysChanged = false;
+  const ANON_KEY_SEED = [
+    { post_id: 'seed-anon-1', comment_id: null, member_id: 'demo-chat-m-01' },
+    { post_id: 'seed-anon-2', comment_id: null, member_id: GUEST_ID },
+    { post_id: 'seed-anon-1', comment_id: 'seed-ac-1', member_id: 'demo-chat-m-02' },
+    { post_id: 'seed-anon-1', comment_id: 'seed-ac-2', member_id: 'demo-chat-m-03' },
+  ];
+  ANON_KEY_SEED.forEach(function (k) {
+    const hit = anonKeys.some(function (x) { return x && x.post_id === k.post_id && (x.comment_id || null) === k.comment_id; });
+    if (!hit) {
+      anonKeys.push({
+        id: 'demo-sb-akey-' + (k.comment_id || k.post_id), post_id: k.post_id, comment_id: k.comment_id,
+        member_id: k.member_id, created_at: iso(now - 2 * DAY),
+      });
+      anonKeysChanged = true;
+    }
+  });
+  if (anonKeysChanged) lsSet(LS.anonNoteKeys, anonKeys);
+
+  if (!hasRoom('demo-sb-room-anon-1')) {
+    rooms.push({
+      id: 'demo-sb-room-anon-1', kind: 'anon', house: null, title: '익명 쪽지',
+      ref_id: 'seed-anon-1', ref_title: '27-1 개강 전에 과방 같이 정리하실 분?',
+      created_by: GUEST_ID, member_a_id: 'demo-chat-m-01', member_b_id: GUEST_ID,
+      anon_post_id: 'seed-anon-1', anon_comment_id: null,
+      last_message_text: '네! 2월 마지막 주 토요일 오후에 같이 정리해요 :)',
+      last_message_at: iso(now - 15 * MIN), created_at: iso(now - 45 * MIN),
+    }); roomsChanged = true;
+  }
+  if (!hasRoom('demo-sb-room-anon-2')) {
+    rooms.push({
+      id: 'demo-sb-room-anon-2', kind: 'anon', house: null, title: '익명 쪽지',
+      ref_id: 'seed-anon-2', ref_title: '전자기학2랑 신호및시스템 같이 듣는 분 계신가요?',
+      created_by: 'demo-chat-m-05', member_a_id: GUEST_ID, member_b_id: 'demo-chat-m-05',
+      anon_post_id: 'seed-anon-2', anon_comment_id: null,
+      last_message_text: '저도 같이 들을 예정이에요! 계산이 좀 빡센데 같이 복습하면 괜찮아요',
+      last_message_at: iso(now - 3 * HOUR), created_at: iso(now - 5 * HOUR),
+    }); roomsChanged = true;
+  }
+
   const seedMsgs = [
     { id: 'demo-sb-msg-1', room_id: 'demo-sb-room-post', sender_id: 'demo-member-0001', sender_is_exec_desk: false, sender_label: '25학번 김도윤(예시)', body: '안녕하세요! 데모 모집글 보고 연락드려요 :)', created_at: iso(now - 25 * MIN) },
     { id: 'demo-sb-msg-2', room_id: 'demo-sb-room-post', sender_id: 'demo-member-0001', sender_is_exec_desk: false, sender_label: '25학번 김도윤(예시)', body: '토요일 오후 3시에 통화 가능하실까요?', created_at: iso(now - 6 * MIN) },
@@ -399,6 +444,11 @@ export async function seedDemoSandbox(ctx) {
     { id: 'demo-sb-meal-msg-6', room_id: 'demo-sb-meal-staff-lunch', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '26학번 문하준(예시)', body: '부대찌개 파인데 둘 중 뭐 먹을까요', created_at: iso(now - 12 * MIN) },
     { id: 'demo-sb-meal-msg-7', room_id: 'demo-sb-meal-dorm-dinner', sender_id: 'demo-chat-m-08', sender_is_exec_desk: false, sender_label: '26학번 강민서(예시)', body: '17:20에 창의인재원 식당에서 봬요!', created_at: iso(now - 35 * MIN) },
     { id: 'demo-sb-meal-msg-8', room_id: 'demo-sb-meal-startup-lunch', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '26학번 문하준(예시)', body: '매생이 떡국 먹을 사람?', created_at: iso(now - 50 * MIN) },
+    /* v2.3.7 익명 쪽지 대화 2건 (sender_label 은 양쪽 모두 '익명') */
+    { id: 'demo-sb-anon-msg-1', room_id: 'demo-sb-room-anon-1', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '익명', body: '안녕하세요! 27-1 개강 전에 과방 정리 같이 하려고요. 2월 마지막 주에 시간 되세요?', created_at: iso(now - 40 * MIN) },
+    { id: 'demo-sb-anon-msg-2', room_id: 'demo-sb-room-anon-1', sender_id: 'demo-chat-m-01', sender_is_exec_desk: false, sender_label: '익명', body: '네! 2월 마지막 주 토요일 오후에 같이 정리해요 :)', created_at: iso(now - 15 * MIN) },
+    { id: 'demo-sb-anon-msg-3', room_id: 'demo-sb-room-anon-2', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '익명', body: '안녕하세요! 전자기학2랑 신호및시스템 같이 들을 예정이라고 해서요. 저도 같이 들을 예정이에요!', created_at: iso(now - 4 * HOUR) },
+    { id: 'demo-sb-anon-msg-4', room_id: 'demo-sb-room-anon-2', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '익명', body: '저도 같이 들을 예정이에요! 계산이 좀 빡센데 같이 복습하면 괜찮아요', created_at: iso(now - 3 * HOUR) },
   ];
   seedMsgs.forEach(function (m) { if (!hasMsg(m.id)) { msgs.push(m); msgsChanged = true; } });
   const seedReads = [
@@ -410,6 +460,8 @@ export async function seedDemoSandbox(ctx) {
     { room_id: 'demo-sb-room-house-sigma', member_id: GUEST_ID, last_read_at: iso(now - 21 * HOUR) },
     { room_id: 'demo-sb-room-group', member_id: GUEST_ID, last_read_at: iso(now - 3 * HOUR) },
     { room_id: 'demo-sb-room-dm', member_id: GUEST_ID, last_read_at: iso(now - 20 * MIN) },
+    /* v2.3.7 익명 쪽지 — anon-1 은 안 읽음 1건(게스트에게 온 답장), anon-2 는 읽음 */
+    { room_id: 'demo-sb-room-anon-2', member_id: GUEST_ID, last_read_at: iso(now - 20 * MIN) },
   ];
   seedReads.forEach(function (r) { if (!hasRead(r.room_id, r.member_id)) { reads.push(r); readsChanged = true; } });
   if (roomsChanged) lsSet(LS.chatRooms, rooms);

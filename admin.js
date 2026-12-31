@@ -13,12 +13,14 @@
      DB에는 SHA-256 해시만 저장돼요.
    - 익명 게시판 글·댓글에는 작성자 정보가 저장되지 않으며,
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
+   - v2.3.7 — 익명 쪽지(양쪽 익명) · 임원진은 anon_note_keys·kind='anon' 방 조회 불가 ·
+     명부 삭제 확인 문구를 실제 동작(계정·세션·1:1 채팅 함께 삭제)과 동기화.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=236';
-import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=236';
+import { CONFIG } from './config.js?v=237';
+import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=237';
 
-const APP_VERSION = '2.3.6';
+const APP_VERSION = '2.3.7';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -803,16 +805,34 @@ class AdminDemoStore {
     const roster = this.read(LS.roster, []);
     const r = roster.filter(function (x) { return x.id === id; })[0];
     if (!r) throw new Error('not_found');
+    let memberId = null;
     if (r.member_id) {
       const members = this.read(LS.members, []);
       const m = members.filter(function (x) { return x.id === r.member_id; })[0];
       if (m) {
         if (m.is_owner) throw new Error('cannot_delete_owner');
         if (m.role === 'executive' && members.filter(function (x) { return x.role === 'executive'; }).length <= 1) throw new Error('last_executive');
+        memberId = m.id;
       }
     }
     this.write(LS.roster, roster.filter(function (x) { return x.id !== id; }));
-    return { ok: true };
+    /* v2.3.7 — 라이브 DB admin_delete_roster 와 동일: 연결된 members 계정 · 세션 · 1:1 DM(채팅방·메시지·읽음) 캐스케이드 삭제 */
+    let deletedMember = false;
+    if (memberId) {
+      const before = this.read(LS.members, []).length;
+      this.write(LS.members, this.read(LS.members, []).filter(function (x) { return !(x && x.id === memberId); }));
+      deletedMember = this.read(LS.members, []).length < before;
+      this.write(LS.authSessions, this.read(LS.authSessions, []).filter(function (x) { return !(x && x.member_id === memberId); }));
+      const goneRooms = {};
+      this.read(LS.chatRooms, []).forEach(function (r2) { if (r2 && (r2.member_a_id === memberId || r2.member_b_id === memberId)) goneRooms[r2.id] = true; });
+      this.write(LS.chatRooms, this.read(LS.chatRooms, []).filter(function (r2) { return !(r2 && goneRooms[r2.id]); }));
+      this.write(LS.chatMessages, this.read(LS.chatMessages, []).filter(function (m2) { return !(m2 && (goneRooms[m2.room_id] || m2.sender_id === memberId)); }));
+      this.write(LS.chatReads, this.read(LS.chatReads, []).filter(function (x) { return !(x && (goneRooms[x.room_id] || x.member_id === memberId)); }));
+      this.write(LS.chatRoomMembers, this.read(LS.chatRoomMembers, []).filter(function (x) { return !(x && (goneRooms[x.room_id] || x.member_id === memberId)); }));
+      this.write(LS.notifications, this.read(LS.notifications, []).filter(function (n) { return !(n && n.recipient_member_id === memberId); }));
+      this.write(LS.inquiries, this.read(LS.inquiries, []).map(function (i) { return (i && i.sender_member_id === memberId) ? Object.assign({}, i, { sender_member_id: null }) : i; }));
+    }
+    return { ok: true, deleted_member: deletedMember };
   }
   async setMemberStickers(memberId, slots) {
     const clean = (slots || []).map(Number).filter(function (n) { return Number.isInteger(n) && n >= 1 && n <= 10; })
@@ -2009,7 +2029,7 @@ function ensureDemoAdminBar() {
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="exec">임원진</button>' +
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="owner">회장단(대표)</button>' +
     '</div>' +
-    '<a class="demo-role-link" href="./demo.html?v=236">일반 앱 ↗</a>';
+    '<a class="demo-role-link" href="./demo.html?v=237">일반 앱 ↗</a>';
   document.body.appendChild(bar);
 }
 function updateDemoAdminBar() {
@@ -3894,7 +3914,7 @@ async function handleAction(action, el) {
   if (action === 'roster-delete-open') {
     openConfirmSheet({
       eyebrow: 'DELETE ROSTER', title: '명부에서 삭제',
-      message: '<b>' + esc(el.dataset.name || '학회원') + '</b> 님을 학회원 명부에서 삭제해요.<br>이미 가입한 계정 자체는 남지만, 더 이상 명부에서 관리되지 않아요. (대표(오너) · 마지막 임원진은 삭제할 수 없어요)',
+      message: '<b>' + esc(el.dataset.name || '학회원') + '</b> 님을 학회원 명부에서 삭제해요.<br><b>명부에서 삭제하면 연결된 가입 계정·세션·1:1 채팅도 함께 삭제됩니다(되돌릴 수 없음).</b><br>대표(오너) · 마지막 임원진은 삭제할 수 없어요.',
       confirmLabel: '명부에서 삭제', danger: true, action: 'confirm-roster-delete', attrs: { id: id },
     });
     return;
@@ -3905,7 +3925,7 @@ async function handleAction(action, el) {
       closeSheet();
       state.roster = (await state.store.listRoster('all', null)) || [];
       await refreshAdmin();
-      toast('명부에서 삭제했어요.');
+      toast('명부에서 삭제했어요. 연결된 가입 계정·세션·1:1 채팅도 함께 삭제됐어요.', 'success');
     } catch (err) {
       closeSheet();
       toast('삭제하지 못했어요: ' + friendlyError(err), 'error');

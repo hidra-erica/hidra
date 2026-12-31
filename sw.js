@@ -1,6 +1,7 @@
 /* ============================================================
    HIDRA Hub · sw.js — Service Worker (PWA offline shell)
    v2.0.0 — 일반 어플(index.html) + 임원진 어플(admin.html) 듀얼 PWA
+   v2.3.7-r1 — 익명 게시판 '익명 쪽지'(에타식 · 양쪽 익명 · 임원진 열람 불가) · 조원 찾기 1:1 채팅 강조 · 지원 완료 안내 · 지원서 연락처 선택 · 채팅 탭 '익명 쪽지' 칩
    v2.3.6-r3 — 행사 진행판 → 히드라 행사판 잔여 문구(달력 하단 링크 · 임원진 앱 안내) 정리 반영 · 캐시 재설치(r3)
    v2.3.6-r2 — 데모 localStorage 에 남은 옛 공부방 초대 링크(seed-zoom-*) 정리 반영 · 캐시 재설치(r2)
    v2.3.6 — 같이먹어요!(하루 소멸 밥약 채팅방) · 이달의 디공왕(주/달/학기 순위표 · 5분 자동 집계) · 히드라 행사판 이름 변경 · 🔖 저장함 칩 맨 앞 · 디스코드 초대 링크 로그인 보호
@@ -18,17 +19,17 @@
    - 새 버전 배포 시 CACHE 이름의 버전을 올려 주세요.
 ============================================================ */
 
-const CACHE = 'hidra-hub-v2.3.6-r3';
+const CACHE = 'hidra-hub-v2.3.7-r1';
 const SHELL = [
   './',
   './index.html',
   './admin.html',
   './demo.html',
-  './styles.css?v=236',
-  './config.js?v=236',
-  './app.js?v=236',
-  './demo-seed.js?v=236',
-  './admin.js?v=236',
+  './styles.css?v=237',
+  './config.js?v=237',
+  './app.js?v=237',
+  './demo-seed.js?v=237',
+  './admin.js?v=237',
   './manifest.json',
   './admin-manifest.json',
   './data/opportunities.json',

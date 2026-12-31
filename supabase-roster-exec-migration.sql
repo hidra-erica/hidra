@@ -1430,6 +1430,7 @@ declare
   v_r public.member_roster;
   v_m public.members;
   v_exec_count integer := 0;
+  v_deleted_member boolean := false;
 begin
   v_exec := public.require_executive(p_token);
   select * into v_r from public.member_roster where id = p_roster_id for update;
@@ -1449,7 +1450,11 @@ begin
     end if;
   end if;
   delete from public.member_roster where id = p_roster_id;
-  return jsonb_build_object('ok', true);
+  if v_r.member_id is not null and v_m.id is not null then
+    delete from public.members where id = v_r.member_id;
+    v_deleted_member := true;
+  end if;
+  return jsonb_build_object('ok', true, 'deleted_member', v_deleted_member);
 end;
 $$;
 

@@ -1,5 +1,7 @@
 /* ============================================================
-   HIDRA Hub · app.js  (v2.3.6 — 일반 학회원 어플)
+   HIDRA Hub · app.js  (v2.3.7 — 일반 학회원 어플)
+   - v2.3.7 🔒 익명 게시판 '익명 쪽지'(에타식 · 양쪽 모두 익명 · 임원진도 열람 불가) · 조원 찾기 1:1 채팅 강조
+            (카드 버튼 · 모집 상세 큰 버튼 · 지원 완료 안내 버튼) · 지원서 연락처 선택 입력 · 채팅 탭 '익명 쪽지' 칩
    - v2.3.6 🍚 같이먹어요!(하루 소멸 밥약 채팅방 · 식당×끼니 인원수 공개) · 👑 이달의 디공왕(주·달·학기 순위표 · 5분 자동 집계)
             히드라 행사판 이름 변경 · 🔖 저장함 칩 맨 앞 · 디스코드 초대 링크 로그인 보호(서버 RPC)
    - v2.3.5 대회·대외활동 개인 저장(🔖 북마크) · 🔖 저장함 모아보기 · 저장 많은순(공개 저장 수)
@@ -19,10 +21,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=236';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=236';
+import { CONFIG } from './config.js?v=237';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=237';
 
-const APP_VERSION = '2.3.6';
+const APP_VERSION = '2.3.7';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -485,6 +487,7 @@ const LS = {
   anonPosts: LS_PREFIX + '_anon_posts_v1',
   anonComments: LS_PREFIX + '_anon_comments_v1',
   anonLikes: LS_PREFIX + '_anon_likes_v1',
+  anonNoteKeys: LS_PREFIX + '_anon_note_keys_v1',
   hiddenAnon: LS_PREFIX + '_hidden_anon_v1',
   profile: LS_PREFIX + '_profile_v1',
   deviceKey: LS_PREFIX + '_device_key',
@@ -889,6 +892,7 @@ class DemoStore {
     if (localStorage.getItem(LS.anonPosts) === null) this.write(LS.anonPosts, SEED_ANON_POSTS);
     if (localStorage.getItem(LS.anonComments) === null) this.write(LS.anonComments, SEED_ANON_COMMENTS);
     if (localStorage.getItem(LS.anonLikes) === null) this.write(LS.anonLikes, []);
+    if (localStorage.getItem(LS.anonNoteKeys) === null) this.write(LS.anonNoteKeys, []);
     if (localStorage.getItem(LS.members) === null) this.write(LS.members, []);
     if (localStorage.getItem(LS.authSessions) === null) this.write(LS.authSessions, []);
     if (localStorage.getItem(LS.sportMeetups) === null) this.write(LS.sportMeetups, SEED_SPORT_MEETUPS);
@@ -1406,42 +1410,63 @@ class DemoStore {
     });
   }
 
-  /* ----- 익명 게시판 ----- */
+  /* ----- 익명 게시판 (v2.3.7 — 익명 쪽지 note_available · note_mine) ----- */
   async listAnonPosts() {
     const comments = this.read(LS.anonComments, []);
+    const keys = this.read(LS.anonNoteKeys, []);
+    const me = state.memberObj || null;
     return this.read(LS.anonPosts, []).map(function (p) {
       const copy = Object.assign({}, p);
       copy.comment_count = comments.filter(function (c) { return c.post_id === p.id; }).length;
+      const k = keys.filter(function (x) { return x.post_id === p.id && !x.comment_id; })[0] || null;
+      copy.note_available = !!k;
+      copy.note_mine = !!(k && me && k.member_id === me.id);
       return copy;
     });
   }
   async listAnonComments(postId) {
-    return this.read(LS.anonComments, []).filter(function (c) { return c.post_id === postId; });
+    const keys = this.read(LS.anonNoteKeys, []);
+    const me = state.memberObj || null;
+    return this.read(LS.anonComments, []).filter(function (c) { return c.post_id === postId; }).map(function (c) {
+      const copy = Object.assign({}, c);
+      const k = keys.filter(function (x) { return x.comment_id === c.id; })[0] || null;
+      copy.note_available = !!k;
+      copy.note_mine = !!(k && me && k.member_id === me.id);
+      return copy;
+    });
   }
   async createAnonPost(p) {
     const posts = this.read(LS.anonPosts, []);
     const id = uid();
     const isAnon = p.is_anonymous !== false;
+    const me = state.memberObj || null;
     /* 익명(기본)은 개인 정보를 일절 저장하지 않아요. 이름 공개는 opt-in */
     const item = {
       id: id, category: p.category, title: p.title, body: p.body,
       auto_tag: autoTag(id), likes: 0, comment_count: 0, is_sample: false,
       is_anonymous: isAnon,
-      display_name: isAnon ? '익명' : (displayNameForMember(state.memberObj) || '이름 공개'),
+      display_name: isAnon ? '익명' : (displayNameForMember(me) || '이름 공개'),
       created_at: new Date().toISOString(),
     };
     posts.unshift(item);
     this.write(LS.anonPosts, posts);
+    /* v2.3.7 — 익명 쪽지 연결용 내부 매칭 키 (글·댓글에는 작성자 정보를 저장하지 않음) */
+    if (me) {
+      const keys = this.read(LS.anonNoteKeys, []);
+      keys.push({ post_id: id, comment_id: null, member_id: me.id, created_at: new Date().toISOString() });
+      this.write(LS.anonNoteKeys, keys);
+    }
     return item;
   }
   async createAnonComment(postId, body, isAnonymous) {
     const comments = this.read(LS.anonComments, []);
     const id = uid();
     const isAnon = isAnonymous !== false;
+    const me = state.memberObj || null;
     const item = {
       id: id, post_id: postId, auto_tag: autoTag(id), body: body,
       is_sample: false, is_anonymous: isAnon,
-      display_name: isAnon ? '익명' : (displayNameForMember(state.memberObj) || '이름 공개'),
+      display_name: isAnon ? '익명' : (displayNameForMember(me) || '이름 공개'),
       created_at: new Date().toISOString(),
     };
     comments.push(item);
@@ -1449,7 +1474,42 @@ class DemoStore {
     const posts = this.read(LS.anonPosts, []);
     posts.forEach(function (p) { if (p.id === postId) p.comment_count = (p.comment_count || 0) + 1; });
     this.write(LS.anonPosts, posts);
+    if (me) {
+      const keys = this.read(LS.anonNoteKeys, []);
+      keys.push({ post_id: postId, comment_id: id, member_id: me.id, created_at: new Date().toISOString() });
+      this.write(LS.anonNoteKeys, keys);
+    }
     return item;
+  }
+  /* v2.3.7 — 익명 쪽지 방 생성/재사용 (양쪽 모두 '익명' · 작성자 매칭 키로만 대상 연결) */
+  async openAnonNoteRoom(postId, commentId) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const pid = String(postId || '');
+    const cid = commentId ? String(commentId) : null;
+    const post = this.read(LS.anonPosts, []).filter(function (p) { return p.id === pid; })[0];
+    if (!post) throw new Error('not_found');
+    if (cid && !this.read(LS.anonComments, []).some(function (c) { return c.id === cid && c.post_id === pid; })) throw new Error('not_found');
+    const keys = this.read(LS.anonNoteKeys, []);
+    const key = keys.filter(function (k) { return k.post_id === pid && (cid ? k.comment_id === cid : !k.comment_id); })[0] || null;
+    if (!key) throw new Error('note_unavailable');
+    if (key.member_id === me.id) throw new Error('self_note');
+    const rooms = this.read(LS.chatRooms, []);
+    let room = rooms.filter(function (r) {
+      return r && r.kind === 'anon' && r.anon_post_id === pid
+        && (cid ? r.anon_comment_id === cid : !r.anon_comment_id)
+        && r.member_a_id === key.member_id && r.member_b_id === me.id;
+    })[0] || null;
+    if (!room) {
+      const now = new Date().toISOString();
+      room = {
+        id: uid(), kind: 'anon', house: null, title: '익명 쪽지', ref_id: pid, ref_title: String(post.title || '').slice(0, 120),
+        created_by: me.id, member_a_id: key.member_id, member_b_id: me.id, anon_post_id: pid, anon_comment_id: cid,
+        last_message_text: '', last_message_at: now, created_at: now,
+      };
+      rooms.push(room); this.write(LS.chatRooms, rooms);
+    }
+    return this._chatRoomView(room, me, false);
   }
   async toggleAnonLike(postId) {
     const liked = this.read(LS.anonLikes, []);
@@ -1701,11 +1761,12 @@ class DemoStore {
     if (room.kind === 'house') peerLabel = room.title || ((room.house || 'HOUSE') + ' 공식 단톡방');
     else if (room.kind === 'group') peerLabel = room.title || '그룹 채팅';
     else if (room.kind === 'meal') peerLabel = room.title || ((room.cafeteria_name || '') + ' ' + (room.meal_slot || '') + ' 같이먹어요');
+    else if (room.kind === 'anon') peerLabel = '익명';
     else if (deskView) peerLabel = this._chatMemberLabel(room.member_a_id);
     else if (room.kind !== 'exec_inquiry') peerLabel = this._chatMemberLabel(room.member_a_id === me.id ? room.member_b_id : room.member_a_id);
     return {
       id: room.id, kind: room.kind, house: room.house || null, title: room.title || '',
-      ref_id: room.ref_id || null, ref_title: room.ref_title || '', created_by: room.created_by || null,
+      ref_id: room.ref_id || null, ref_title: room.ref_title || '', created_by: room.kind === 'anon' ? null : (room.created_by || null),
       last_message_text: room.last_message_text || '', last_message_at: room.last_message_at, created_at: room.created_at,
       meal_date: room.meal_date || null, cafeteria_name: room.cafeteria_name || null, meal_slot: room.meal_slot || null,
       expires_at: room.expires_at || null,
@@ -1732,6 +1793,7 @@ class DemoStore {
     if (room.kind === 'house') return this._chatIsTop(me) || (!!room.house && me.house === room.house);
     if (room.kind === 'group') return this._chatIsGroupMember(room.id, me.id);
     if (room.kind === 'meal') return !!(room.expires_at && new Date(room.expires_at).getTime() > Date.now()) && this._chatIsGroupMember(room.id, me.id);
+    if (room.kind === 'anon') return room.member_a_id === me.id || room.member_b_id === me.id;
     if (room.kind === 'dm' || room.kind === 'post' || room.kind === 'event_board') return room.member_a_id === me.id || room.member_b_id === me.id;
     return room.kind === 'exec_inquiry' && (room.member_a_id === me.id || me.role === 'executive');
   }
@@ -1811,6 +1873,8 @@ class DemoStore {
     if (!room) throw new Error('not_found');
     if (!this._chatCanAccess(room, me)) throw new Error('forbidden');
     const self = this;
+    /* v2.3.7 — 익명 쪽지방: 상대는 항상 '익명' 하나로만 (id·이름·학번·HOUSE 0건) */
+    if (room.kind === 'anon') return [{ id: null, label: '익명', house: '', role_badge: '', year_tag: '', is_me: false }];
     let list = [];
     if (room.kind === 'house') list = this.read(LS.members, []).filter(function (m) { return m && m.house === room.house; });
     else if (room.kind === 'group' || room.kind === 'meal') list = this._chatGroupMembers(roomId).map(function (x) { return self._findMember(x.member_id); }).filter(Boolean);
@@ -1944,7 +2008,7 @@ class DemoStore {
       .sort(function (a, b) { return String(a.created_at).localeCompare(String(b.created_at)); })
       .slice(-200)
       .map(function (m) {
-        return { id: m.id, sender_is_exec_desk: !!m.sender_is_exec_desk, sender_label: m.sender_label || '', body: m.body, created_at: m.created_at, mine: m.sender_id === me.id };
+        return { id: m.id, sender_is_exec_desk: !!m.sender_is_exec_desk, sender_label: room.kind === 'anon' ? '익명' : (m.sender_label || ''), body: m.body, created_at: m.created_at, mine: m.sender_id === me.id };
       });
     return { room: this._chatRoomView(room, me, deskView), messages: msgs, server_now: new Date().toISOString() };
   }
@@ -1959,7 +2023,7 @@ class DemoStore {
     if (text.length < 1) throw new Error('empty_message');
     if (text.length > 1000) throw new Error('message_too_long');
     const desk = this._chatIsDesk(room, me);
-    const label = desk ? 'HIDRA 임원진' : this._chatMemberLabel(me.id);
+    const label = room.kind === 'anon' ? '익명' : (desk ? 'HIDRA 임원진' : this._chatMemberLabel(me.id));
     const now = new Date().toISOString();
     const msg = { id: uid(), room_id: roomId, sender_id: me.id, sender_is_exec_desk: desk, sender_label: label, body: text, created_at: now };
     const msgs = this.read(LS.chatMessages, []); msgs.push(msg); this.write(LS.chatMessages, msgs);
@@ -1970,6 +2034,9 @@ class DemoStore {
     let recipient = null; let ntitle = '';
     if (room.kind === 'exec_inquiry') {
       if (desk) { recipient = room.member_a_id; ntitle = 'HIDRA 임원진 새 메시지'; }
+    } else if (room.kind === 'anon') {
+      recipient = room.member_a_id === me.id ? room.member_b_id : room.member_a_id;
+      ntitle = '새 익명 쪽지';
     } else if (room.kind === 'dm' || room.kind === 'post' || room.kind === 'event_board') {
       recipient = room.member_a_id === me.id ? room.member_b_id : room.member_a_id;
       ntitle = '새 1:1 채팅 메시지';
@@ -2118,7 +2185,7 @@ class DemoStore {
 
   reset() {
     [LS.posts, LS.notices, LS.events, LS.studies, LS.tasks, LS.applications, LS.rsvps,
-      LS.inquiries, LS.anonPosts, LS.anonComments, LS.anonLikes, LS.sportMeetups, LS.sportNotes, LS.sportRsvps, LS.stampRequests, LS.zoomCheckins,
+      LS.inquiries, LS.anonPosts, LS.anonComments, LS.anonLikes, LS.anonNoteKeys, LS.sportMeetups, LS.sportNotes, LS.sportRsvps, LS.stampRequests, LS.zoomCheckins,
       LS.stampCodes, LS.stampClaims, LS.settings, LS.roster, LS.execCodes, LS.members, LS.authSessions, LS.session,
       LS.eventBoardPosts, LS.eventBoardContacts, LS.notifications, LS.chatRooms, LS.chatMessages, LS.chatReads, LS.chatRoomMembers, DEMO_OPP_BOOKMARKS_KEY].forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) { /* ignore */ }
@@ -2325,6 +2392,10 @@ class SupabaseStore {
   }
   listMyAnonLikes() {
     return this.rpc('get_my_anon_likes', { p_token: this.token() });
+  }
+  /* v2.3.7 — 익명 쪽지 방 열기(글쓴이 = p_comment_id null · 댓글 작성자 = p_comment_id) */
+  openAnonNoteRoom(postId, commentId) {
+    return this.rpc('open_anon_note_room', { p_token: this.token(), p_post_id: postId, p_comment_id: commentId || null });
   }
 
   /* ----- 이벤트 게시판 (v2.0 — 로그인한 학회원 누구나 글 작성 · 연락처는 로그인 후 RPC 로만) ----- */
@@ -2763,7 +2834,7 @@ function postCardHtml(post) {
       '<div class="post-chat-row">' +
         (mine
           ? '<span class="post-chat-chip">' + ICON.chat + '<span>내 글</span></span>'
-          : '<button class="btn btn-soft btn-sm post-chat-btn" type="button" data-action="chat-post" data-id="' + esc(post.id) + '">' + ICON.chat + '<span>1:1 채팅</span></button>') +
+          : '<button class="post-chat-cta" type="button" data-action="chat-post" data-id="' + esc(post.id) + '">' + ICON.chat + '<span>💬 1:1 채팅하기</span></button>') +
       '</div>' +
     '</article>';
 }
@@ -3596,7 +3667,7 @@ function viewHome() {
           '<button class="link-btn" type="button" data-action="go-tab" data-tab="anon">열기 →</button></div>' +
         '<div class="anon-home-lock">' +
           '<span class="anon-home-lock-ic">' + ICON.lock + '</span>' +
-          '<div class="anon-home-lock-copy"><strong>학회원만 볼 수 있는 공간이에요</strong><span>작성자 정보는 저장되지 않아 임원진도 누구인지 알 수 없어요.</span></div>' +
+          '<div class="anon-home-lock-copy"><strong>학회원만 볼 수 있는 공간이에요</strong><span>익명 글은 작성자 정보를 표시하지 않아 임원진도 누구인지 알 수 없어요.</span></div>' +
           '<button class="btn btn-primary btn-sm" type="button" data-action="open-auth">로그인</button>' +
         '</div>' +
       '</section>';
@@ -4214,7 +4285,7 @@ function viewAnon() {
       '<div class="locked-panel anon-lock-panel">' +
         '<div class="locked-icon">' + ICON.lock + '</div>' +
         '<strong>게시판은 학회원만 볼 수 있어요</strong>' +
-        '<p>글 목록·본문·댓글 모두 로그인한 학회원에게만 공개됩니다.<br><b>익명 작성 시 이름·학번·계정 정보가 아예 저장되지 않아 임원진·운영자 누구도 작성자를 알 수 없어요.</b></p>' +
+        '<p>글 목록·본문·댓글 모두 로그인한 학회원에게만 공개됩니다.<br><b>익명 글·댓글은 이름·학번을 표시하지 않고, \'익명 쪽지\' 연결 키도 비공개 내부 테이블에만 분리 저장돼 임원진도 작성자를 알 수 없어요.</b></p>' +
         '<div class="anon-lock-actions">' +
           '<button class="btn btn-primary btn-block" type="button" data-action="open-auth">로그인 · 학회원 가입</button>' +
         '</div>' +
@@ -4363,7 +4434,7 @@ function anonBoardHtml() {
   }).join('');
 
   return '' +
-    '<p class="anon-rule">' + ICON.lock + '<span><b>완전 익명 보장:</b> 익명 작성 시 이름·학번·계정 정보가 저장되지 않아 임원진·운영자 누구도 작성자를 알 수 없어요. (상호 존중 · 실명 비방 금지)</span></p>' +
+    '<p class="anon-rule">' + ICON.lock + '<span><b>익명 게시판:</b> 글과 \'익명 쪽지\'는 양쪽 모두 \'익명\'으로만 보이고 임원진도 작성자·쪽지 내용을 볼 수 없어요. 다만 \'익명 쪽지\' 연결을 위해 로그인 상태에서 쓴 글·댓글은 내부 매칭 키(비공개 테이블)에만 분리 저장돼요. (상호 존중 · 실명 비방 금지)</span></p>' +
     '<div class="search-wrap">' +
       '<span class="search-ic">' + ICON.search + '</span>' +
       '<input id="anon-search" class="search-input" type="search" placeholder="게시판 검색" value="' + esc(c.anonQ) + '" autocomplete="off" aria-label="게시판 검색">' +
@@ -4398,15 +4469,48 @@ function anonCardHtml(p) {
         '<button class="like-btn' + (liked ? ' on' : '') + '" type="button" data-action="toggle-anon-like" data-id="' + esc(p.id) + '" aria-pressed="' + liked + '" aria-label="공감">' +
           ICON.heart + '<span>' + (Number(p.likes) || 0) + '</span></button>' +
         '<span class="anon-count">' + ICON.chat + '<span>' + (Number(p.comment_count) || 0) + '</span></span>' +
+        anonNoteChipHtml(p) +
         '<button class="anon-hide" type="button" data-action="hide-anon" data-id="' + esc(p.id) + '">' + ICON.flag + '<span>숨기기</span></button>' +
       '</div>' +
     '</article>';
 }
 
-function commentHtml(c) {
+/* v2.3.7 — 익명 쪽지 (글쓴이·댓글 작성자에게만 · 양쪽 모두 '익명' · 이전 글은 쪽지 불가) */
+function anonNoteChipHtml(p) {
+  if (!state.member || !p) return '';
+  if (p.note_mine) return '';
+  if (p.note_available) {
+    return '<button class="anon-note-mini" type="button" data-action="anon-note" data-id="' + esc(p.id) + '">' + ICON.chat + '<span>익명 쪽지</span></button>';
+  }
+  return '<span class="anon-note-off">쪽지 불가(이전 글)</span>';
+}
+
+function anonNoteBlockHtml(post) {
+  if (!state.member || !post) return '';
+  if (post.note_mine) {
+    return '<div class="anon-note-mine">' + ICON.lock + '<span><b>내가 쓴 글</b>이에요. 이 글로 온 익명 쪽지는 <b>채팅 › 익명 쪽지</b>에서 확인할 수 있어요.</span></div>';
+  }
+  if (post.note_available) {
+    return '<div class="anon-note-block">' +
+      '<button class="btn btn-primary btn-block anon-note-btn" type="button" data-action="anon-note" data-id="' + esc(post.id) + '">' + ICON.chat + '<span>글쓴이에게 익명 쪽지 보내기</span></button>' +
+      '<p class="anon-note-hint">' + ICON.lock + '<span>쪽지에서는 양쪽 모두 <b>익명</b>으로만 보여요. 이름·학번·HOUSE·전화번호는 서로에게 보이지 않아요.</span></p>' +
+    '</div>';
+  }
+  return '<div class="anon-note-block">' +
+    '<button class="btn btn-ghost btn-block anon-note-btn" type="button" disabled>' + ICON.chat + '<span>쪽지 불가 (이전 글)</span></button>' +
+    '<p class="anon-note-hint">' + ICON.lock + '<span>익명 쪽지가 생기기 전에 쓰인 글이에요. 새로 쓴 글·댓글부터 쪽지를 보낼 수 있어요.</span></p>' +
+  '</div>';
+}
+
+function commentHtml(c, postId) {
+  let noteBtn = '';
+  if (state.member && postId) {
+    if (c.note_mine) noteBtn = '<span class="comment-note-chip">내 댓글</span>';
+    else if (c.note_available) noteBtn = '<button class="comment-note-btn" type="button" data-action="anon-note" data-id="' + esc(postId) + '" data-comment="' + esc(c.id) + '" aria-label="댓글 작성자에게 익명 쪽지">' + ICON.chat + '<span>쪽지</span></button>';
+  }
   return '<div class="comment">' +
     '<div class="comment-head"><strong>' + esc(anonName(c)) + '</strong>' + (c.is_anonymous === false ? '<span class="chip-ghost">이름 공개</span>' : '') + sampleTag(c.is_sample) +
-      '<time>' + esc(timeAgo(c.created_at)) + '</time></div>' +
+      '<time>' + esc(timeAgo(c.created_at)) + '</time>' + noteBtn + '</div>' +
     '<p>' + esc(c.body) + '</p>' +
   '</div>';
 }
@@ -4415,7 +4519,7 @@ function renderAnonSheet(post) {
   const liked = state.myAnonLikes.indexOf(post.id) >= 0;
   const comments = (state.anonComments && state.anonComments.postId === post.id) ? state.anonComments.list : [];
   const commentsHtml = comments.length
-    ? comments.map(commentHtml).join('')
+    ? comments.map(function (c) { return commentHtml(c, post.id); }).join('')
     : '<div class="comment-empty">첫 댓글을 남겨 보세요.</div>';
 
   const formHtml = state.member
@@ -4445,6 +4549,7 @@ function renderAnonSheet(post) {
           ICON.heart + '<span>공감 ' + (Number(post.likes) || 0) + '</span></button>' +
         '<span class="anon-count">' + ICON.chat + '<span>댓글 ' + comments.length + '</span></span>' +
       '</div>' +
+      anonNoteBlockHtml(post) +
       '<div class="detail-block"><h4>댓글</h4><div class="comment-list" id="anon-comment-list">' + commentsHtml + '</div>' + formHtml + '</div>' +
       '<div class="detail-actions"><button class="btn btn-ghost" type="button" data-action="close-sheet">닫기</button></div>' +
     '</div>';
@@ -6390,6 +6495,7 @@ const CHAT_SOURCE = {
   meal: { key: 'meal', label: '밥약' },
   group: { key: 'group', label: '그룹' },
   dm: { key: 'dm', label: '1:1 DM' },
+  anon: { key: 'anon', label: '익명 쪽지' },
   post: { key: 'post', label: '조원 찾기' },
   event_board: { key: 'event_board', label: '자유·이벤트' },
   exec_inquiry: { key: 'exec_inquiry', label: '임원진' },
@@ -6400,6 +6506,7 @@ const CHAT_FILTERS = [
   { key: 'meal', label: '밥약' },
   { key: 'group', label: '그룹' },
   { key: 'dm', label: '1:1 DM' },
+  { key: 'anon', label: '익명 쪽지' },
   { key: 'post', label: '조원 찾기' },
   { key: 'event_board', label: '자유·이벤트' },
   { key: 'exec_inquiry', label: '임원진' },
@@ -6413,6 +6520,7 @@ function chatRoomTitle(r) {
   if (r.kind === 'meal') return r.title || r.peer_label || ((r.cafeteria_name || '') + ' ' + (r.meal_slot || '') + ' 같이먹어요').trim();
   if (r.kind === 'group') return r.title || r.peer_label || '그룹 채팅';
   if (r.kind === 'exec_inquiry') return r.peer_label || 'HIDRA 임원진';
+  if (r.kind === 'anon') return r.ref_title || '익명 쪽지';
   return r.peer_label || '1:1 채팅';
 }
 function chatSourceOf(kind) { return CHAT_SOURCE[kind] || CHAT_SOURCE.post; }
@@ -6465,12 +6573,13 @@ function chatRoomRowHtml(r) {
   const isHouse = r.kind === 'house';
   const isGroup = r.kind === 'group';
   const isDesk = r.kind === 'exec_inquiry';
+  const isAnon = r.kind === 'anon';
   const src = chatSourceOf(r.kind);
   const title = chatRoomTitle(r);
   const hm = isHouse ? HOUSE_META[r.house] : null;
   const avatarStyle = hm ? ' style="--house:' + hm.color + ';--house-soft:' + hm.soft + '"' : '';
-  const avatarCls = 'chat-avatar' + (isDesk ? ' desk' : '') + (isHouse ? ' house' : (isGroup ? ' group' : ''));
-  const avatarTxt = isHouse ? esc(HOUSE_SYMBOL[r.house] || 'H') : (isDesk ? ICON.chat : esc(chatInitial(title)));
+  const avatarCls = 'chat-avatar' + (isDesk ? ' desk' : '') + (isHouse ? ' house' : (isGroup ? ' group' : (isAnon ? ' anon' : '')));
+  const avatarTxt = isHouse ? esc(HOUSE_SYMBOL[r.house] || 'H') : (isDesk ? ICON.chat : (isAnon ? '?' : esc(chatInitial(title))));
   const isMeal = r.kind === 'meal';
   const countTxt = (isHouse || isGroup || isMeal || r.kind === 'dm') && Number(r.member_count) > 0
     ? '<span class="chat-row-count">' + Number(r.member_count) + '명</span>' : '';
@@ -6526,7 +6635,7 @@ function viewChat() {
       '<div class="locked-panel anon-lock-panel">' +
         '<div class="locked-icon">' + ICON.chat + '</div>' +
         '<strong>채팅은 로그인한 학회원만 이용할 수 있어요</strong>' +
-        '<p>HOUSE 공식 단톡방 · 그룹 채팅 · 1:1 DM을 학회원들과 바로 나눌 수 있어요.<br><b>전화번호·학번은 서로에게 보이지 않아요.</b></p>' +
+        '<p>HOUSE 공식 단톡방 · 그룹 채팅 · 1:1 DM · 익명 쪽지를 학회원들과 바로 나눌 수 있어요.<br><b>전화번호·학번은 서로에게 보이지 않아요.</b></p>' +
         '<div class="anon-lock-actions"><button class="btn btn-primary btn-block" type="button" data-action="open-auth">로그인 · 학회원 가입</button></div>' +
       '</div>';
   }
@@ -6537,7 +6646,7 @@ function viewChat() {
   }).join('');
   return head +
     '<div class="chip-scroll chat-filter" role="tablist" aria-label="채팅 분류">' + chips + '</div>' +
-    '<p class="chat-privacy">' + ICON.lock + '<span>표시 이름은 <b>{YY}학번 {이름}</b>만 보여요. 전화번호·학번·카톡 ID는 서로에게 보이지 않아요.</span></p>' +
+    '<p class="chat-privacy">' + ICON.lock + '<span>표시 이름은 <b>{YY}학번 {이름}</b>만 보여요. 전화번호·학번·카톡 ID는 서로에게 보이지 않아요. <b>익명 쪽지</b>는 양쪽 모두 <b>익명</b>으로만 표시돼요.</span></p>' +
     '<div id="chat-list-live" data-html="' + esc(chatListHtml()) + '">' + chatListHtml() + '</div>' +
     '<button class="btn btn-soft btn-block chat-exec-btn" type="button" data-action="open-exec-chat">' + ICON.mail + '<span>HIDRA 임원진에게 1:1 문의</span></button>';
 }
@@ -6550,12 +6659,13 @@ function chatRoomPageHtml() {
   const isGroup = kind === 'group';
   const isMeal = kind === 'meal';
   const isDesk = kind === 'exec_inquiry';
+  const isAnon = kind === 'anon';
   const src = room ? chatSourceOf(room.kind) : CHAT_SOURCE.post;
   const title = room ? chatRoomTitle(room) : '채팅';
-  const count = room && Number(room.member_count) > 0 ? '<span class="chat-room-count">' + Number(room.member_count) + '명</span>' : '';
+  const count = room && !isAnon && Number(room.member_count) > 0 ? '<span class="chat-room-count">' + Number(room.member_count) + '명</span>' : '';
   const tag = room
     ? '<span class="chat-src chat-src-' + src.key + '">' + esc(src.label) + '</span>' + count +
-      ((kind === 'post' || kind === 'event_board') && room.ref_title ? '<span class="chat-room-title-ref">' + esc(room.ref_title) + '</span>' : '')
+      (isAnon ? '<span class="chat-room-title-ref">상대 익명</span>' : ((kind === 'post' || kind === 'event_board') && room.ref_title ? '<span class="chat-room-title-ref">' + esc(room.ref_title) + '</span>' : ''))
     : '';
   let notice = '메시지를 불러오는 중…';
   if (room) {
@@ -6563,22 +6673,23 @@ function chatRoomPageHtml() {
     else if (isMeal) notice = '오늘 자정(23:59)에 사라지는 밥약 채팅방이에요 · ' + (room.cafeteria_name || '') + ' ' + (room.meal_slot || '') + ' · 참여 ' + (Number(room.member_count) || 0) + '명. 오늘 안에 만날 사람끼리 이야기해요. 전화번호·학번은 서로에게 보이지 않아요.';
     else if (isGroup) notice = '“' + title + '” 그룹 채팅이에요 · 참여자 ' + (Number(room.member_count) || 0) + '명. 방 제목을 누르면 참여자 목록과 초대·나가기가 있어요.';
     else if (isDesk) notice = 'HIDRA 임원진에게 보내는 1:1 문의 채팅이에요. 임원진이 확인 후 답장해요. 전화번호·학번은 서로에게 보이지 않아요.';
+    else if (isAnon) notice = '익명 쪽지방이에요. 글쓴이·보낸 사람 모두 익명으로만 표시되고 이름·학번·HOUSE·전화번호는 서로에게 보이지 않아요. 매너 있게 대화해 주세요.';
     else if (room.ref_title) notice = '“' + room.ref_title + '” 글에서 연결된 1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.';
     else notice = '1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.';
   }
   return '<div class="chat-room-page">' +
     '<header class="chat-room-head">' +
       '<button class="chat-back-btn" type="button" data-action="chat-back" aria-label="채팅 목록으로 뒤로가기">' + ICON.chevL + '</button>' +
-      '<button class="chat-room-head-main chat-room-head-btn" type="button" data-action="chat-room-info" aria-label="참여자 목록 보기">' +
+      '<button class="chat-room-head-main chat-room-head-btn" type="button" data-action="chat-room-info" aria-label="' + (isAnon ? '익명 쪽지 안내 보기' : '참여자 목록 보기') + '">' +
         '<strong>' + esc(title) + '</strong>' +
-        '<span class="chat-room-head-sub">' + tag + (room ? '<span class="chat-room-more">참여자 ›</span>' : '') + '</span>' +
+        '<span class="chat-room-head-sub">' + tag + (room ? '<span class="chat-room-more">' + (isAnon ? '안내' : '참여자') + ' ›</span>' : '') + '</span>' +
       '</button>' +
     '</header>' +
     '<div class="chat-notice">' + ICON.lock + '<span>' + esc(notice) + '</span></div>' +
     '<div class="chat-thread" id="chat-messages">' + (room ? chatBubblesHtml(cr.messages, 'member') : '<div class="chat-empty">메시지를 불러오는 중…</div>') + '</div>' +
     '<div class="chat-compose">' +
       '<form class="chat-form" data-form="chat-send" data-room-id="' + esc(cr.roomId) + '" autocomplete="off">' +
-        '<textarea id="chat-input" name="body" rows="1" maxlength="1000" placeholder="메시지를 입력하세요 (1,000자까지)" enterkeyhint="send" aria-label="메시지 입력"></textarea>' +
+        '<textarea id="chat-input" name="body" rows="1" maxlength="1000" placeholder="' + (isAnon ? '익명으로 메시지를 입력하세요 (1,000자까지)' : '메시지를 입력하세요 (1,000자까지)') + '" enterkeyhint="send" aria-label="메시지 입력"></textarea>' +
         '<button class="chat-send" type="submit" aria-label="보내기">' + ICON.send + '</button>' +
       '</form>' +
       '<div class="chat-meta"><span id="chat-char-count">0 / 1,000</span><span>Enter 전송 · Shift+Enter 줄바꿈</span></div>' +
@@ -6689,6 +6800,29 @@ async function chatWithPost(postId) {
     return null;
   }
 }
+/* v2.3.7 — 익명 게시판 → 글쓴이/댓글 작성자에게 익명 쪽지 (로그인한 학회원만 · 쪽지방에서 양쪽 모두 '익명') */
+async function anonNoteToPost(postId, commentId) {
+  if (!state.member) {
+    requireMember('익명 쪽지는 로그인한 학회원만 보낼 수 있어요.', { type: 'anon-note', postId: postId, commentId: commentId || '' });
+    return null;
+  }
+  try {
+    const room = await state.store.openAnonNoteRoom(postId, commentId || null);
+    if (room && room.id) { await openChatRoom(room.id); return room; }
+    return null;
+  } catch (err) {
+    const m = String((err && err.message) ? err.message : (err || '')).toLowerCase();
+    if (m.indexOf('note_unavailable') >= 0) { toast('쪽지 불가(이전 글): 익명 쪽지가 생기기 전에 쓰인 글이에요.', 'info'); return null; }
+    if (m.indexOf('self_note') >= 0) { toast('내가 쓴 글·댓글에는 쪽지를 보낼 수 없어요.', 'info'); return null; }
+    if (m.indexOf('invalid_session') >= 0) {
+      requireMember('익명 쪽지는 로그인한 학회원만 보낼 수 있어요.', { type: 'anon-note', postId: postId, commentId: commentId || '' });
+      return null;
+    }
+    toast('익명 쪽지를 열지 못했어요: ' + friendlyError(err), 'error');
+    return null;
+  }
+}
+
 async function chatWithEventPost(postId) {
   if (!state.member) { requireMember('1:1 채팅은 로그인 후 이용할 수 있어요.', { type: 'chat-event-post', postId: postId }); return null; }
   const post = (state.data.eventPosts || []).filter(function (p) { return p.id === postId; })[0];
@@ -6735,6 +6869,8 @@ function friendlyChatError(err) {
   if (low.indexOf('not_group_room') >= 0) return '그룹 채팅방에서만 멤버를 초대할 수 있어요.';
   if (low.indexOf('meal_room_expired') >= 0) return '오늘 밥약 채팅방은 자정에 사라졌어요. 오늘의 밥약 방을 다시 열어 보세요.';
   if (low.indexOf('invalid_cafeteria') >= 0 || low.indexOf('invalid_meal_slot') >= 0) return '밥약 방 정보가 올바르지 않아요.';
+  if (low.indexOf('note_unavailable') >= 0) return '쪽지 불가(이전 글): 익명 쪽지가 생기기 전에 쓰인 글이에요.';
+  if (low.indexOf('self_note') >= 0) return '내가 쓴 글·댓글에는 쪽지를 보낼 수 없어요.';
   if (low.indexOf('forbidden') >= 0) return '이 채팅방에 접근할 수 없어요.';
   return friendlyError(err);
 }
@@ -6904,6 +7040,9 @@ function chatInfoBodyHtml() {
   const st = chatInfoState;
   if (!st) return '';
   const room = st.room || {};
+  if (room.kind === 'anon') {
+    return '<div class="chat-info-note">' + ICON.lock + '<span>익명 쪽지방이에요. 양쪽 모두 <b>익명</b>으로만 표시되고 이름·학번·HOUSE·전공·전화번호는 서로에게 보이지 않아요.</span></div>';
+  }
   if (!st.members) return '<div class="chat-info-loading">참여자를 불러오는 중…</div>';
   if (!st.members.length) return '<div class="chat-info-loading">' + esc(st.error || '참여자가 없어요.') + '</div>';
   const rows = st.members.map(function (m) {
@@ -6933,14 +7072,15 @@ async function openChatRoomInfo() {
   const cr = state.chatRoom;
   const room = cr && cr.room;
   if (!room) return;
-  chatInfoState = { roomId: room.id, room: room, members: null, error: '' };
+  chatInfoState = { roomId: room.id, room: room, members: room.kind === 'anon' ? [{ id: null, label: '익명', house: '', role_badge: '', year_tag: '', is_me: false }] : null, error: '' };
   openSheet({
-    eyebrow: 'PARTICIPANTS',
-    title: chatRoomTitle(room) + (Number(room.member_count) ? ' · ' + Number(room.member_count) + '명' : ''),
-    label: '참여자 목록',
+    eyebrow: room.kind === 'anon' ? 'ANONYMOUS NOTE' : 'PARTICIPANTS',
+    title: room.kind === 'anon' ? '익명 쪽지 안내' : (chatRoomTitle(room) + (Number(room.member_count) ? ' · ' + Number(room.member_count) + '명' : '')),
+    label: room.kind === 'anon' ? '익명 쪽지 안내' : '참여자 목록',
     bodyHtml: '<div class="chat-info" id="chat-info-body">' + chatInfoBodyHtml() + '</div>',
   });
   const st = chatInfoState;
+  if (room.kind === 'anon') return;
   try {
     const list = await state.store.listChatRoomMembers(st.roomId);
     if (chatInfoState !== st) return;
@@ -7449,6 +7589,7 @@ function runPending(pending) {
   else if (pending.type === 'rsvp') toggleRsvp(pending.eventId);
   else if (pending.type === 'anon-form') openAnonFormSheet();
   else if (pending.type === 'anon') openAnonSheet(pending.postId);
+  else if (pending.type === 'anon-note') anonNoteToPost(pending.postId, pending.commentId || '');
   else if (pending.type === 'detail') openDetailSheet(pending.postId);
   else if (pending.type === 'inquiry') scrollToId('inquiry-section');
   else if (pending.type === 'meetup-join') joinMeetupFlow(pending.meetupId);
@@ -7562,12 +7703,14 @@ function openDetailSheet(postId) {
     actionBtn = '<button class="btn btn-primary" type="button" data-action="apply-post" data-id="' + esc(post.id) + '">지원하기</button>';
   }
 
-  /* v2.3.0 — 1:1 채팅 (전화번호 비공개 · 작성자 미연결 예시 글은 안내만) */
+  /* v2.3.7 — 1:1 채팅 강조: 모집 상세 하단에 큰 주 버튼 (전화번호 비공개 · 작성자 미연결 예시 글은 안내만) */
   const ownerId = postOwnerId(post);
   const chatBlock = mine ? '' :
     '<div class="detail-chat-block">' +
-      '<button class="btn ' + (ownerId ? 'btn-soft' : 'btn-ghost') + ' btn-block" type="button" data-action="chat-post" data-id="' + esc(post.id) + '">' + ICON.chat + '<span>' + (ownerId ? (myApp ? '1:1 채팅 열기' : '1:1 채팅') : '1:1 채팅') + '</span></button>' +
-      '<p class="form-hint" style="margin:6px 2px 0">' + (ownerId ? '앱 안 1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.' : '작성자 미연결(예시 글)이라 1:1 채팅을 열 수 없어요.') + '</p>' +
+      (ownerId
+        ? '<button class="btn btn-primary btn-block chat-cta-btn" type="button" data-action="chat-post" data-id="' + esc(post.id) + '"><span>💬 작성자와 1:1 채팅하기</span></button>'
+        : '<button class="btn btn-ghost btn-block chat-cta-btn" type="button" disabled><span>💬 작성자와 1:1 채팅하기 (미연결)</span></button>') +
+      '<p class="chat-cta-hint">' + ICON.lock + '<span>' + (ownerId ? '앱 안 1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.' : '작성자 미연결(예시 글)이라 1:1 채팅을 열 수 없어요.') + '</span></p>' +
     '</div>';
 
   const bodyHtml = '' +
@@ -7630,7 +7773,7 @@ function openApplySheet(postId) {
     eyebrow: '지원하기',
     title: '팀원 지원서',
     bodyHtml: '' +
-      '<p class="form-hint" style="margin-top:6px"><b>' + esc(post.title) + '</b> 팀에 지원합니다. 연락처는 회원 모드에서만 모집자에게 보여요.</p>' +
+      '<p class="form-hint" style="margin-top:6px"><b>' + esc(post.title) + '</b> 팀에 지원합니다. 지원 후에는 앱 안 <b>1:1 채팅</b>으로 작성자와 바로 대화할 수 있어요.</p>' +
       '<form data-form="apply" data-post-id="' + esc(post.id) + '">' +
         '<label class="field"><span>지원 분야 <b>*</b></span><select name="role">' + roleOptions + '</select></label>' +
         '<div class="field-row">' +
@@ -7638,7 +7781,8 @@ function openApplySheet(postId) {
           '<label class="field"><span>학번</span><input name="student_id" maxlength="16" inputmode="numeric" placeholder="2027xxxx" value="' + esc(state.profile.student_id || '') + '"></label>' +
         '</div>' +
         '<label class="field"><span>한 줄 소개 <b>*</b></span><textarea name="intro" maxlength="300" rows="3" placeholder="관심 분야, 할 수 있는 것, 함께 하고 싶은 이야기를 적어 주세요." required></textarea></label>' +
-        '<label class="field"><span>연락처 (오픈채팅·연락처) <b>*</b></span><input name="contact" maxlength="120" placeholder="카카오톡 오픈채팅 링크 또는 연락처" required></label>' +
+        '<label class="field"><span>연락처 (선택)</span><input name="contact" maxlength="120" placeholder="카카오톡 오픈채팅 링크 또는 연락처 (비워도 돼요)"></label>' +
+        '<p class="form-hint" style="margin:-2px 2px 8px">앱 안 <b>1:1 채팅</b>으로도 바로 연락할 수 있어요. 연락처를 비워도 지원할 수 있어요.</p>' +
         '<label class="switch-row"><input type="checkbox" name="notify" checked><span class="switch-ui" aria-hidden="true"></span>' +
           '<span>결과 알림 받기<small>수락·거절 결과를 알려 달라고 표시해요.</small></span></label>' +
         '<label class="switch-row"><input type="checkbox" name="show_phone"' + (state.profile.show_phone ? ' checked' : '') + '><span class="switch-ui" aria-hidden="true"></span>' +
@@ -7700,6 +7844,23 @@ function openPostFormSheet(prefill) {
         '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">모집글 올리기</button></div>' +
       '</form>',
   });
+}
+
+/* v2.3.7 — 지원 완료 안내 시트: 바로 작성자와 1:1 채팅을 시작할 수 있는 큰 버튼 */
+function openApplyDoneSheet(post, canChat) {
+  if (!post) return;
+  const bodyHtml = '' +
+    '<div class="apply-done">' +
+      '<div class="apply-done-ic" aria-hidden="true">' + ICON.check + '</div>' +
+      '<strong class="apply-done-title">지원서를 보냈어요!</strong>' +
+      '<p class="apply-done-desc"><b>' + esc(post.title) + '</b> 팀에 지원서가 전달됐어요. 모집자에게 알림이 가요.</p>' +
+      (canChat
+        ? '<button class="btn btn-primary btn-block chat-cta-btn apply-done-chat" type="button" data-action="chat-post" data-id="' + esc(post.id) + '"><span>💬 작성자에게 1:1 채팅 보내기</span></button>' +
+          '<p class="chat-cta-hint">' + ICON.lock + '<span>앱 안 1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.</span></p>'
+        : '<p class="chat-cta-hint">' + ICON.lock + '<span>작성자 미연결(예시 글)이라 1:1 채팅을 열 수 없어요.</span></p>') +
+      '<div class="detail-actions"><button class="btn btn-ghost" type="button" data-action="close-sheet">닫기</button></div>' +
+    '</div>';
+  openSheet({ eyebrow: '지원 완료', title: '지원서를 보냈어요', bodyHtml: bodyHtml });
 }
 
 /* ---------- 프로필 · 학회원증 정보 시트 (v2.0 — 이름·학번·전화번호·기수는 명부 연동 읽기 전용) ---------- */
@@ -7901,7 +8062,7 @@ function openAnonFormSheet() {
     eyebrow: 'ANONYMOUS',
     title: '익명 글쓰기',
     bodyHtml: '' +
-      '<p class="anon-rule" style="margin-top:4px">' + ICON.mask + '<span>이름·학번은 저장되지 않아요. 작성자 태그는 글마다 자동으로 붙어요.</span></p>' +
+      '<p class="anon-rule" style="margin-top:4px">' + ICON.mask + '<span>이름·학번은 글에 표시되지 않아요. \'익명 쪽지\' 연결 키만 비공개 내부 테이블에 분리 저장돼요. 작성자 태그는 글마다 자동으로 붙어요.</span></p>' +
       '<form data-form="anon">' +
         '<div class="field"><span>분류 <b>*</b></span><div class="chip-wrap">' + ANON_CATS.map(function (c, i) {
           return '<label class="chip-check"><input type="radio" name="category" value="' + esc(c) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(c) + '</span></label>';
@@ -8083,7 +8244,7 @@ async function handleApplySubmit(form) {
   if (!data.role) { showFormError(form, '지원 분야를 선택해 주세요.'); return; }
   if (data.name.length < 1) { showFormError(form, '이름을 적어 주세요.'); return; }
   if (data.intro.length < 2) { showFormError(form, '한 줄 소개를 적어 주세요.'); return; }
-  if (data.contact_info.length < 2) { showFormError(form, '연락처를 적어 주세요.'); return; }
+  /* v2.3.7 — 연락처는 선택 입력 (앱 안 1:1 채팅으로 바로 연락할 수 있어요) */
   const btn = form.querySelector('button[type="submit"]');
   setBusy(btn, true, '보내는 중…');
   try {
@@ -8093,12 +8254,11 @@ async function handleApplySubmit(form) {
     await loadAll();
     render();
     toast('지원서를 보냈어요! 모집자에게 알림이 전달돼요.', 'success');
-    /* v2.3.0 — 지원 직후 모집자와 1:1 채팅방 자동으로 열기 (작성자 미연결 예시 글이면 생략) */
+    /* v2.3.7 — 지원 직후 완료 안내 시트에 "💬 작성자에게 1:1 채팅 보내기" 버튼 (작성자 미연결 예시 글이면 안내만) */
     const appliedPost = findPost(postId);
     const appliedOwner = postOwnerId(appliedPost);
-    if (appliedPost && appliedOwner && appliedOwner !== (state.memberObj && state.memberObj.id)) {
-      try { await chatWithPost(postId); } catch (e2) { /* 채팅방 열기 실패는 지원 완료를 막지 않음 */ }
-    }
+    const canChat = !!(appliedPost && appliedOwner && appliedOwner !== (state.memberObj && state.memberObj.id));
+    openApplyDoneSheet(appliedPost, canChat);
   } catch (e) {
     setBusy(btn, false);
     showFormError(form, friendlyError(e));
@@ -8537,6 +8697,7 @@ async function handleAction(action, el) {
   if (action === 'open-anon-form') { requireMember('익명 글쓰기는 회원 모드에서 가능해요.', { type: 'anon-form' }); return; }
   if (action === 'toggle-anon-like') { await toggleAnonLike(id); return; }
   if (action === 'hide-anon') { hideAnon(id); return; }
+  if (action === 'anon-note') { await anonNoteToPost(id, el.dataset.comment || ''); return; }
 
   /* 프로필 */
   if (action === 'flip-card') { toggleFlip(); return; }
