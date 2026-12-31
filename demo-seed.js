@@ -34,6 +34,20 @@ export const DEMO_SANDBOX_ACCOUNTS = [
   },
 ];
 
+/* v2.3.2 — 채팅용 가상 학회원 10명 (ALPHA/DELTA/SIGMA 고르게 · 전화번호 없음 · 가상 학번은 표시용 {YY}학번 계산에만 사용) */
+export const DEMO_CHAT_MEMBERS = [
+  { id: 'demo-chat-m-01', student_id: '2026000011', name: '서지우(예시)', house: 'ALPHA', dept: '기획부', role: 'member', exec_tier: 'staff', is_owner: false },
+  { id: 'demo-chat-m-02', student_id: '2026000012', name: '한예린(예시)', house: 'ALPHA', dept: '홍보부', role: 'member', exec_tier: 'staff', is_owner: false },
+  { id: 'demo-chat-m-03', student_id: '2025000013', name: '오세훈(예시)', house: 'ALPHA', dept: '총무부', role: 'member', exec_tier: 'staff', is_owner: false },
+  { id: 'demo-chat-m-04', student_id: '2027000014', name: '노아린(예시)', house: 'ALPHA', dept: '일반 회원', role: 'member', exec_tier: 'staff', is_owner: false },
+  { id: 'demo-chat-m-05', student_id: '2026000015', name: '문하준(예시)', house: 'DELTA', dept: '기획부', role: 'member', exec_tier: 'staff', is_owner: false },
+  { id: 'demo-chat-m-06', student_id: '2026000016', name: '배수빈(예시)', house: 'DELTA', dept: '홍보부', role: 'member', exec_tier: 'staff', is_owner: false },
+  { id: 'demo-chat-m-07', student_id: '2025000017', name: '임채원(예시)', house: 'DELTA', dept: '총무부', role: 'member', exec_tier: 'staff', is_owner: false },
+  { id: 'demo-chat-m-08', student_id: '2026000018', name: '강민서(예시)', house: 'SIGMA', dept: '기획부', role: 'member', exec_tier: 'staff', is_owner: false },
+  { id: 'demo-chat-m-09', student_id: '2026000019', name: '윤태오(예시)', house: 'SIGMA', dept: '홍보부', role: 'member', exec_tier: 'staff', is_owner: false },
+  { id: 'demo-chat-m-10', student_id: '2025000020', name: '정하람(예시)', house: 'SIGMA', dept: '기획부', role: 'executive', exec_tier: 'lead', is_owner: false },
+];
+
 export const DEMO_SANDBOX_EVENT_SCHEDULED_ID = 'demo-sb-ev-scheduled';
 export const DEMO_SANDBOX_EVENT_NOW_ID = 'demo-sb-ev-now';
 
@@ -92,6 +106,20 @@ export async function seedDemoSandbox(ctx) {
         created_by: '데모 샌드박스', created_at: m.created_at || iso(now - 48 * HOUR), updated_at: iso(now),
       });
       rosterChanged = true;
+    }
+  }
+  /* ---------- 1-b) v2.3.2 채팅용 가상 학회원 10명 (ALPHA 4 · DELTA 3 · SIGMA 3) ---------- */
+  for (let i = 0; i < DEMO_CHAT_MEMBERS.length; i++) {
+    const v = DEMO_CHAT_MEMBERS[i];
+    if (!members.some(function (x) { return x && (x.id === v.id || String(x.student_id || '') === v.student_id); })) {
+      members.push({
+        id: v.id, phone: '', password_hash: '', password_salt: '',
+        name: v.name, student_id: v.student_id, dept: v.dept, house: v.house,
+        role: v.role, is_owner: !!v.is_owner, exec_tier: v.exec_tier,
+        show_phone: false, password_reset_required: false,
+        created_at: iso(now - 40 * HOUR), updated_at: iso(now - 40 * HOUR),
+      });
+      membersChanged = true;
     }
   }
   if (membersChanged) lsSet(LS.members, members);
@@ -184,6 +212,50 @@ export async function seedDemoSandbox(ctx) {
       last_message_at: iso(now - 55 * MIN), created_at: iso(now - 1 * HOUR),
     }); roomsChanged = true;
   }
+  /* ---------- 3-b) v2.3.2 HOUSE 공식 단톡방 3개 · 그룹 채팅 1개 · 1:1 DM 1개 ---------- */
+  const roomMembers = lsGet(LS.chatRoomMembers) || [];
+  let rmChanged = false;
+  const hasRM = function (rid, mid) { return roomMembers.some(function (x) { return x && x.room_id === rid && x.member_id === mid; }); };
+  const HOUSE_SEED = [
+    { id: 'demo-sb-room-house-alpha', house: 'ALPHA', title: 'ALPHA 공식 단톡방', last: '이번 주 금요일 7시 ALPHA 모임 있어요! 다들 시간 되죠?', lastAt: iso(now - 40 * MIN) },
+    { id: 'demo-sb-room-house-delta', house: 'DELTA', title: 'DELTA 공식 단톡방', last: '족보 정리한 거 공유했습니다. 확인해 보세요 :)', lastAt: iso(now - 5 * HOUR) },
+    { id: 'demo-sb-room-house-sigma', house: 'SIGMA', title: 'SIGMA 공식 단톡방', last: '다음 주 스터디 시간 투표 올려둘게요!', lastAt: iso(now - 20 * HOUR) },
+  ];
+  HOUSE_SEED.forEach(function (h) {
+    if (!hasRoom(h.id)) {
+      rooms.push({
+        id: h.id, kind: 'house', house: h.house, title: h.title, ref_id: null, ref_title: h.title,
+        created_by: null, member_a_id: null, member_b_id: null,
+        last_message_text: h.last, last_message_at: h.lastAt, created_at: iso(now - 3 * DAY),
+      });
+      roomsChanged = true;
+    }
+  });
+  if (!hasRoom('demo-sb-room-group')) {
+    rooms.push({
+      id: 'demo-sb-room-group', kind: 'group', house: null, title: '스터디·캡스톤 팀', ref_id: null, ref_title: '스터디·캡스톤 팀',
+      created_by: GUEST_ID, member_a_id: null, member_b_id: null,
+      last_message_text: '금요일 저녁 8시에 온라인으로 1차 모임할까요?',
+      last_message_at: iso(now - 2 * HOUR), created_at: iso(now - 2 * DAY),
+    });
+    roomsChanged = true;
+  }
+  if (!hasRoom('demo-sb-room-dm')) {
+    rooms.push({
+      id: 'demo-sb-room-dm', kind: 'dm', house: null, title: '', ref_id: null, ref_title: '',
+      created_by: GUEST_ID, member_a_id: GUEST_ID, member_b_id: 'demo-chat-m-01',
+      last_message_text: '네! 자료 정리되면 여기로 보내 드릴게요',
+      last_message_at: iso(now - 12 * MIN), created_at: iso(now - 1 * DAY),
+    });
+    roomsChanged = true;
+  }
+  [GUEST_ID, 'demo-chat-m-01', 'demo-chat-m-05', 'demo-chat-m-08', 'demo-sb-owner', 'demo-sb-exec'].forEach(function (mid) {
+    if (!hasRM('demo-sb-room-group', mid)) {
+      roomMembers.push({ room_id: 'demo-sb-room-group', member_id: mid, joined_at: iso(now - 2 * DAY) });
+      rmChanged = true;
+    }
+  });
+
   const seedMsgs = [
     { id: 'demo-sb-msg-1', room_id: 'demo-sb-room-post', sender_id: 'demo-member-0001', sender_is_exec_desk: false, sender_label: '25학번 김도윤(예시)', body: '안녕하세요! 데모 모집글 보고 연락드려요 :)', created_at: iso(now - 25 * MIN) },
     { id: 'demo-sb-msg-2', room_id: 'demo-sb-room-post', sender_id: 'demo-member-0001', sender_is_exec_desk: false, sender_label: '25학번 김도윤(예시)', body: '토요일 오후 3시에 통화 가능하실까요?', created_at: iso(now - 6 * MIN) },
@@ -191,17 +263,37 @@ export async function seedDemoSandbox(ctx) {
     { id: 'demo-sb-msg-4', room_id: 'demo-sb-room-event', sender_id: 'demo-member-0003', sender_is_exec_desk: false, sender_label: '25학번 박지훈(예시)', body: '좋아요! 그럼 자료 정리해서 올려둘게요 :)', created_at: iso(now - 22 * HOUR) },
     { id: 'demo-sb-msg-5', room_id: 'demo-sb-room-exec', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '27학번 게스트', body: '안녕하세요! 27-1 신환회 참가 관련해서 여쭤보고 싶어요.', created_at: iso(now - 1 * HOUR) },
     { id: 'demo-sb-msg-6', room_id: 'demo-sb-room-exec', sender_id: 'demo-sb-owner', sender_is_exec_desk: true, sender_label: 'HIDRA 임원진', body: '안녕하세요! 신환회 참가 신청은 행사판에서 정시에 열려요 :)', created_at: iso(now - 55 * MIN) },
+    /* v2.3.2 HOUSE 공식 단톡방 3개 */
+    { id: 'demo-sb-msg-ha1', room_id: 'demo-sb-room-house-alpha', sender_id: 'demo-chat-m-01', sender_is_exec_desk: false, sender_label: '26학번 서지우(예시)', body: 'ALPHA 공식 단톡방 열렸어요! 반갑습니다 :)', created_at: iso(now - 3 * HOUR) },
+    { id: 'demo-sb-msg-ha2', room_id: 'demo-sb-room-house-alpha', sender_id: 'demo-chat-m-02', sender_is_exec_desk: false, sender_label: '26학번 한예린(예시)', body: '이번 주 금요일 7시 ALPHA 모임 있어요! 다들 시간 되죠?', created_at: iso(now - 40 * MIN) },
+    { id: 'demo-sb-msg-hd1', room_id: 'demo-sb-room-house-delta', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '26학번 문하준(예시)', body: 'DELTA 공식 단톡방 열렸어요. 반갑습니다!', created_at: iso(now - 8 * HOUR) },
+    { id: 'demo-sb-msg-hd2', room_id: 'demo-sb-room-house-delta', sender_id: 'demo-chat-m-06', sender_is_exec_desk: false, sender_label: '26학번 배수빈(예시)', body: '족보 정리한 거 공유했습니다. 확인해 보세요 :)', created_at: iso(now - 5 * HOUR) },
+    { id: 'demo-sb-msg-hs1', room_id: 'demo-sb-room-house-sigma', sender_id: 'demo-chat-m-08', sender_is_exec_desk: false, sender_label: '26학번 강민서(예시)', body: 'SIGMA 첫 인사입니다! 이번 학기 많이 친해져요', created_at: iso(now - 1 * DAY) },
+    { id: 'demo-sb-msg-hs2', room_id: 'demo-sb-room-house-sigma', sender_id: 'demo-chat-m-10', sender_is_exec_desk: false, sender_label: '25학번 정하람(예시)', body: '다음 주 스터디 시간 투표 올려둘게요!', created_at: iso(now - 20 * HOUR) },
+    /* v2.3.2 시드 그룹 채팅 1개 */
+    { id: 'demo-sb-msg-g1', room_id: 'demo-sb-room-group', sender_id: 'demo-chat-m-01', sender_is_exec_desk: false, sender_label: '26학번 서지우(예시)', body: '스터디·캡스톤 팀 채팅방입니다! 주제 정리해 둘게요', created_at: iso(now - 1 * DAY) },
+    { id: 'demo-sb-msg-g2', room_id: 'demo-sb-room-group', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '26학번 문하준(예시)', body: '캡스톤 주제는 AI 가속기로 하면 좋을 것 같아요', created_at: iso(now - 6 * HOUR) },
+    { id: 'demo-sb-msg-g3', room_id: 'demo-sb-room-group', sender_id: 'demo-chat-m-08', sender_is_exec_desk: false, sender_label: '26학번 강민서(예시)', body: '금요일 저녁 8시에 온라인으로 1차 모임할까요?', created_at: iso(now - 2 * HOUR) },
+    /* v2.3.2 시드 1:1 DM 1개 */
+    { id: 'demo-sb-msg-d1', room_id: 'demo-sb-room-dm', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '27학번 게스트', body: '안녕하세요! 1:1 DM 테스트예요', created_at: iso(now - 30 * MIN) },
+    { id: 'demo-sb-msg-d2', room_id: 'demo-sb-room-dm', sender_id: 'demo-chat-m-01', sender_is_exec_desk: false, sender_label: '26학번 서지우(예시)', body: '네! 자료 정리되면 여기로 보내 드릴게요', created_at: iso(now - 12 * MIN) },
   ];
   seedMsgs.forEach(function (m) { if (!hasMsg(m.id)) { msgs.push(m); msgsChanged = true; } });
   const seedReads = [
     { room_id: 'demo-sb-room-post', member_id: GUEST_ID, last_read_at: iso(now - 30 * MIN) },
     { room_id: 'demo-sb-room-event', member_id: GUEST_ID, last_read_at: iso(now - 1 * HOUR) },
     { room_id: 'demo-sb-room-exec', member_id: GUEST_ID, last_read_at: iso(now - 1 * HOUR) },
+    { room_id: 'demo-sb-room-house-alpha', member_id: GUEST_ID, last_read_at: iso(now - 45 * MIN) },
+    { room_id: 'demo-sb-room-house-delta', member_id: GUEST_ID, last_read_at: iso(now - 6 * HOUR) },
+    { room_id: 'demo-sb-room-house-sigma', member_id: GUEST_ID, last_read_at: iso(now - 21 * HOUR) },
+    { room_id: 'demo-sb-room-group', member_id: GUEST_ID, last_read_at: iso(now - 3 * HOUR) },
+    { room_id: 'demo-sb-room-dm', member_id: GUEST_ID, last_read_at: iso(now - 20 * MIN) },
   ];
   seedReads.forEach(function (r) { if (!hasRead(r.room_id, r.member_id)) { reads.push(r); readsChanged = true; } });
   if (roomsChanged) lsSet(LS.chatRooms, rooms);
   if (msgsChanged) lsSet(LS.chatMessages, msgs);
   if (readsChanged) lsSet(LS.chatReads, reads);
+  if (rmChanged) lsSet(LS.chatRoomMembers, roomMembers);
 
   /* ---------- 4) 행사: 예약 오픈(+5분 카운트다운) 1건 + 바로 열림 1건 ---------- */
   const events = lsGet(LS.events) || [];

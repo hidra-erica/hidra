@@ -15,10 +15,10 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=231&r=2';
-import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=231&r=2';
+import { CONFIG } from './config.js?v=232';
+import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=232';
 
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.3.2';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -378,6 +378,7 @@ const LS = {
   roster: LS_PREFIX + '_roster_v1',
   execCodes: LS_PREFIX + '_exec_invite_codes_v1',
   chatRooms: LS_PREFIX + '_chat_rooms_v1',
+  chatRoomMembers: LS_PREFIX + '_chat_room_members_v1',
   chatMessages: LS_PREFIX + '_chat_messages_v1',
   chatReads: LS_PREFIX + '_chat_reads_v1',
 };
@@ -476,6 +477,7 @@ class AdminDemoStore {
     if (localStorage.getItem(LS.eventBoardPosts) === null) this.write(LS.eventBoardPosts, []);
     if (localStorage.getItem(LS.eventBoardContacts) === null) this.write(LS.eventBoardContacts, {});
     if (localStorage.getItem(LS.chatRooms) === null) this.write(LS.chatRooms, []);
+    if (localStorage.getItem(LS.chatRoomMembers) === null) this.write(LS.chatRoomMembers, []);
     if (localStorage.getItem(LS.chatMessages) === null) this.write(LS.chatMessages, []);
     if (localStorage.getItem(LS.chatReads) === null) this.write(LS.chatReads, []);
     if (localStorage.getItem(LS.stampCodes) === null) {
@@ -2007,7 +2009,7 @@ function ensureDemoAdminBar() {
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="exec">임원진</button>' +
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="owner">회장단(대표)</button>' +
     '</div>' +
-    '<a class="demo-role-link" href="./demo.html?v=231">일반 앱 ↗</a>';
+    '<a class="demo-role-link" href="./demo.html?v=232">일반 앱 ↗</a>';
   document.body.appendChild(bar);
 }
 function updateDemoAdminBar() {

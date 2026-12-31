@@ -2508,3 +2508,83 @@ body.demo-sandbox.chat-room-open .view { padding: 0 !important; }
 body.demo-sandbox.chat-room-open .demo-role-bar { display: none; }
 body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
 [data-theme="dark"] .demo-role-bar { background: #060D1F; }
+
+/* ============================================================
+   v2.3.2 · HOUSE 공식 단톡방 · 그룹 채팅 · 1:1 DM · + 새 채팅
+============================================================ */
+.chat-new-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 12px; border-radius: 11px; font-size: 12.5px; font-weight: 800; white-space: nowrap; }
+.chat-new-btn .ic { width: 15px; height: 15px; stroke-width: 2.3; }
+.chat-house-pill { height: 18px; padding: 0 6px; font-size: 9.5px; letter-spacing: .03em; }
+.chat-row-count { flex: none; font-size: 10px; font-weight: 700; color: var(--ink-3); }
+.chat-src-house { background: #0B1B44; color: #F3DD96; }
+.chat-src-group { background: #E2F2EB; color: #165345; }
+.chat-src-dm { background: #EEF1F8; color: #2B3547; }
+.chat-avatar.house { background: var(--house, #1E4FA3); color: #FFFFFF; font-weight: 900; font-size: 18px; }
+.chat-avatar.group { background: linear-gradient(145deg, #2B3547, #4E5968); font-weight: 800; }
+.chat-avatar.sm { width: 34px; height: 34px; font-size: 13px; border-radius: 12px; }
+.chat-avatar.me { background: linear-gradient(145deg, #D4AF37, #B8922A); color: #0B1B44; }
+.chat-room-head-btn { appearance: none; border: 0; background: transparent; padding: 3px 5px; margin: -3px -5px; border-radius: 12px; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.chat-room-head-btn:active { background: var(--surface-2); }
+.chat-room-count { flex: none; display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); font-size: 10.5px; font-weight: 800; }
+.chat-room-more { flex: none; margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--ink-3); white-space: nowrap; }
+
+/* + 새 채팅 학회원 선택 시트 */
+.chat-picker { display: flex; flex-direction: column; gap: 10px; padding-bottom: 6px; }
+.chat-picker-search { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 13px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink-3); }
+.chat-picker-search .ic { width: 17px; height: 17px; flex: none; }
+.chat-picker-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; color: var(--ink); }
+.chat-picker-list { display: flex; flex-direction: column; gap: 2px; max-height: 42dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0 -6px; padding: 0 6px; }
+.chat-pick-row { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 6px; border-radius: 12px; cursor: pointer; }
+.chat-pick-row.on { background: #EEF4FF; }
+.chat-pick-box { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.chat-pick-check { flex: none; width: 22px; height: 22px; border-radius: 7px; border: 1.5px solid #C3CBD8; display: grid; place-items: center; color: transparent; background: var(--surface); }
+.chat-pick-check .ic { width: 14px; height: 14px; stroke-width: 2.6; }
+.chat-pick-box:checked + .chat-pick-check { background: var(--cobalt); border-color: var(--cobalt); color: #FFFFFF; }
+.chat-pick-box:focus-visible + .chat-pick-check { box-shadow: 0 0 0 3px rgba(30, 79, 163, .25); }
+.chat-pick-main { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.chat-pick-main strong { font-size: 14px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-pick-meta { flex: none; display: inline-flex; align-items: center; gap: 5px; }
+.role-badge { flex: none; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 6px; background: var(--navy); color: var(--gold-soft); font-size: 9.5px; font-weight: 800; letter-spacing: .01em; }
+.chat-picker-empty { padding: 26px 8px; text-align: center; font-size: 12.5px; color: var(--ink-3); }
+.chat-picker-foot { position: sticky; bottom: 0; background: var(--surface); padding-top: 6px; }
+.chat-group-field { display: block; margin-bottom: 8px; }
+.chat-group-field span { display: block; margin: 0 2px 5px; font-size: 11.5px; font-weight: 800; color: var(--ink-2); }
+.chat-group-field em { font-style: normal; font-weight: 600; color: var(--ink-3); }
+.chat-group-field input { width: 100%; height: 44px; padding: 0 13px; border-radius: 13px; border: 1px solid var(--line); background: var(--surface-2); font: inherit; font-size: 14px; font-weight: 700; color: var(--ink); }
+.chat-group-field input:focus { outline: 0; border-color: var(--cobalt); box-shadow: 0 0 0 4px rgba(30, 79, 163, .14); background: var(--surface); }
+.chat-picker-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.chat-picker-count { font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.chat-picker-submit { min-height: 42px; padding: 0 16px; border-radius: 13px; white-space: nowrap; font-size: 13px; font-weight: 800; }
+
+/* 참여자 목록 시트 */
+.chat-info { display: flex; flex-direction: column; gap: 10px; }
+.chat-info-list { display: flex; flex-direction: column; }
+.chat-info-row { display: flex; align-items: center; gap: 11px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+.chat-info-row:last-child { border-bottom: 0; }
+.chat-info-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.chat-info-main strong { font-size: 13.5px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-info-main em { font-style: normal; font-size: 10px; font-weight: 800; color: var(--cobalt); margin-left: 3px; }
+.chat-info-meta { display: inline-flex; align-items: center; gap: 5px; }
+.chat-info-actions { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.chat-info-note { display: flex; gap: 6px; margin: 2px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 11.5px; line-height: 1.5; color: var(--ink-2); }
+.chat-info-note .ic { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.chat-info-loading { padding: 24px 6px; text-align: center; font-size: 12.5px; color: var(--ink-3); }
+
+/* 다크 모드 */
+[data-theme="dark"] .chat-src-house { background: #1E4FA3; color: #F3DD96; }
+[data-theme="dark"] .chat-src-group { background: #123B31; color: #6FE0B4; }
+[data-theme="dark"] .chat-src-dm { background: #1C2942; color: #C9D8F0; }
+[data-theme="dark"] .chat-room-count { background: #1A2740; color: #B3C0D6; }
+[data-theme="dark"] .chat-picker-search { background: #0F172A; border-color: #2A3D61; }
+[data-theme="dark"] .chat-picker-search input { color: #EDF2FB; }
+[data-theme="dark"] .chat-pick-row.on { background: #14233F; }
+[data-theme="dark"] .chat-pick-check { background: #0F172A; border-color: #3A4F78; }
+[data-theme="dark"] .chat-pick-main strong, [data-theme="dark"] .chat-info-main strong { color: #EDF2FB; }
+[data-theme="dark"] .chat-picker-foot { background: #121C30; }
+[data-theme="dark"] .chat-picker-bar { border-top-color: #23324D; }
+[data-theme="dark"] .chat-group-field input { background: #0F172A; border-color: #2A3D61; color: #EDF2FB; }
+[data-theme="dark"] .chat-info-row { border-bottom-color: #23324D; }
+[data-theme="dark"] .chat-info-note { background: #16264A; color: #A9C6FF; }
+[data-theme="dark"] .chat-room-head-btn:active { background: #1A2740; }
+[data-theme="dark"] .role-badge { background: #1E4FA3; color: #F3DD96; }
+[data-theme="dark"] .chat-info-main em { color: #8FB8FF; }

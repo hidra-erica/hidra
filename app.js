@@ -11,10 +11,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=231&r=2';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=231&r=2';
+import { CONFIG } from './config.js?v=232';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=232';
 
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.3.2';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -500,6 +500,7 @@ const LS = {
   chatRooms: LS_PREFIX + '_chat_rooms_v1',
   chatMessages: LS_PREFIX + '_chat_messages_v1',
   chatReads: LS_PREFIX + '_chat_reads_v1',
+  chatRoomMembers: LS_PREFIX + '_chat_room_members_v1',
 };
 const SESSION_DAYS = 365;
 
@@ -906,6 +907,7 @@ class DemoStore {
     if (localStorage.getItem(LS.chatRooms) === null) this.write(LS.chatRooms, []);
     if (localStorage.getItem(LS.chatMessages) === null) this.write(LS.chatMessages, []);
     if (localStorage.getItem(LS.chatReads) === null) this.write(LS.chatReads, []);
+    if (localStorage.getItem(LS.chatRoomMembers) === null) this.write(LS.chatRoomMembers, []);
     /* v2.3.1 — 데모 샌드박스(demo.html · ?demo=1)일 때만: 데모 계정 3개 + 풍성한 시드 */
     if (DEMO_SANDBOX) {
       try { await seedDemoSandbox({ LS: LS, hashPassword: hashPassword, randomHex: randomHex }); } catch (e) { console.error(e); }
@@ -1642,12 +1644,38 @@ class DemoStore {
   }
   async listStampRequests() { return this.read(LS.stampRequests, []); }
 
-  /* ----- v2.3.0 1:1 채팅 (데모 — SupabaseStore 와 같은 응답 모양) ----- */
+  /* ----- v2.3.0~2.3.2 채팅 (데모 — SupabaseStore 와 같은 응답 모양) ----- */
+  _chatIsTop(me) { return !!(me && (me.is_owner || me.exec_tier === 'president')); }
+  _chatRoleBadge(m) {
+    if (!m || m.role !== 'executive') return '';
+    if (m.is_owner) return '대표';
+    if (m.exec_tier === 'president') return '회장단';
+    if (m.exec_tier === 'lead') return '부장단';
+    return '임원';
+  }
   _chatMemberLabel(id) {
     const m = this._findMember(id);
     if (!m) return '학회원';
     const yr = studentYearTag(m.student_id);
     return (yr ? yr + ' ' : '') + (String(m.name || '').trim() || '학회원');
+  }
+  _chatMemberCard(m, me) {
+    if (!m) return null;
+    return {
+      id: m.id, label: this._chatMemberLabel(m.id), house: m.house || '',
+      role_badge: this._chatRoleBadge(m), year_tag: studentYearTag(m.student_id) || '',
+      is_me: !!(me && m.id === me.id),
+    };
+  }
+  _chatGroupMembers(roomId) {
+    return this.read(LS.chatRoomMembers, []).filter(function (x) { return x && x.room_id === roomId; });
+  }
+  _chatMemberCount(room) {
+    if (!room) return 0;
+    if (room.kind === 'house') return this.read(LS.members, []).filter(function (m) { return m && m.house === room.house; }).length;
+    if (room.kind === 'group') return this._chatGroupMembers(room.id).length;
+    if (room.kind === 'exec_inquiry') return 1 + this.read(LS.members, []).filter(function (m) { return m && m.role === 'executive'; }).length;
+    return 2;
   }
   _chatUnread(room, memberId, deskView) {
     const reads = this.read(LS.chatReads, []).filter(function (r) { return r.room_id === room.id && r.member_id === memberId; })[0];
@@ -1659,13 +1687,18 @@ class DemoStore {
     }).length;
   }
   _chatRoomView(room, me, deskView) {
+    const self = this;
     let peerLabel = 'HIDRA 임원진';
-    if (deskView) peerLabel = this._chatMemberLabel(room.member_a_id);
+    if (room.kind === 'house') peerLabel = room.title || ((room.house || 'HOUSE') + ' 공식 단톡방');
+    else if (room.kind === 'group') peerLabel = room.title || '그룹 채팅';
+    else if (deskView) peerLabel = this._chatMemberLabel(room.member_a_id);
     else if (room.kind !== 'exec_inquiry') peerLabel = this._chatMemberLabel(room.member_a_id === me.id ? room.member_b_id : room.member_a_id);
     return {
-      id: room.id, kind: room.kind, ref_id: room.ref_id || null, ref_title: room.ref_title || '',
+      id: room.id, kind: room.kind, house: room.house || null, title: room.title || '',
+      ref_id: room.ref_id || null, ref_title: room.ref_title || '', created_by: room.created_by || null,
       last_message_text: room.last_message_text || '', last_message_at: room.last_message_at, created_at: room.created_at,
-      peer_label: peerLabel, unread_count: this._chatUnread(room, me.id, deskView),
+      member_count: self._chatMemberCount(room),
+      peer_label: peerLabel, unread_count: self._chatUnread(room, me.id, deskView),
     };
   }
   _chatTouchRead(roomId, memberId) {
@@ -1678,17 +1711,139 @@ class DemoStore {
   _chatRoomById(roomId) {
     return this.read(LS.chatRooms, []).filter(function (r) { return r.id === roomId; })[0] || null;
   }
+  _chatIsGroupMember(roomId, memberId) {
+    return this._chatGroupMembers(roomId).some(function (x) { return x.member_id === memberId; });
+  }
   _chatCanAccess(room, me) {
-    if (room.member_a_id === me.id || room.member_b_id === me.id) return true;
-    return room.kind === 'exec_inquiry' && me.role === 'executive';
+    if (!room || !me) return false;
+    if (room.kind === 'house') return this._chatIsTop(me) || (!!room.house && me.house === room.house);
+    if (room.kind === 'group') return this._chatIsGroupMember(room.id, me.id);
+    if (room.kind === 'dm' || room.kind === 'post' || room.kind === 'event_board') return room.member_a_id === me.id || room.member_b_id === me.id;
+    return room.kind === 'exec_inquiry' && (room.member_a_id === me.id || me.role === 'executive');
   }
   _chatIsDesk(room, me) {
     return room.kind === 'exec_inquiry' && me.role === 'executive' && me.id !== room.member_a_id && me.id !== room.member_b_id;
   }
-  async listPostOwners() {
+  _chatMyRoom(room, me) {
+    if (room.kind === 'house' || room.kind === 'group') return this._chatCanAccess(room, me);
+    return room.member_a_id === me.id || room.member_b_id === me.id;
+  }
+  async listChattableMembers(q) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const needle = String(q == null ? '' : q).trim().toLowerCase();
+    const self = this;
+    return this.read(LS.members, []).filter(function (m) {
+      if (!m || m.id === me.id) return false;
+      if (!needle) return true;
+      const label = self._chatMemberLabel(m.id).toLowerCase();
+      return label.indexOf(needle) >= 0
+        || String(m.house || '').toLowerCase().indexOf(needle) >= 0
+        || String(m.student_id || '').toLowerCase().indexOf(needle) >= 0
+        || self._chatRoleBadge(m).toLowerCase().indexOf(needle) >= 0;
+    }).map(function (m) { return self._chatMemberCard(m, me); });
+  }
+  async openOrCreateDm(targetId) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    if (!targetId) throw new Error('peer_required');
+    if (targetId === me.id) throw new Error('cannot_chat_self');
+    if (!this._findMember(targetId)) throw new Error('peer_not_found');
+    const rooms = this.read(LS.chatRooms, []);
+    let room = rooms.filter(function (r) {
+      return r.kind === 'dm' && ((r.member_a_id === me.id && r.member_b_id === targetId) || (r.member_a_id === targetId && r.member_b_id === me.id));
+    })[0] || null;
+    if (!room) {
+      const now = new Date().toISOString();
+      room = {
+        id: uid(), kind: 'dm', house: null, title: '', ref_id: null, ref_title: '', created_by: me.id,
+        member_a_id: me.id, member_b_id: targetId, last_message_text: '', last_message_at: now, created_at: now,
+      };
+      rooms.push(room); this.write(LS.chatRooms, rooms);
+    }
+    return this._chatRoomView(room, me, false);
+  }
+  async createGroupChat(title, memberIds) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const t = str(title);
+    if (t.length < 1) throw new Error('title_required');
+    if (t.length > 40) throw new Error('title_too_long');
+    const seen = {}; const ids = [];
+    (memberIds || []).forEach(function (x) { if (x && x !== me.id && !seen[x]) { seen[x] = true; ids.push(x); } });
+    if (ids.length < 2) throw new Error('members_required');
+    if (ids.length > 50) throw new Error('too_many_members');
+    for (let i = 0; i < ids.length; i++) { if (!this._findMember(ids[i])) throw new Error('peer_not_found'); }
+    const now = new Date().toISOString();
+    const rooms = this.read(LS.chatRooms, []);
+    const room = {
+      id: uid(), kind: 'group', house: null, title: t, ref_id: null, ref_title: t, created_by: me.id,
+      member_a_id: null, member_b_id: null, last_message_text: '', last_message_at: now, created_at: now,
+    };
+    rooms.push(room); this.write(LS.chatRooms, rooms);
+    const cm = this.read(LS.chatRoomMembers, []);
+    ids.concat([me.id]).forEach(function (mid) { cm.push({ room_id: room.id, member_id: mid, joined_at: now }); });
+    this.write(LS.chatRoomMembers, cm);
+    return this._chatRoomView(room, me, false);
+  }
+  async listChatRoomMembers(roomId) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const room = this._chatRoomById(roomId);
+    if (!room) throw new Error('not_found');
+    if (!this._chatCanAccess(room, me)) throw new Error('forbidden');
+    const self = this;
+    let list = [];
+    if (room.kind === 'house') list = this.read(LS.members, []).filter(function (m) { return m && m.house === room.house; });
+    else if (room.kind === 'group') list = this._chatGroupMembers(roomId).map(function (x) { return self._findMember(x.member_id); }).filter(Boolean);
+    else if (room.kind === 'exec_inquiry') list = this.read(LS.members, []).filter(function (m) { return m && (m.id === room.member_a_id || m.role === 'executive'); });
+    else list = [this._findMember(room.member_a_id), this._findMember(room.member_b_id)].filter(Boolean);
+    return list.map(function (m) { return self._chatMemberCard(m, me); });
+  }
+  async addChatRoomMembers(roomId, memberIds) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const room = this._chatRoomById(roomId);
+    if (!room) throw new Error('not_found');
+    if (room.kind !== 'group') throw new Error('not_group_room');
+    if (!this._chatCanAccess(room, me)) throw new Error('forbidden');
+    const cm = this.read(LS.chatRoomMembers, []);
+    const existing = {};
+    cm.forEach(function (x) { if (x.room_id === roomId) existing[x.member_id] = true; });
+    const add = [];
+    (memberIds || []).forEach(function (x) { if (x && x !== me.id && !existing[x] && add.indexOf(x) < 0) add.push(x); });
+    if (!add.length) throw new Error('members_required');
+    for (let i = 0; i < add.length; i++) { if (!this._findMember(add[i])) throw new Error('peer_not_found'); }
+    const now = new Date().toISOString();
+    add.forEach(function (mid) { cm.push({ room_id: roomId, member_id: mid, joined_at: now }); });
+    this.write(LS.chatRoomMembers, cm);
+    const members = await this.listChatRoomMembers(roomId);
+    return { added: add.length, members: members };
+  }
+  async leaveChatRoom(roomId) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const room = this._chatRoomById(roomId);
+    if (!room) throw new Error('not_found');
+    if (room.kind === 'house') throw new Error('house_room_locked');
+    if (room.kind !== 'group') throw new Error('cannot_leave_room');
+    if (!this._chatCanAccess(room, me)) throw new Error('forbidden');
+    let cm = this.read(LS.chatRoomMembers, []);
+    const before = cm.length;
+    cm = cm.filter(function (x) { return !(x.room_id === roomId && x.member_id === me.id); });
+    this.write(LS.chatRoomMembers, cm);
+    let deleted = false;
+    if (cm.filter(function (x) { return x.room_id === roomId; }).length === 0) {
+      this.write(LS.chatRooms, this.read(LS.chatRooms, []).filter(function (r) { return r.id !== roomId; }));
+      this.write(LS.chatMessages, this.read(LS.chatMessages, []).filter(function (m) { return m.room_id !== roomId; }));
+      deleted = true;
+    }
+    return { ok: true, left: cm.length < before, room_deleted: deleted };
+  }
+  listPostOwners() {
     const map = {};
     this.read(LS.posts, []).forEach(function (p) { if (p.owner_member_id) map[p.id] = p.owner_member_id; });
-    return map;
+    return Promise.resolve(map);
   }
   async openOrCreateChatRoom(p) {
     const me = state.memberObj;
@@ -1706,7 +1861,7 @@ class DemoStore {
         if (title && title !== room.ref_title) { room.ref_title = title; this.write(LS.chatRooms, rooms); }
       } else {
         const now = new Date().toISOString();
-        room = { id: uid(), kind: 'exec_inquiry', ref_id: refId || null, ref_title: title || 'HIDRA 임원진 문의', member_a_id: me.id, member_b_id: null, last_message_text: '', last_message_at: now, created_at: now };
+        room = { id: uid(), kind: 'exec_inquiry', house: null, title: '', ref_id: refId || null, ref_title: title || 'HIDRA 임원진 문의', created_by: me.id, member_a_id: me.id, member_b_id: null, last_message_text: '', last_message_at: now, created_at: now };
         rooms.push(room); this.write(LS.chatRooms, rooms);
       }
       return this._chatRoomView(room, me, false);
@@ -1735,7 +1890,7 @@ class DemoStore {
     })[0] || null;
     if (!room) {
       const now = new Date().toISOString();
-      room = { id: uid(), kind: kind, ref_id: refId, ref_title: title || String(postTitle).slice(0, 120), member_a_id: me.id, member_b_id: peerId, last_message_text: '', last_message_at: now, created_at: now };
+      room = { id: uid(), kind: kind, house: null, title: '', ref_id: refId, ref_title: title || String(postTitle).slice(0, 120), created_by: me.id, member_a_id: me.id, member_b_id: peerId, last_message_text: '', last_message_at: now, created_at: now };
       rooms.push(room); this.write(LS.chatRooms, rooms);
     }
     return this._chatRoomView(room, me, false);
@@ -1744,9 +1899,17 @@ class DemoStore {
     const me = state.memberObj;
     if (!me) return [];
     const self = this;
-    return this.read(LS.chatRooms, []).filter(function (r) { return r.member_a_id === me.id || r.member_b_id === me.id; })
-      .sort(function (a, b) { return String(b.last_message_at).localeCompare(String(a.last_message_at)); })
-      .map(function (r) { return self._chatRoomView(r, me, false); });
+    const rank = { ALPHA: 1, DELTA: 2, SIGMA: 3 };
+    return this.read(LS.chatRooms, [])
+      .filter(function (r) { return r && self._chatMyRoom(r, me); })
+      .map(function (r) { return { r: r, v: self._chatRoomView(r, me, false) }; })
+      .sort(function (a, b) {
+        const pa = a.r.kind === 'house' ? (rank[a.r.house] || 9) : 10;
+        const pb = b.r.kind === 'house' ? (rank[b.r.house] || 9) : 10;
+        if (pa !== pb) return pa - pb;
+        return String(b.r.last_message_at || b.r.created_at).localeCompare(String(a.r.last_message_at || a.r.created_at));
+      })
+      .map(function (x) { return x.v; });
   }
   async listChatMessages(roomId, after) {
     const me = state.memberObj;
@@ -1783,15 +1946,18 @@ class DemoStore {
     rooms.forEach(function (r) { if (r.id === roomId) { r.last_message_text = text.slice(0, 120); r.last_message_at = now; } });
     this.write(LS.chatRooms, rooms);
     this._chatTouchRead(roomId, me.id);
-    let recipient = null;
-    if (desk) recipient = room.member_a_id;
-    else if (room.member_a_id === me.id) recipient = room.member_b_id;
-    else recipient = room.member_a_id;
+    let recipient = null; let ntitle = '';
+    if (room.kind === 'exec_inquiry') {
+      if (desk) { recipient = room.member_a_id; ntitle = 'HIDRA 임원진 새 메시지'; }
+    } else if (room.kind === 'dm' || room.kind === 'post' || room.kind === 'event_board') {
+      recipient = room.member_a_id === me.id ? room.member_b_id : room.member_a_id;
+      ntitle = '새 1:1 채팅 메시지';
+    }
     if (recipient && recipient !== me.id) {
       const notifs = this.read(LS.notifications, []);
       notifs.unshift({
         id: uid(), recipient_member_id: recipient, kind: 'chat',
-        title: desk ? 'HIDRA 임원진 새 메시지' : '새 1:1 채팅 메시지',
+        title: ntitle,
         body: (label + ' · ' + text).slice(0, 300),
         related_post_id: null, related_app_id: null, is_read: false, created_at: now,
       });
@@ -1803,7 +1969,7 @@ class DemoStore {
     const me = state.memberObj;
     if (!me) return 0;
     const self = this;
-    return this.read(LS.chatRooms, []).filter(function (r) { return r.member_a_id === me.id || r.member_b_id === me.id; })
+    return this.read(LS.chatRooms, []).filter(function (r) { return r && self._chatMyRoom(r, me); })
       .reduce(function (sum, r) { return sum + self._chatUnread(r, me.id, false); }, 0);
   }
 
@@ -1811,7 +1977,7 @@ class DemoStore {
     [LS.posts, LS.notices, LS.events, LS.studies, LS.tasks, LS.applications, LS.rsvps,
       LS.inquiries, LS.anonPosts, LS.anonComments, LS.anonLikes, LS.sportMeetups, LS.sportNotes, LS.sportRsvps, LS.stampRequests, LS.zoomCheckins,
       LS.stampCodes, LS.stampClaims, LS.settings, LS.roster, LS.execCodes, LS.members, LS.authSessions, LS.session,
-      LS.eventBoardPosts, LS.eventBoardContacts, LS.notifications, LS.chatRooms, LS.chatMessages, LS.chatReads].forEach(function (k) {
+      LS.eventBoardPosts, LS.eventBoardContacts, LS.notifications, LS.chatRooms, LS.chatMessages, LS.chatReads, LS.chatRoomMembers].forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) { /* ignore */ }
     });
     return this.init();
@@ -2108,6 +2274,27 @@ class SupabaseStore {
     const t = this.token();
     if (!t) return Promise.resolve(0);
     return this.rpc('get_unread_chat_count', { p_token: t });
+  }
+  /* ----- v2.3.2 HOUSE 단톡 · 그룹 채팅 · 1:1 DM ----- */
+  listChattableMembers(q) {
+    const t = this.token();
+    if (!t) return Promise.resolve([]);
+    return this.rpc('list_chattable_members', { p_token: t, p_q: q || null });
+  }
+  openOrCreateDm(targetId) {
+    return this.rpc('open_or_create_dm', { p_token: this.token(), p_target_member_id: targetId });
+  }
+  createGroupChat(title, memberIds) {
+    return this.rpc('create_group_chat', { p_token: this.token(), p_title: title, p_member_ids: memberIds || [] });
+  }
+  listChatRoomMembers(roomId) {
+    return this.rpc('list_chat_room_members', { p_token: this.token(), p_room_id: roomId });
+  }
+  addChatRoomMembers(roomId, memberIds) {
+    return this.rpc('add_chat_room_members', { p_token: this.token(), p_room_id: roomId, p_member_ids: memberIds || [] });
+  }
+  leaveChatRoom(roomId) {
+    return this.rpc('leave_chat_room', { p_token: this.token(), p_room_id: roomId });
   }
   async listPostOwners() {
     const t = this.token();
@@ -5156,22 +5343,46 @@ function fmtChatListTime(iso) {
   return (d.getMonth() + 1) + '/' + d.getDate();
 }
 const CHAT_SOURCE = {
+  house: { key: 'house', label: 'HOUSE' },
+  group: { key: 'group', label: '그룹' },
+  dm: { key: 'dm', label: '1:1 DM' },
   post: { key: 'post', label: '조원 찾기' },
   event_board: { key: 'event_board', label: '자유·이벤트' },
   exec_inquiry: { key: 'exec_inquiry', label: '임원진' },
 };
 const CHAT_FILTERS = [
   { key: 'all', label: '전체' },
+  { key: 'house', label: 'HOUSE' },
+  { key: 'group', label: '그룹' },
+  { key: 'dm', label: '1:1 DM' },
   { key: 'post', label: '조원 찾기' },
   { key: 'event_board', label: '자유·이벤트' },
   { key: 'exec_inquiry', label: '임원진' },
 ];
+const HOUSE_SYMBOL = { ALPHA: 'Α', DELTA: 'Δ', SIGMA: 'Σ' };
+const HOUSE_ROOM_TITLE = { ALPHA: 'ALPHA 공식 단톡방', DELTA: 'DELTA 공식 단톡방', SIGMA: 'SIGMA 공식 단톡방' };
+const CHAT_HOUSE_RANK = { ALPHA: 1, DELTA: 2, SIGMA: 3 };
+function chatRoomTitle(r) {
+  if (!r) return '채팅';
+  if (r.kind === 'house') return r.title || HOUSE_ROOM_TITLE[r.house] || ((r.house || 'HOUSE') + ' 공식 단톡방');
+  if (r.kind === 'group') return r.title || r.peer_label || '그룹 채팅';
+  if (r.kind === 'exec_inquiry') return r.peer_label || 'HIDRA 임원진';
+  return r.peer_label || '1:1 채팅';
+}
 function chatSourceOf(kind) { return CHAT_SOURCE[kind] || CHAT_SOURCE.post; }
+function chatHouseBadgeHtml(h) {
+  const hm = HOUSE_META[h];
+  if (!hm) return '';
+  return '<span class="house-pill chat-house-pill" style="--house:' + hm.color + ';--house-soft:' + hm.soft + '">' + esc(h) + '</span>';
+}
 function chatFilteredRooms() {
   const rooms = (state.chat && state.chat.rooms) || [];
   const f = state.chat.filter || 'all';
   const list = f === 'all' ? rooms : rooms.filter(function (r) { return r.kind === f; });
   return list.slice().sort(function (a, b) {
+    const pa = a.kind === 'house' ? (CHAT_HOUSE_RANK[a.house] || 9) : 10;
+    const pb = b.kind === 'house' ? (CHAT_HOUSE_RANK[b.house] || 9) : 10;
+    if (pa !== pb) return pa - pb;
     return String(b.last_message_at || b.created_at || '').localeCompare(String(a.last_message_at || a.created_at || ''));
   });
 }
@@ -5205,14 +5416,24 @@ function chatInitial(label) {
 }
 function chatRoomRowHtml(r) {
   const unread = Number(r.unread_count) || 0;
+  const isHouse = r.kind === 'house';
+  const isGroup = r.kind === 'group';
   const isDesk = r.kind === 'exec_inquiry';
   const src = chatSourceOf(r.kind);
-  return '<button class="chat-room-row chat-inbox-row" type="button" data-action="open-chat-room" data-id="' + esc(r.id) + '">' +
-    '<span class="chat-avatar' + (isDesk ? ' desk' : '') + '">' + (isDesk ? ICON.chat : esc(chatInitial(r.peer_label))) + '</span>' +
+  const title = chatRoomTitle(r);
+  const hm = isHouse ? HOUSE_META[r.house] : null;
+  const avatarStyle = hm ? ' style="--house:' + hm.color + ';--house-soft:' + hm.soft + '"' : '';
+  const avatarCls = 'chat-avatar' + (isDesk ? ' desk' : '') + (isHouse ? ' house' : (isGroup ? ' group' : ''));
+  const avatarTxt = isHouse ? esc(HOUSE_SYMBOL[r.house] || 'H') : (isDesk ? ICON.chat : esc(chatInitial(title)));
+  const countTxt = (isHouse || isGroup || r.kind === 'dm') && Number(r.member_count) > 0
+    ? '<span class="chat-row-count">' + Number(r.member_count) + '명</span>' : '';
+  const ref = (r.kind === 'post' || r.kind === 'event_board') && r.ref_title
+    ? '<span class="chat-row-ref"><span>' + esc(r.ref_title) + '</span></span>' : '';
+  return '<button class="chat-room-row chat-inbox-row' + (isHouse ? ' chat-house-row' : '') + '" type="button" data-action="open-chat-room" data-id="' + esc(r.id) + '">' +
+    '<span class="' + avatarCls + '"' + avatarStyle + '>' + avatarTxt + '</span>' +
     '<span class="chat-row-main">' +
-      '<span class="chat-row-top"><strong>' + esc(r.peer_label || (isDesk ? 'HIDRA 임원진' : '1:1 채팅')) + '</strong><time>' + esc(fmtChatListTime(r.last_message_at || r.created_at)) + '</time></span>' +
-      '<span class="chat-row-tags"><span class="chat-src chat-src-' + src.key + '">' + esc(src.label) + '</span>' +
-        (r.ref_title ? '<span class="chat-row-ref"><span>' + esc(r.ref_title) + '</span></span>' : '') + '</span>' +
+      '<span class="chat-row-top"><strong>' + esc(title) + '</strong><time>' + esc(fmtChatListTime(r.last_message_at || r.created_at)) + '</time></span>' +
+      '<span class="chat-row-tags"><span class="chat-src chat-src-' + src.key + '">' + esc(src.label) + '</span>' + countTxt + ref + '</span>' +
       '<span class="chat-row-last">' + esc(r.last_message_text || '아직 메시지가 없어요.') + '</span>' +
     '</span>' +
     (unread > 0 ? '<i class="chat-unread">' + (unread > 99 ? '99+' : unread) + '</i>' : '') +
@@ -5224,7 +5445,7 @@ function chatListHtml() {
     const f = state.chat.filter || 'all';
     const label = (CHAT_FILTERS.filter(function (x) { return x.key === f; })[0] || {}).label || '';
     const msg = f === 'all'
-      ? '<strong>아직 채팅방이 없어요.</strong>조원 찾기 글이나 자유·이벤트 글에서 <b>1:1 채팅</b>을 누르거나, 임원진에게 문의해 보세요.'
+      ? '<strong>아직 채팅방이 없어요.</strong>오른쪽 위 <b>+ 새 채팅</b>으로 학회원을 골라 1:1 · 그룹 채팅을 시작해 보세요.'
       : '<strong>' + esc(label) + ' 채팅방이 없어요.</strong>다른 분류를 눌러 보세요.';
     return '<div class="empty-mini">' + msg + '</div>';
   }
@@ -5245,18 +5466,19 @@ async function refreshChatList() {
   state.chat.unread = Number(res[1]) || 0;
 }
 
-/* v2.3.1 — 에브리타임 쪽지함 스타일 풀페이지 `채팅` 탭 */
+/* v2.3.1 — 에브리타임 쪽지함 스타일 풀페이지 `채팅` 탭 (v2.3.2 HOUSE · 그룹 · DM · + 새 채팅) */
 function viewChat() {
   const head = '<header class="page-head chat-page-head">' +
     '<div><p class="eyebrow">DIRECT MESSAGES</p><h1>채팅</h1></div>' +
-    (state.member && !state.chatRoom ? '<div class="head-actions"><span class="head-chip">' + chatUnreadTotal() + ' 안 읽음</span></div>' : '') +
+    (state.member && !state.chatRoom ? '<div class="head-actions"><span class="head-chip">' + chatUnreadTotal() + ' 안 읽음</span>' +
+      '<button class="btn btn-primary btn-sm chat-new-btn" type="button" data-action="chat-new">' + ICON.plus + '<span>새 채팅</span></button></div>' : '') +
   '</header>';
   if (!state.member) {
     return head +
       '<div class="locked-panel anon-lock-panel">' +
         '<div class="locked-icon">' + ICON.chat + '</div>' +
         '<strong>채팅은 로그인한 학회원만 이용할 수 있어요</strong>' +
-        '<p>조원 찾기·자유·이벤트 글에서 1:1 채팅을 보내거나, 임원진에게 바로 문의할 수 있어요.<br><b>전화번호·학번은 서로에게 보이지 않아요.</b></p>' +
+        '<p>HOUSE 공식 단톡방 · 그룹 채팅 · 1:1 DM을 학회원들과 바로 나눌 수 있어요.<br><b>전화번호·학번은 서로에게 보이지 않아요.</b></p>' +
         '<div class="anon-lock-actions"><button class="btn btn-primary btn-block" type="button" data-action="open-auth">로그인 · 학회원 가입</button></div>' +
       '</div>';
   }
@@ -5268,28 +5490,39 @@ function viewChat() {
   return head +
     '<div class="chip-scroll chat-filter" role="tablist" aria-label="채팅 분류">' + chips + '</div>' +
     '<p class="chat-privacy">' + ICON.lock + '<span>표시 이름은 <b>{YY}학번 {이름}</b>만 보여요. 전화번호·학번·카톡 ID는 서로에게 보이지 않아요.</span></p>' +
-    '<div id="chat-list-live" data-html="">' + chatListHtml() + '</div>' +
+    '<div id="chat-list-live" data-html="' + esc(chatListHtml()) + '">' + chatListHtml() + '</div>' +
     '<button class="btn btn-soft btn-block chat-exec-btn" type="button" data-action="open-exec-chat">' + ICON.mail + '<span>HIDRA 임원진에게 1:1 문의</span></button>';
 }
 
 function chatRoomPageHtml() {
   const cr = state.chatRoom;
   const room = cr && cr.room;
-  const isDesk = !!(room && room.kind === 'exec_inquiry');
+  const kind = room ? room.kind : '';
+  const isHouse = kind === 'house';
+  const isGroup = kind === 'group';
+  const isDesk = kind === 'exec_inquiry';
   const src = room ? chatSourceOf(room.kind) : CHAT_SOURCE.post;
-  const title = room ? (room.peer_label || (isDesk ? 'HIDRA 임원진' : '1:1 채팅')) : '채팅';
+  const title = room ? chatRoomTitle(room) : '채팅';
+  const count = room && Number(room.member_count) > 0 ? '<span class="chat-room-count">' + Number(room.member_count) + '명</span>' : '';
   const tag = room
-    ? '<span class="chat-src chat-src-' + src.key + '">' + esc(src.label) + '</span>' + (room.ref_title ? '<span class="chat-room-title-ref">' + esc(room.ref_title) + '</span>' : '')
+    ? '<span class="chat-src chat-src-' + src.key + '">' + esc(src.label) + '</span>' + count +
+      ((kind === 'post' || kind === 'event_board') && room.ref_title ? '<span class="chat-room-title-ref">' + esc(room.ref_title) + '</span>' : '')
     : '';
-  const notice = !room
-    ? '메시지를 불러오는 중…'
-    : (isDesk
-      ? 'HIDRA 임원진에게 보내는 1:1 문의 채팅이에요. 임원진이 확인 후 답장해요. 전화번호·학번은 서로에게 보이지 않아요.'
-      : (room.ref_title ? ('“' + room.ref_title + '” 글에서 연결된 1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.') : '1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.'));
+  let notice = '메시지를 불러오는 중…';
+  if (room) {
+    if (isHouse) notice = (room.house || 'HOUSE') + ' 공식 단톡방이에요. ' + (room.house || 'HOUSE') + ' 학회원만 볼 수 있고, 회장단은 3개 HOUSE 방 모두에 공지를 남길 수 있어요. 전화번호·학번은 서로에게 보이지 않아요.';
+    else if (isGroup) notice = '“' + title + '” 그룹 채팅이에요 · 참여자 ' + (Number(room.member_count) || 0) + '명. 방 제목을 누르면 참여자 목록과 초대·나가기가 있어요.';
+    else if (isDesk) notice = 'HIDRA 임원진에게 보내는 1:1 문의 채팅이에요. 임원진이 확인 후 답장해요. 전화번호·학번은 서로에게 보이지 않아요.';
+    else if (room.ref_title) notice = '“' + room.ref_title + '” 글에서 연결된 1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.';
+    else notice = '1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.';
+  }
   return '<div class="chat-room-page">' +
     '<header class="chat-room-head">' +
       '<button class="chat-back-btn" type="button" data-action="chat-back" aria-label="채팅 목록으로 뒤로가기">' + ICON.chevL + '</button>' +
-      '<div class="chat-room-head-main"><strong>' + esc(title) + '</strong><div class="chat-room-head-sub">' + tag + '</div></div>' +
+      '<button class="chat-room-head-main chat-room-head-btn" type="button" data-action="chat-room-info" aria-label="참여자 목록 보기">' +
+        '<strong>' + esc(title) + '</strong>' +
+        '<span class="chat-room-head-sub">' + tag + (room ? '<span class="chat-room-more">참여자 ›</span>' : '') + '</span>' +
+      '</button>' +
     '</header>' +
     '<div class="chat-notice">' + ICON.lock + '<span>' + esc(notice) + '</span></div>' +
     '<div class="chat-thread" id="chat-messages">' + (room ? chatBubblesHtml(cr.messages, 'member') : '<div class="chat-empty">메시지를 불러오는 중…</div>') + '</div>' +
@@ -5434,6 +5667,271 @@ async function openExecChat() {
 }
 
 /* ============================================================
+   v2.3.2 — + 새 채팅 학회원 선택 시트 · 참여자 목록 시트 · 그룹 초대/나가기
+   - listChattableMembers 응답은 id · label · house · role_badge · year_tag 만 사용
+============================================================ */
+let chatPick = null;   /* { mode:'new'|'invite', roomId, members:[], selected:{}, q:'', groupTitle:'', busy, exclude, loading } */
+let chatInfoState = null;
+
+function friendlyChatError(err) {
+  const m = String((err && err.message) ? err.message : (err || ''));
+  const low = m.toLowerCase();
+  if (low.indexOf('title_required') >= 0) return '그룹 이름을 입력해 주세요.';
+  if (low.indexOf('title_too_long') >= 0) return '그룹 이름은 40자까지 쓸 수 있어요.';
+  if (low.indexOf('members_required') >= 0) return '학회원을 2명 이상 선택해 주세요.';
+  if (low.indexOf('too_many_members') >= 0) return '한 번에 50명까지 선택할 수 있어요.';
+  if (low.indexOf('house_room_locked') >= 0) return 'HOUSE 공식 방은 나갈 수 없어요.';
+  if (low.indexOf('cannot_leave_room') >= 0) return '이 채팅방은 나갈 수 없어요.';
+  if (low.indexOf('not_group_room') >= 0) return '그룹 채팅방에서만 멤버를 초대할 수 있어요.';
+  if (low.indexOf('forbidden') >= 0) return '이 채팅방에 접근할 수 없어요.';
+  return friendlyError(err);
+}
+function chatPickSelectedIds() {
+  const st = chatPick; if (!st) return [];
+  return Object.keys(st.selected).filter(function (k) { return st.selected[k]; });
+}
+function chatPickFiltered() {
+  const st = chatPick; if (!st) return [];
+  const q = String(st.q || '').trim().toLowerCase();
+  return (st.members || []).filter(function (m) {
+    if (!q) return true;
+    return String(m.label || '').toLowerCase().indexOf(q) >= 0
+      || String(m.house || '').toLowerCase().indexOf(q) >= 0
+      || String(m.role_badge || '').toLowerCase().indexOf(q) >= 0
+      || String(m.year_tag || '').toLowerCase().indexOf(q) >= 0;
+  });
+}
+function chatPickerListHtml() {
+  const st = chatPick;
+  if (!st || st.loading) return '<div class="chat-picker-empty">학회원 목록을 불러오는 중…</div>';
+  if (st.error) return '<div class="chat-picker-empty">' + esc(st.error) + '</div>';
+  const list = chatPickFiltered();
+  if (!list.length) return '<div class="chat-picker-empty">조건에 맞는 학회원이 없어요.</div>';
+  return list.map(function (m) {
+    const on = !!st.selected[m.id];
+    const house = m.house ? chatHouseBadgeHtml(m.house) : '';
+    const badge = m.role_badge ? '<span class="role-badge">' + esc(m.role_badge) + '</span>' : '';
+    return '<label class="chat-pick-row' + (on ? ' on' : '') + '" data-pick-row="' + esc(m.id) + '">' +
+      '<input type="checkbox" class="chat-pick-box" data-pick-id="' + esc(m.id) + '"' + (on ? ' checked' : '') + '>' +
+      '<span class="chat-pick-check" aria-hidden="true">' + ICON.check + '</span>' +
+      '<span class="chat-pick-main"><strong>' + esc(m.label) + '</strong><span class="chat-pick-meta">' + house + badge + '</span></span>' +
+    '</label>';
+  }).join('');
+}
+function chatPickerFootHtml() {
+  const st = chatPick; if (!st) return '';
+  const n = chatPickSelectedIds().length;
+  if (st.mode === 'invite') {
+    return '<div class="chat-picker-bar"><span class="chat-picker-count">' + n + '명 선택</span>' +
+      '<button class="btn btn-primary chat-picker-submit" type="button" data-action="chat-picker-submit"' + ((n < 1 || st.busy) ? ' disabled' : '') + '>' + (st.busy ? '초대하는 중…' : '초대하기') + '</button></div>';
+  }
+  const isGroup = n >= 2;
+  const groupField = isGroup
+    ? '<label class="chat-group-field"><span>그룹 이름 <em>(1~40자)</em></span>' +
+      '<input id="chat-group-title" type="text" maxlength="40" placeholder="예: 스터디·캡스톤 팀" autocomplete="off" value="' + esc(st.groupTitle || '') + '"></label>'
+    : '';
+  const hint = n === 1 ? ' · 1명이면 1:1 대화' : (isGroup ? ' · 그룹 채팅' : '');
+  return groupField +
+    '<div class="chat-picker-bar"><span class="chat-picker-count">' + n + '명 선택' + hint + '</span>' +
+    '<button class="btn btn-primary chat-picker-submit" type="button" data-action="chat-picker-submit"' + ((n < 1 || st.busy) ? ' disabled' : '') + '>' +
+      (st.busy ? '여는 중…' : (n === 1 ? '1:1 대화 시작' : '그룹 채팅 만들기')) + '</button></div>';
+}
+function chatPickerHtml() {
+  return '<div class="chat-picker">' +
+    '<label class="chat-picker-search">' + ICON.search +
+      '<input id="chat-member-search" type="search" placeholder="이름 · {YY}학번 · HOUSE 검색" autocomplete="off" aria-label="학회원 검색">' +
+    '</label>' +
+    '<div class="chat-picker-list" id="chat-picker-list">' + chatPickerListHtml() + '</div>' +
+    '<div class="chat-picker-foot" id="chat-picker-foot">' + chatPickerFootHtml() + '</div>' +
+  '</div>';
+}
+function renderChatPickerFoot() {
+  const foot = document.getElementById('chat-picker-foot');
+  if (foot && chatPick) foot.innerHTML = chatPickerFootHtml();
+}
+function renderChatPicker() {
+  const list = document.getElementById('chat-picker-list');
+  if (list) list.innerHTML = chatPickerListHtml();
+  renderChatPickerFoot();
+}
+function chatPickToggle(id, checked) {
+  const st = chatPick; if (!st) return;
+  if (checked) st.selected[id] = true; else delete st.selected[id];
+  const row = document.querySelector('.chat-pick-row[data-pick-row="' + id + '"]');
+  if (row) row.classList.toggle('on', !!checked);
+  const n = chatPickSelectedIds().length;
+  const prev = Number(st.lastCount) || 0;
+  st.lastCount = n;
+  const foot = document.getElementById('chat-picker-foot');
+  if (!foot) return;
+  if (st.mode === 'invite' || (n >= 2) !== (prev >= 2)) {
+    foot.innerHTML = chatPickerFootHtml();
+    return;
+  }
+  const cnt = foot.querySelector('.chat-picker-count');
+  if (cnt) cnt.textContent = n + '명 선택' + (n === 1 ? ' · 1명이면 1:1 대화' : '');
+  const btn = foot.querySelector('.chat-picker-submit');
+  if (btn) { btn.disabled = n < 1; btn.textContent = n === 1 ? '1:1 대화 시작' : '그룹 채팅 만들기'; }
+}
+async function openChatPicker(mode, roomId, excludeIds) {
+  if (!state.member) { requireMember('새 채팅은 로그인한 학회원만 이용할 수 있어요.', { type: 'chat-new' }); return; }
+  chatPick = { mode: mode || 'new', roomId: roomId || null, members: [], selected: {}, q: '', groupTitle: '', busy: false, exclude: {}, loading: true, lastCount: 0 };
+  (excludeIds || []).forEach(function (id) { chatPick.exclude[id] = true; });
+  openSheet({
+    eyebrow: (mode === 'invite') ? 'INVITE' : 'NEW CHAT',
+    title: (mode === 'invite') ? '멤버 추가 초대' : '새 채팅',
+    label: '학회원 선택',
+    bodyHtml: chatPickerHtml(),
+  });
+  const st = chatPick;
+  try {
+    const list = await state.store.listChattableMembers(null);
+    if (chatPick !== st) return;
+    st.members = (list || []).filter(function (m) { return m && !st.exclude[m.id]; });
+  } catch (e) {
+    if (chatPick === st) { st.members = []; st.error = friendlyChatError(e); }
+  }
+  st.loading = false;
+  renderChatPicker();
+}
+async function chatPickerSubmit() {
+  const st = chatPick; if (!st || st.busy) return;
+  const ids = chatPickSelectedIds();
+  if (!ids.length) return;
+  if (st.mode === 'invite') {
+    st.busy = true; renderChatPickerFoot();
+    try {
+      const res = await state.store.addChatRoomMembers(st.roomId, ids);
+      const added = Number((res && res.added) || ids.length);
+      const rid = st.roomId;
+      chatPick = null;
+      closeSheet();
+      toast('멤버 ' + added + '명을 초대했어요.', 'success');
+      if (state.chatRoom && state.chatRoom.roomId === rid) {
+        await refreshChatRoomMeta();
+        await openChatRoomInfo();
+      }
+    } catch (e) {
+      st.busy = false; renderChatPickerFoot();
+      toast('초대하지 못했어요: ' + friendlyChatError(e), 'error');
+    }
+    return;
+  }
+  if (ids.length === 1) {
+    st.busy = true; renderChatPickerFoot();
+    try {
+      const room = await state.store.openOrCreateDm(ids[0]);
+      chatPick = null;
+      closeSheet();
+      if (room && room.id) await openChatRoom(room.id);
+    } catch (e) {
+      st.busy = false; renderChatPickerFoot();
+      toast('1:1 대화를 열지 못했어요: ' + friendlyChatError(e), 'error');
+    }
+    return;
+  }
+  const title = String(st.groupTitle || '').trim();
+  if (!title) {
+    toast('그룹 이름을 입력해 주세요.', 'error');
+    const inp = document.getElementById('chat-group-title'); if (inp) inp.focus();
+    return;
+  }
+  if (title.length > 40) { toast('그룹 이름은 40자까지 쓸 수 있어요.', 'error'); return; }
+  st.busy = true; renderChatPickerFoot();
+  try {
+    const room = await state.store.createGroupChat(title, ids);
+    chatPick = null;
+    closeSheet();
+    if (room && room.id) await openChatRoom(room.id);
+  } catch (e) {
+    st.busy = false; renderChatPickerFoot();
+    toast('그룹 채팅을 만들지 못했어요: ' + friendlyChatError(e), 'error');
+  }
+}
+function chatInfoBodyHtml() {
+  const st = chatInfoState;
+  if (!st) return '';
+  const room = st.room || {};
+  if (!st.members) return '<div class="chat-info-loading">참여자를 불러오는 중…</div>';
+  if (!st.members.length) return '<div class="chat-info-loading">' + esc(st.error || '참여자가 없어요.') + '</div>';
+  const rows = st.members.map(function (m) {
+    const house = m.house ? chatHouseBadgeHtml(m.house) : '';
+    const badge = m.role_badge ? '<span class="role-badge">' + esc(m.role_badge) + '</span>' : '';
+    return '<div class="chat-info-row">' +
+      '<span class="chat-avatar sm' + (m.is_me ? ' me' : '') + '">' + esc(chatInitial(m.label)) + '</span>' +
+      '<span class="chat-info-main"><strong>' + esc(m.label) + (m.is_me ? ' <em>나</em>' : '') + '</strong>' +
+        '<span class="chat-info-meta">' + house + badge + '</span></span>' +
+    '</div>';
+  }).join('');
+  let foot = '';
+  if (room.kind === 'house') {
+    foot = '<p class="chat-info-note">' + ICON.lock + '<span>HOUSE 공식 방은 나갈 수 없어요. ' + esc(room.house || 'HOUSE') + ' 학회원만 참여해요.</span></p>';
+  } else if (room.kind === 'group') {
+    foot = '<div class="chat-info-actions">' +
+      '<button class="btn btn-soft btn-block" type="button" data-action="chat-invite">' + ICON.plus + '<span>멤버 추가 초대</span></button>' +
+      '<button class="btn btn-danger-ghost btn-block" type="button" data-action="chat-leave">방 나가기</button>' +
+    '</div>';
+  }
+  return '<div class="chat-info-list">' + rows + '</div>' + foot;
+}
+async function openChatRoomInfo() {
+  const cr = state.chatRoom;
+  const room = cr && cr.room;
+  if (!room) return;
+  chatInfoState = { roomId: room.id, room: room, members: null, error: '' };
+  openSheet({
+    eyebrow: 'PARTICIPANTS',
+    title: chatRoomTitle(room) + (Number(room.member_count) ? ' · ' + Number(room.member_count) + '명' : ''),
+    label: '참여자 목록',
+    bodyHtml: '<div class="chat-info" id="chat-info-body">' + chatInfoBodyHtml() + '</div>',
+  });
+  const st = chatInfoState;
+  try {
+    const list = await state.store.listChatRoomMembers(st.roomId);
+    if (chatInfoState !== st) return;
+    st.members = list || [];
+  } catch (e) {
+    if (chatInfoState !== st) return;
+    st.members = [];
+    st.error = friendlyChatError(e);
+  }
+  const box = document.getElementById('chat-info-body');
+  if (box) box.innerHTML = chatInfoBodyHtml();
+}
+async function openChatInvite() {
+  const cr = state.chatRoom;
+  const room = cr && cr.room;
+  if (!room || room.kind !== 'group') return;
+  let exclude = [];
+  try {
+    const list = await state.store.listChatRoomMembers(room.id);
+    exclude = (list || []).map(function (m) { return m.id; });
+  } catch (e) { /* ignore */ }
+  await openChatPicker('invite', room.id, exclude);
+}
+async function refreshChatRoomMeta() {
+  const cr = state.chatRoom;
+  if (!cr || !cr.roomId) return;
+  try { await pollChatRoom(); } catch (e) { /* ignore */ }
+  render();
+  const box = document.getElementById('chat-messages');
+  if (box) box.scrollTop = box.scrollHeight;
+}
+async function chatLeaveRoomFlow() {
+  const cr = state.chatRoom;
+  const room = cr && cr.room;
+  if (!room || room.kind !== 'group') return;
+  try {
+    await state.store.leaveChatRoom(room.id);
+    closeSheet();
+    toast('그룹 채팅에서 나왔어요.', 'success');
+    leaveChatRoom();
+  } catch (e) {
+    toast('방을 나가지 못했어요: ' + friendlyChatError(e), 'error');
+  }
+}
+
+/* ============================================================
    v2.3.1 — 데모 샌드박스 역할 전환 바 (demo.html · ?demo=1 전용!)
    - CONFIG.DEMO_SANDBOX === true 일 때만 DOM 에 생성됩니다.
    - 일반 index.html · 실서버(Supabase) 모드에서는 절대 렌더링되지 않음.
@@ -5464,7 +5962,7 @@ function ensureDemoRoleBar() {
       '<button type="button" class="demo-role-btn" data-action="demo-role" data-role="exec">임원진</button>' +
       '<button type="button" class="demo-role-btn" data-action="demo-role" data-role="owner">회장단(대표)</button>' +
     '</div>' +
-    '<a class="demo-role-link" href="./admin.html?demo=1&v=231">임원진 앱 ↗</a>';
+    '<a class="demo-role-link" href="./admin.html?demo=1&v=232">임원진 앱 ↗</a>';
   document.body.appendChild(bar);
 }
 function updateDemoRoleBar() {
@@ -5489,6 +5987,7 @@ async function demoSwitchRole(role) {
   if (!acct) return;
   try {
     state.chatRoom = null;
+    chatPick = null; chatInfoState = null;
     stopChatPoll();
     if (state.sessionToken) { try { await state.store.logout(state.sessionToken); } catch (e) { /* ignore */ } }
     const res = await state.store.loginMemberByStudentId(acct.student_id, DEMO_SANDBOX_PASSWORD);
@@ -5899,6 +6398,7 @@ function runPending(pending) {
   else if (pending.type === 'edit-profile') openProfileSheet();
   else if (pending.type === 'event-post-form') openEventPostSheet();
   else if (pending.type === 'event-contact') openEventContact(pending.postId);
+  else if (pending.type === 'chat-new') openChatPicker('new');
   else if (pending.type === 'chat-list') openChatListSheet();
   else if (pending.type === 'chat-room') openChatRoom(pending.roomId);
   else if (pending.type === 'chat-post') chatWithPost(pending.postId);
@@ -6822,6 +7322,12 @@ async function handleAction(action, el) {
   /* v2.3.1 — 풀페이지 채팅함 필터/뒤로가기 · 정시 예약 오픈 참가하기 */
   if (action === 'chat-back') { leaveChatRoom(); return; }
   if (action === 'chat-filter') { state.chat.filter = el.dataset.filter || 'all'; render(); return; }
+  /* v2.3.2 — + 새 채팅 · 참여자 목록 · 그룹 초대/나가기 */
+  if (action === 'chat-new') { await openChatPicker('new'); return; }
+  if (action === 'chat-room-info') { await openChatRoomInfo(); return; }
+  if (action === 'chat-invite') { await openChatInvite(); return; }
+  if (action === 'chat-leave') { await chatLeaveRoomFlow(); return; }
+  if (action === 'chat-picker-submit') { await chatPickerSubmit(); return; }
   if (action === 'event-join') { await handleEventJoin(id); return; }
   /* v2.3.1 — 데모 샌드박스 역할 전환 (DEMO_SANDBOX 일 때만 동작) */
   if (action === 'demo-role') { await demoSwitchRole(el.dataset.role || 'guest'); return; }
@@ -7552,6 +8058,14 @@ function bindEvents() {
       if (list) list.innerHTML = anonListHtml();
     } else if (t.id === 'chat-input') {
       updateChatCharCount();
+    } else if (t.id === 'chat-member-search') {
+      if (chatPick) {
+        chatPick.q = t.value;
+        const list = document.getElementById('chat-picker-list');
+        if (list) list.innerHTML = chatPickerListHtml();
+      }
+    } else if (t.id === 'chat-group-title') {
+      if (chatPick) chatPick.groupTitle = t.value;
     }
   });
 
@@ -7583,6 +8097,8 @@ function bindEvents() {
     } else if (t.id === 'claim-phone' || t.id === 'reset-phone') {
       const formatted = formatPhone(t.value);
       if (t.value !== formatted) t.value = formatted;
+    } else if (t.dataset && t.dataset.pickId) {
+      chatPickToggle(t.dataset.pickId, !!t.checked);
     } else if (t.id === 'inquiry-anon') {
       const field = document.getElementById('inquiry-contact-field');
       if (field) field.style.display = t.checked ? 'none' : '';

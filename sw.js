@@ -1,6 +1,7 @@
 /* ============================================================
    HIDRA Hub · sw.js — Service Worker (PWA offline shell)
    v2.0.0 — 일반 어플(index.html) + 임원진 어플(admin.html) 듀얼 PWA
+   v2.3.2 — HOUSE 공식 단톡방 · 그룹 채팅 · 1:1 DM · + 새 채팅
    v2.3.1 — 하단 5탭 · 에타식 풀페이지 채팅함 · 행사 정시 예약 오픈(서버 시각 잠금) · 데모 샌드박스(demo.html)
    - 정적 앱 셸만 캐시합니다. (CDN 폰트/외부 요청은 건드리지 않음)
    - 페이지 이동(navigate)은 network-first → 실패 시 캐시된 해당 페이지
@@ -8,17 +9,17 @@
    - 새 버전 배포 시 CACHE 이름의 버전을 올려 주세요.
 ============================================================ */
 
-const CACHE = 'hidra-hub-v2.3.1-r3';
+const CACHE = 'hidra-hub-v2.3.2-r1';
 const SHELL = [
   './',
   './index.html',
   './admin.html',
   './demo.html',
-  './styles.css?v=231&r=2',
-  './config.js?v=231&r=2',
-  './app.js?v=231&r=2',
-  './demo-seed.js?v=231&r=2',
-  './admin.js?v=231&r=2',
+  './styles.css?v=232',
+  './config.js?v=232',
+  './app.js?v=232',
+  './demo-seed.js?v=232',
+  './admin.js?v=232',
   './manifest.json',
   './admin-manifest.json',
   './assets/icon-192.png',
