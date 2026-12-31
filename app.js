@@ -1,5 +1,7 @@
 /* ============================================================
-   HIDRA Hub · app.js  (v2.3.11 — 일반 학회원 어플)
+   HIDRA Hub · app.js  (v2.3.12 — 일반 학회원 어플)
+   - v2.3.12 🍚 주간 학식(오늘~+6일 날짜 칩 바 · 날짜별 메뉴 슬라이드 · 메뉴 없는 날 미리 방 열기)
+            · 🍚 미리 밥약 채팅방(오늘~+6일 미리 참여 · 대상 날짜 다음 날 00:00 KST 만료 · 채팅함 '미리 참여' 배지)
    - v2.3.11 ⏰ 과목·교수님별 시험·과제 알림판(집단지성 공유판 · 외부인 열람 가능) + 📅 캘린더(.ics · VALARM 하루 전·3시간 전)
             · 홈 에리카 라운지 학식 아래 슬림 진입 카드 · #deadlines 풀페이지(검색·필터·내 과목 담기·맞아요/날짜 다름·검증됨 배지)
             · + 일정 제보 시트(작성자 라벨 25학번 · HIDRA 임원진만 표시 · 실명/학번/전번 미저장)
@@ -8209,7 +8211,13 @@ function chatInfoBodyHtml() {
       '<button class="btn btn-danger-ghost btn-block" type="button" data-action="chat-leave">방 나가기</button>' +
     '</div>';
   } else if (room.kind === 'meal') {
-    foot = '<p class="chat-info-note">' + ICON.lock + '<span>밥약 방은 오늘 자정에 자동으로 사라져요. 오늘 안에 안 만나면 나가도 돼요.</span></p>' +
+    /* v2.3.12 — 미래 날짜 미리 참여 방은 대상 날짜 다음 날 00:00 KST 만료 안내 */
+    const mealFuture = !!(room.meal_date && String(room.meal_date) > kstTodayStr());
+    const mealExp = room.expires_at ? cafeKstDateTime(room.expires_at) : '';
+    const mealNote = mealFuture
+      ? (cafeDateLabel(room.meal_date) + '에 만나는 미리 참여 밥약 방이에요. ' + mealExp + '까지 그대로 유지되고, 당일이 되어도 같은 방으로 이어져요. 필요 없으면 나가도 돼요.')
+      : '밥약 방은 오늘 자정에 자동으로 사라져요. 오늘 안에 안 만나면 나가도 돼요.';
+    foot = '<p class="chat-info-note">' + ICON.lock + '<span>' + esc(mealNote) + '</span></p>' +
       '<div class="chat-info-actions"><button class="btn btn-danger-ghost btn-block" type="button" data-action="chat-leave">방 나가기</button></div>';
   }
   return '<div class="chat-info-list">' + rows + '</div>' + foot;
