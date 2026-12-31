@@ -1,5 +1,6 @@
 /* ============================================================
-   HIDRA Hub · app.js  (v2.3.7 — 일반 학회원 어플)
+   HIDRA Hub · app.js  (v2.3.8 — 일반 학회원 어플)
+   - v2.3.8 🍜 오늘의 에리카 학식 메뉴 글자 잘림 수정(접힌 상태: 한글 메뉴 전체 줄바꿈 · 영문은 펼치기에서 · 같이먹어요 버튼 아래 우측) · 비로그인→로그인 직후 익명 게시판 목록 즉시 로드(loadAnon)
    - v2.3.7 🔒 익명 게시판 '익명 쪽지'(에타식 · 양쪽 모두 익명 · 임원진도 열람 불가) · 조원 찾기 1:1 채팅 강조
             (카드 버튼 · 모집 상세 큰 버튼 · 지원 완료 안내 버튼) · 지원서 연락처 선택 입력 · 채팅 탭 '익명 쪽지' 칩
    - v2.3.6 🍚 같이먹어요!(하루 소멸 밥약 채팅방 · 식당×끼니 인원수 공개) · 👑 이달의 디공왕(주·달·학기 순위표 · 5분 자동 집계)
@@ -21,10 +22,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=237';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=237';
+import { CONFIG } from './config.js?v=238';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=238';
 
-const APP_VERSION = '2.3.7';
+const APP_VERSION = '2.3.8';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -5919,6 +5920,21 @@ function cafeSlotsOf(r) {
     return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib);
   }).map(function (slot) { return { slot: slot, menus: map[slot] }; });
 }
+/* v2.3.8 — HYUabot 원본 메뉴 문자열("한글메뉴 English Name, 반찬, …")에서 한글 메뉴와 영문 번역을 분리 */
+function cafeFoodSplit(food) {
+  const raw = String(food || '').trim();
+  const tokens = raw.split(',').map(function (t) { return t.trim(); }).filter(function (t) { return !!t; });
+  const ko = [], en = [];
+  tokens.forEach(function (tok) {
+    const m = tok.match(/[A-Za-z]/);
+    if (!m) { ko.push(tok); return; }
+    const k = tok.slice(0, m.index).trim();
+    const e = tok.slice(m.index).trim();
+    if (k) ko.push(k);
+    if (e) en.push(e);
+  });
+  return { ko: ko.length ? ko.join(', ') : raw, en: en.join(' ') };
+}
 function mealCountKey(caf, slot) { return String(caf || '') + '|' + String(slot || ''); }
 function mealCountOf(caf, slot) {
   const m = state.caf.counts || {};
@@ -5950,25 +5966,35 @@ function cafeteriaCardInner() {
   const toggle = '<button class="cafe-toggle" type="button" data-action="toggle-cafe" aria-expanded="' + (s.open ? 'true' : 'false') + '">' + (s.open ? '접기 ⌃' : '펼쳐보기 ⌄') + '</button>';
   let rows = '';
   if (!s.open) {
-    /* 접힌 상태: 식당 × 끼니마다 대표 메뉴 한 줄 + 같이먹어요! N명 버튼 (비로그인도 인원수 공개) */
+    /* v2.3.8 — 접힌 상태: 식당 × 끼니마다 한글 메뉴 전체(자연 줄바꿈 · 잘림 없음) + 같이먹어요! N명 버튼은 메뉴 아래 우측 정렬 (비로그인도 인원수 공개) */
     rows = rs.map(function (r) {
       const slotRows = cafeSlotsOf(r).map(function (g) {
         const first = g.menus[0] || {};
+        const ko = cafeFoodSplit(first.food || '').ko;
         return '<div class="cafe-slot-row">' +
-          '<span class="cafe-meal">' + esc(g.slot) + '</span>' +
-          '<span class="cafe-food">' + esc(first.food || '') + (g.menus.length > 1 ? ' <em class="cafe-more">외 ' + (g.menus.length - 1) + '개</em>' : '') + '</span>' +
-          mealChatBtnHtml(r.name, g.slot) +
+          '<div class="cafe-slot-main">' +
+            '<span class="cafe-meal">' + esc(g.slot) + '</span>' +
+            '<span class="cafe-food">' + esc(ko) + (g.menus.length > 1 ? ' <em class="cafe-more">외 ' + (g.menus.length - 1) + '개</em>' : '') + '</span>' +
+          '</div>' +
+          '<div class="cafe-slot-foot">' + mealChatBtnHtml(r.name, g.slot) + '</div>' +
         '</div>';
       }).join('');
       return '<div class="cafe-rest"><div class="cafe-rest-head"><strong>' + esc(r.name) + '</strong><small>같이 먹을 사람 모집</small></div>' + slotRows + '</div>';
     }).join('');
   } else {
-    /* 펼친 상태: 식당 × 끼니 헤더(시간 + 같이먹어요! N명 버튼) + 전체 메뉴 */
+    /* v2.3.8 — 펼친 상태: 식당 × 끼니 헤더(시간 + 같이먹어요! N명 버튼) + 전체 메뉴(한글 전체 · 영문 · 가격 · 잘림 없음) */
     rows = rs.map(function (r) {
       const slotHtml = cafeSlotsOf(r).map(function (g) {
         const tm = cafeSlotTime(r, g.slot);
         const menus = g.menus.map(function (m) {
-          return '<div class="cafe-menu-line"><span class="cafe-food">' + esc(m.food) + '</span>' + (m.price ? '<span class="cafe-price">' + esc(m.price) + '</span>' : '') + '</div>';
+          const parts = cafeFoodSplit(m.food || '');
+          return '<div class="cafe-menu-line">' +
+            '<div class="cafe-food">' +
+              '<span class="cafe-food-ko">' + esc(parts.ko) + '</span>' +
+              (parts.en ? '<span class="cafe-food-en">' + esc(parts.en) + '</span>' : '') +
+            '</div>' +
+            (m.price ? '<span class="cafe-price">' + esc(m.price) + '</span>' : '') +
+          '</div>';
         }).join('');
         return '<div class="cafe-slot">' +
           '<div class="cafe-slot-head"><span class="cafe-meal">' + esc(g.slot) + '</span>' + (tm ? '<small class="cafe-slot-time">' + esc(tm) + '</small>' : '') + mealChatBtnHtml(r.name, g.slot) + '</div>' +
@@ -7437,6 +7463,8 @@ async function applySession(result) {
   } else if (!isDemo()) { p.stamps = []; }
   saveProfile();
   await loadMyStuff();
+  /* v2.3.8 — 비로그인으로 열었다가 그 화면에서 로그인해도 익명 게시판 목록이 비어 보이지 않도록 로그인 직후 익명 글 다시 로드 */
+  try { await loadAnon(); } catch (e) { /* ignore */ }
   /* v2.3.5 — 로그인 직후 내 🔖 저장한 공고 갱신 */
   try { await loadOppBookmarks(); } catch (e) { /* ignore */ }
   /* v2.3.1 — 로그인 직후 조원 찾기 글 작성자 매핑을 바로 갱신 (1:1 채팅 상대 찾기) */

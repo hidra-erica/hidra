@@ -2657,7 +2657,7 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 .cafe-menu-line { display: flex; align-items: flex-start; gap: 7px; padding: 4px 0; border-top: 1px dashed var(--line); }
 .cafe-menu-line:first-of-type { border-top: 0; }
 .cafe-meal { flex: none; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: #E8EFFF; color: #0038C7; margin-top: 1px; }
-.cafe-food { flex: 1; min-width: 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-2); }
+.cafe-food { flex: 1; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; white-space: normal; overflow: visible; }
 .cafe-links { display: flex; gap: 8px; margin-top: 10px; }
 .cafe-link {
   flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; text-align: center;
@@ -2828,9 +2828,12 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
    v2.3.6 — 🍚 같이먹어요!(하루 소멸 밥약 채팅방) · 👑 이달의 디공왕
 ============================================================ */
 /* 오늘의 에리카 학식 — 식당 × 끼니 슬롯 + 같이먹어요! N명 버튼 */
-.cafe-slot-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px dashed var(--line); }
+/* v2.3.8 — 접힌 상태: [끼니 배지 + 한글 메뉴 전체(줄바꿈)] 위 · [같이먹어요! N명] 아래 우측 (글자 잘림 없음) */
+.cafe-slot-row { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px dashed var(--line); }
 .cafe-slot-row:first-of-type { border-top: 0; }
-.cafe-slot-row .cafe-food { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.cafe-slot-main { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.cafe-slot-main .cafe-food { display: block; flex: 1; min-width: 0; -webkit-line-clamp: unset; overflow: visible; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; color: var(--ink); }
+.cafe-slot-foot { display: flex; justify-content: flex-end; }
 .cafe-more { font-style: normal; font-weight: 700; color: var(--ink-3); }
 .cafe-meal-btn {
   flex: none; appearance: none; border: 0; border-radius: 999px; padding: 6px 10px;
@@ -2841,10 +2844,15 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 .cafe-meal-btn:active { background: #DCE6FF; }
 .cafe-slot { padding: 6px 0 2px; border-top: 1px dashed var(--line); }
 .cafe-slot:first-of-type { border-top: 0; padding-top: 2px; }
-.cafe-slot-head { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
-.cafe-slot-time { font-size: 10.5px; color: var(--ink-3); font-weight: 600; }
+.cafe-slot-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; margin-bottom: 4px; }
+.cafe-slot-time { font-size: 10.5px; color: var(--ink-3); font-weight: 600; white-space: nowrap; }
 .cafe-slot-head .cafe-meal-btn { margin-left: auto; }
 .cafe-slot-head .cafe-meal { margin-top: 0; }
+/* v2.3.8 — 펼친 상태 메뉴: 한글 전체(줄바꿈) + 영문 번역 보조줄 + 가격 (잘림 없음) */
+.cafe-menu-line .cafe-food { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.cafe-food-ko { display: block; font-size: 12px; line-height: 1.5; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.cafe-food-en { display: block; font-size: 11px; line-height: 1.45; color: var(--ink-3); word-break: normal; overflow-wrap: anywhere; }
+.cafe-menu-line .cafe-price { white-space: nowrap; }
 
 /* 이달의 디공왕 — 주/달/학기 순위표 */
 .study-king {
@@ -2909,6 +2917,7 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 
 /* ============================================================
    v2.3.7 — 익명 게시판 '익명 쪽지' · 조원 찾기 1:1 채팅 강조 · 지원 완료 안내
+   v2.3.8 — 학식 메뉴 잘림 수정 규칙은 위 v2.3.6 블록 안에 함께 반영
 ============================================================ */
 /* 익명 쪽지 버튼 (익명 글 카드 하단) */
 .anon-note-mini {
