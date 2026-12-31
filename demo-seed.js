@@ -417,6 +417,17 @@ export async function seedDemoSandbox(ctx) {
   if (readsChanged) lsSet(LS.chatReads, reads);
   if (rmChanged) lsSet(LS.chatRoomMembers, roomMembers);
 
+  /* ---------- 3-d) v2.3.6 — 데모 localStorage 에 남아 있는 옛 공부방 초대 링크(seed-zoom-*) 정리
+     (v2.3.5 이하 데모를 이미 열었던 브라우저에는 시드가 남아 있어 초대 링크가 그대로 보일 수 있음) ---------- */
+  const sm = lsGet(LS.sportMeetups);
+  if (Array.isArray(sm)) {
+    let smChanged = false;
+    sm.forEach(function (m) {
+      if (m && String(m.id || '').indexOf('seed-zoom-') === 0 && m.zoom_link) { m.zoom_link = ''; smChanged = true; }
+    });
+    if (smChanged) lsSet(LS.sportMeetups, sm);
+  }
+
   /* ---------- 4) 행사: 예약 오픈(+5분 카운트다운) 1건 + 바로 열림 1건 ---------- */
   const events = lsGet(LS.events) || [];
   const openAtMs = now + 5 * MIN;
