@@ -2477,3 +2477,34 @@ body.chat-room-open .view { padding: 0 !important; min-height: 0; }
 [data-theme="dark"] .adm-join-badge.is-off { background: #1C2942; color: #9FB0CC; }
 [data-theme="dark"] .adm-join-badge.is-now { background: #123B31; color: #6FE0B4; }
 [data-theme="dark"] .adm-join-badge.is-scheduled { background: #3A2F12; color: #F3DD96; }
+
+/* ============================================================
+   v2.3.1 · 데모 샌드박스 역할 전환 바 (demo.html · ?demo=1 전용)
+   실서버/일반 접속에서는 JS 가 DOM 을 만들지 않아 전혀 보이지 않음
+============================================================ */
+.demo-role-bar {
+  position: fixed; z-index: 65; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  left: 50%; transform: translateX(-50%); width: min(480px, 100%);
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+  background: #0B1B44; color: #F3DD96; border-top: 1px solid rgba(243, 221, 150, .25);
+  box-shadow: 0 -6px 18px -10px rgba(11, 27, 68, .45);
+}
+.demo-role-bar-admin { bottom: 0; z-index: 90; box-shadow: 0 -6px 18px -10px rgba(11, 27, 68, .45); }
+.demo-role-tag {
+  flex: none; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; color: #0B1B44;
+  background: #F3DD96; border-radius: 6px; padding: 2px 5px;
+}
+.demo-role-btns { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.demo-role-btns::-webkit-scrollbar { display: none; }
+.demo-role-btn {
+  flex: none; appearance: none; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .08);
+  color: #DCE6F7; border-radius: 999px; height: 28px; padding: 0 10px; font-size: 11px; font-weight: 700;
+  white-space: nowrap; cursor: pointer;
+}
+.demo-role-btn.active { background: #F3DD96; border-color: #F3DD96; color: #0B1B44; }
+.demo-role-link { flex: none; font-size: 11px; font-weight: 800; color: #F3DD96; text-decoration: none; white-space: nowrap; padding: 0 2px; }
+body.demo-sandbox .view { padding-bottom: calc(var(--tabbar-h) + 40px + 46px + env(safe-area-inset-bottom)); }
+body.demo-sandbox.chat-room-open .view { padding: 0 !important; }
+body.demo-sandbox.chat-room-open .demo-role-bar { display: none; }
+body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+[data-theme="dark"] .demo-role-bar { background: #060D1F; }

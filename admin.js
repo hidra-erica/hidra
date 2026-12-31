@@ -16,8 +16,10 @@
 ============================================================ */
 
 import { CONFIG } from './config.js?v=231';
+import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=231';
 
 const APP_VERSION = '2.3.1';
+const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
    1. 정적 메타데이터
@@ -482,6 +484,10 @@ class AdminDemoStore {
         event_label: '데모 행사 코드', expires_at: null, is_active: true, created_at: new Date().toISOString(),
       }]);
     }
+    /* v2.3.1 — 데모 샌드박스(admin.html?demo=1)일 때만: 데모 계정 3개 + 풍성한 시드 */
+    if (DEMO_SANDBOX) {
+      try { await seedDemoSandbox({ LS: LS, hashPassword: hashPassword, randomHex: randomHex }); } catch (e) { console.error(e); }
+    }
   }
 
   /* ----- 세션 · 인증 ----- */
@@ -491,7 +497,7 @@ class AdminDemoStore {
   _publicMember(m) {
     return {
       id: m.id, name: m.name || '', student_id: m.student_id || '', dept: m.dept || '', house: m.house || '',
-      role: m.role || 'member', show_phone: !!m.show_phone, phone: m.phone || '',
+      role: m.role || 'member', exec_tier: m.exec_tier || 'staff', show_phone: !!m.show_phone, phone: m.phone || '',
       is_owner: !!m.is_owner, created_at: m.created_at || '',
     };
   }
@@ -1973,9 +1979,75 @@ function render() {
   if (!view) return;
   if (!state.memberObj || state.memberObj.role !== 'executive') {
     view.innerHTML = viewAuth();
+    updateDemoAdminBar();
     return;
   }
   view.innerHTML = viewShell();
+  updateDemoAdminBar();
+}
+
+/* ============================================================
+   v2.3.1 — 데모 샌드박스 역할 전환 바 (admin.html?demo=1 전용!)
+   - CONFIG.DEMO_SANDBOX === true 일 때만 DOM 에 생성됩니다.
+   - 일반 admin.html · 실서버(Supabase) 모드에서는 절대 렌더링되지 않음.
+============================================================ */
+function ensureDemoAdminBar() {
+  if (!DEMO_SANDBOX) return;
+  document.body.classList.add('demo-sandbox');
+  if (document.getElementById('demo-role-bar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'demo-role-bar';
+  bar.className = 'demo-role-bar demo-role-bar-admin';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', '데모 역할 전환 (로그인 없이)');
+  bar.innerHTML = '' +
+    '<span class="demo-role-tag">DEMO</span>' +
+    '<div class="demo-role-btns">' +
+      '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="logout">비로그인</button>' +
+      '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="exec">임원진</button>' +
+      '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="owner">회장단(대표)</button>' +
+    '</div>' +
+    '<a class="demo-role-link" href="./demo.html?v=231">일반 앱 ↗</a>';
+  document.body.appendChild(bar);
+}
+function updateDemoAdminBar() {
+  if (!DEMO_SANDBOX) return;
+  const m = state.memberObj || null;
+  const cur = !m ? 'logout' : ((m.is_owner || m.exec_tier === 'president') ? 'owner' : 'exec');
+  const btns = document.querySelectorAll('#demo-role-bar .demo-role-btn');
+  for (let i = 0; i < btns.length; i++) {
+    const on = btns[i].dataset.role === cur;
+    btns[i].classList.toggle('active', on);
+    btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+}
+async function demoAdminSwitch(role) {
+  if (!DEMO_SANDBOX) return;
+  try {
+    stopChatPoll(); stopChatListPoll();
+    if (state.sessionToken) { try { await state.store.logout(state.sessionToken); } catch (e) { /* ignore */ } }
+    state.sessionToken = '';
+    state.memberObj = null;
+    try { localStorage.removeItem(LS.session); } catch (e) { /* ignore */ }
+    if (role === 'logout') {
+      render();
+      toast('데모: 비로그인 상태로 전환했어요.');
+      return;
+    }
+    const sid = role === 'owner' ? '2027000002' : '2027000001';
+    const res = await state.store.loginExec(sid, DEMO_SANDBOX_PASSWORD);
+    state.sessionToken = res.token;
+    state.memberObj = res.member;
+    try { localStorage.setItem(LS.session, res.token); } catch (e) { /* ignore */ }
+    state.segLoading = true;
+    render();
+    await loadSegment(state.seg || 'overview');
+    render();
+    toast('데모 역할: ' + (role === 'owner' ? '회장단(대표)' : '임원진') + '(으)로 전환했어요.', 'success');
+  } catch (e) {
+    render();
+    toast('데모 역할 전환에 실패했어요: ' + friendlyError(e), 'error');
+  }
 }
 
 function elevatedBadges() {
@@ -3713,6 +3785,8 @@ async function handleAction(action, el) {
   }
   if (action === 'demo-exec-login') { await demoExecLogin(); return; }
   if (action === 'exec-logout') { await logoutExec(); return; }
+  /* v2.3.1 — 데모 샌드박스 역할 전환 (DEMO_SANDBOX 일 때만 동작) */
+  if (action === 'demo-admin-role') { await demoAdminSwitch(el.dataset.role || 'logout'); return; }
 
   /* 세그먼트 이동 */
   if (action === 'admin-seg') { await setSeg(el.dataset.seg || 'overview'); return; }
@@ -4350,6 +4424,7 @@ async function boot() {
     try { await state.store.init(); } catch (e2) { /* ignore */ }
     toast('서버에 연결하지 못해 데모 모드로 열었어요.', 'error');
   }
+  if (DEMO_SANDBOX) ensureDemoAdminBar();
 
   /* 저장된 세션 복원 — 임원진(role = executive) 세션만 유지 */
   let token = '';
@@ -4363,6 +4438,16 @@ async function boot() {
       } else {
         try { localStorage.removeItem(LS.session); } catch (e) { /* ignore */ }
       }
+    } catch (e) { /* ignore */ }
+  }
+
+  /* v2.3.1 — 데모 샌드박스: 로그인 없이 바로 회장단(대표)으로 체험 */
+  if (DEMO_SANDBOX && !state.memberObj) {
+    try {
+      const r = await state.store.loginExec('2027000002', DEMO_SANDBOX_PASSWORD);
+      state.sessionToken = r.token;
+      state.memberObj = r.member;
+      try { localStorage.setItem(LS.session, r.token); } catch (e) { /* ignore */ }
     } catch (e) { /* ignore */ }
   }
 

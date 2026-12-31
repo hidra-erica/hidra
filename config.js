@@ -33,12 +33,27 @@
    - GitHub Pages : https://hidra-erica.github.io/hidra/
 ============================================================ */
 
+/* v2.3.1 — 데모 샌드박스 판별: 경로가 demo.html 이거나 쿼리에 demo=1 이 있을 때만 */
+const DEMO_SANDBOX = (function () {
+  try {
+    const p = String(location.pathname || '');
+    const s = String(location.search || '');
+    return /\/demo\.html$/i.test(p) || /(?:^|[?&])demo=1(?:&|$)/.test(s);
+  } catch (e) { return false; }
+})();
+
 export const CONFIG = {
   APP_NAME: 'HIDRA Hub',
 
+  /* v2.3.1 — 데모 샌드박스 (demo.html 또는 ?demo=1 로 들어왔을 때만 true)
+     · 실서버 Supabase 모드 강제 차단 (MODE = 'demo')
+     · 실서버 localStorage(hidra_hub_v1_*) 와 완전히 분리된 접두사 사용 → 실데이터·세션 무영향
+     · 일반 index.html / admin.html 기본 접속(쿼리 없음)은 항상 false → 역할 전환 바 절대 미노출 */
+  DEMO_SANDBOX: DEMO_SANDBOX,
+
   // 'auto' | 'demo' | 'supabase'
   // 'auto' : 키가 채워져 있으면 supabase, 비어 있으면 demo
-  MODE: 'auto',
+  MODE: DEMO_SANDBOX ? 'demo' : 'auto',
 
   // Supabase 프로젝트 URL, 예: 'https://abcdefgh.supabase.co'
   SUPABASE_URL: 'https://tgyfjporyxhmohlvqncd.supabase.co',
@@ -60,5 +75,6 @@ export const CONFIG = {
   DEMO_EXEC_PW: 'exec1234',
 
   // 로컬 저장 키 접두사 (일반 어플 index.html 과 임원진 어플 admin.html 이 공유)
-  STORAGE_PREFIX: 'hidra_hub_v1',
+  // 데모 샌드박스는 별도 접두사 → 실서버 계정·세션·설정과 절대 섞이지 않음
+  STORAGE_PREFIX: DEMO_SANDBOX ? 'hidra_hub_demo_sandbox_v1' : 'hidra_hub_v1',
 };

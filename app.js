@@ -12,8 +12,10 @@
 ============================================================ */
 
 import { CONFIG } from './config.js?v=231';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=231';
 
 const APP_VERSION = '2.3.1';
+const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
    1. 정적 메타데이터 (브랜드 · 카테고리 · 부서)
@@ -904,6 +906,10 @@ class DemoStore {
     if (localStorage.getItem(LS.chatRooms) === null) this.write(LS.chatRooms, []);
     if (localStorage.getItem(LS.chatMessages) === null) this.write(LS.chatMessages, []);
     if (localStorage.getItem(LS.chatReads) === null) this.write(LS.chatReads, []);
+    /* v2.3.1 — 데모 샌드박스(demo.html · ?demo=1)일 때만: 데모 계정 3개 + 풍성한 시드 */
+    if (DEMO_SANDBOX) {
+      try { await seedDemoSandbox({ LS: LS, hashPassword: hashPassword, randomHex: randomHex }); } catch (e) { console.error(e); }
+    }
   }
   async listPosts() { return this.read(LS.posts, []); }
   async listNotices() { return this.read(LS.notices, []); }
@@ -940,7 +946,7 @@ class DemoStore {
     return {
       id: m.id, name: m.name || '', student_id: m.student_id || '', dept: m.dept || '',
       house: m.house || '',
-      role: m.role || 'member', show_phone: !!m.show_phone, phone: m.phone || '',
+      role: m.role || 'member', exec_tier: m.exec_tier || 'staff', show_phone: !!m.show_phone, phone: m.phone || '',
       is_owner: !!m.is_owner, created_at: m.created_at || '',
     };
   }
@@ -4970,6 +4976,7 @@ function render() {
   updateTabbar();
   updateNotifBadges();
   updateChatBadgesDom();
+  updateDemoRoleBar();
   initHeroCarousel();
   const cta = document.getElementById('install-cta');
   if (cta) cta.hidden = !deferredInstall;
@@ -5426,6 +5433,73 @@ async function openExecChat() {
   }
 }
 
+/* ============================================================
+   v2.3.1 — 데모 샌드박스 역할 전환 바 (demo.html · ?demo=1 전용!)
+   - CONFIG.DEMO_SANDBOX === true 일 때만 DOM 에 생성됩니다.
+   - 일반 index.html · 실서버(Supabase) 모드에서는 절대 렌더링되지 않음.
+============================================================ */
+function demoRoleOfCurrent() {
+  if (!state.member) return 'guest';
+  const m = state.memberObj || {};
+  if (m.role === 'executive') {
+    if (m.is_owner || m.exec_tier === 'president') return 'owner';
+    return 'exec';
+  }
+  return 'member';
+}
+function ensureDemoRoleBar() {
+  if (!DEMO_SANDBOX) return;
+  document.body.classList.add('demo-sandbox');
+  if (document.getElementById('demo-role-bar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'demo-role-bar';
+  bar.className = 'demo-role-bar';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', '데모 역할 전환 (로그인 없이)');
+  bar.innerHTML = '' +
+    '<span class="demo-role-tag">DEMO</span>' +
+    '<div class="demo-role-btns">' +
+      '<button type="button" class="demo-role-btn" data-action="demo-role" data-role="guest">비로그인</button>' +
+      '<button type="button" class="demo-role-btn" data-action="demo-role" data-role="member">학회원(게스트)</button>' +
+      '<button type="button" class="demo-role-btn" data-action="demo-role" data-role="exec">임원진</button>' +
+      '<button type="button" class="demo-role-btn" data-action="demo-role" data-role="owner">회장단(대표)</button>' +
+    '</div>' +
+    '<a class="demo-role-link" href="./admin.html?demo=1&v=231">임원진 앱 ↗</a>';
+  document.body.appendChild(bar);
+}
+function updateDemoRoleBar() {
+  if (!DEMO_SANDBOX) return;
+  const cur = demoRoleOfCurrent();
+  const btns = document.querySelectorAll('#demo-role-bar .demo-role-btn');
+  for (let i = 0; i < btns.length; i++) {
+    const on = btns[i].dataset.role === cur;
+    btns[i].classList.toggle('active', on);
+    btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+}
+async function demoSwitchRole(role) {
+  if (!DEMO_SANDBOX) return;
+  if (role === 'guest') {
+    if (state.member) await logoutMember();
+    else render();
+    updateDemoRoleBar();
+    return;
+  }
+  const acct = DEMO_SANDBOX_ACCOUNTS.filter(function (a) { return a.key === role; })[0];
+  if (!acct) return;
+  try {
+    state.chatRoom = null;
+    stopChatPoll();
+    if (state.sessionToken) { try { await state.store.logout(state.sessionToken); } catch (e) { /* ignore */ } }
+    const res = await state.store.loginMemberByStudentId(acct.student_id, DEMO_SANDBOX_PASSWORD);
+    await applySession(res);
+    updateDemoRoleBar();
+    toast('데모 역할: ' + acct.label + '(으)로 전환했어요.', 'success');
+  } catch (err) {
+    toast('데모 역할 전환에 실패했어요: ' + friendlyError(err), 'error');
+  }
+}
+
 function openSheet(opts) {
   const root = document.getElementById('sheet-root');
   if (!root) return;
@@ -5641,6 +5715,7 @@ function openAccountSheet() {
     '<p class="form-hint">로그인 상태는 이 기기의 세션 토큰으로 유지돼요. 비밀번호는 저장되지 않아요.</p>' +
     '<div class="field" style="margin-top:12px"><span>화면 테마</span>' + themePickerHtml() + '</div>' +
     '<div class="form-actions">' +
+      '<button class="btn btn-primary btn-block" type="button" data-action="go-tab" data-tab="profile">내 프로필 · 학회원증 보기</button>' +
       '<button class="btn btn-ghost btn-block" type="button" data-action="open-profile-edit">프로필 · 전화번호 공개 설정</button>' +
       '<button class="btn btn-danger-ghost btn-block" type="button" data-action="logout">로그아웃</button>' +
     '</div>';
@@ -5667,6 +5742,10 @@ async function applySession(result) {
   } else if (!isDemo()) { p.stamps = []; }
   saveProfile();
   await loadMyStuff();
+  /* v2.3.1 — 로그인 직후 조원 찾기 글 작성자 매핑을 바로 갱신 (1:1 채팅 상대 찾기) */
+  if (typeof state.store.listPostOwners === 'function') {
+    try { state.postOwners = (await state.store.listPostOwners()) || {}; } catch (e) { /* ignore */ }
+  }
   const pending = state.pending;
   state.pending = null;
   state.authReason = '';
@@ -6744,6 +6823,8 @@ async function handleAction(action, el) {
   if (action === 'chat-back') { leaveChatRoom(); return; }
   if (action === 'chat-filter') { state.chat.filter = el.dataset.filter || 'all'; render(); return; }
   if (action === 'event-join') { await handleEventJoin(id); return; }
+  /* v2.3.1 — 데모 샌드박스 역할 전환 (DEMO_SANDBOX 일 때만 동작) */
+  if (action === 'demo-role') { await demoSwitchRole(el.dataset.role || 'guest'); return; }
 
   /* 소통 — 익명 게시판 */
   if (action === 'anon-cat') { state.comm.anonCat = el.dataset.cat; render(); return; }
@@ -7580,6 +7661,7 @@ function bindEvents() {
 
 async function boot() {
   loadTheme();
+  if (DEMO_SANDBOX) ensureDemoRoleBar();
   try {
     if (window.matchMedia) {
       window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
