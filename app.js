@@ -7618,9 +7618,10 @@ async function dlAlertToggle(id) {
       const ai = (state.dl.alertIds || []).map(String);
       if (ai.indexOf(String(id)) < 0) state.dl.alertIds = (state.dl.alertIds || []).concat([id]);
       let shown = false;
-      try { shown = localStorage.getItem('hidra_dl_alert_hint') === '1'; } catch (e) { /* ignore */ }
+      const hintKey = LS_PREFIX + '_dl_alert_hint';
+      try { shown = localStorage.getItem(hintKey) === '1'; } catch (e) { /* ignore */ }
       if (!shown) {
-        try { localStorage.setItem('hidra_dl_alert_hint', '1'); } catch (e) { /* ignore */ }
+        try { localStorage.setItem(hintKey, '1'); } catch (e) { /* ignore */ }
         toast('앱 내 알림과 D-day 강조가 켜졌어요! 휴대폰 잠금화면 알림이 필요하면 옆 캘린더(.ics)를 눌러 주세요.', 'success');
       } else {
         toast('알림을 켰어요. D-3 ~ D-day 에 앱 알림으로 알려 드려요.', 'success');

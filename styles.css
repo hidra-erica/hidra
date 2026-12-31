@@ -3449,3 +3449,5 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 [data-theme="dark"] .exec-row-main strong { color: #E4EBF8; }
 [data-theme="dark"] .exec-row-main small { color: #8C9AB5; }
 [data-theme="dark"] .exec-dir-empty { color: #8C9AB5; }
+.dl-adm-row .adm-row-actions { margin-top: 2px; }
+[data-theme="dark"] .dl-adm-row { background: var(--surface); }

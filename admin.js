@@ -3095,7 +3095,7 @@ function dlAdminKindLabel(k) {
 function dlPendingCardHtml() {
   const pend = state.dlPending || [];
   const rows = pend.length ? pend.map(function (d) {
-    return '<article class="adm-row adm-col dl-adm-row" data-dl-adm-id="' + esc(d.id) + '">' +
+    return '<article class="adm-row dl-adm-row" data-dl-adm-id="' + esc(d.id) + '">' +
       '<div class="adm-row-main">' +
         '<div class="adm-row-title">' +
           '<span class="adm-pill open">' + esc(dlAdminKindLabel(d.kind)) + '</span>' +
