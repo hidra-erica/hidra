@@ -13,8 +13,8 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=233';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=233';
+import { CONFIG } from './config.js?v=233&r=2';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=233&r=2';
 
 const APP_VERSION = '2.3.3';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
