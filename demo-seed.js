@@ -1,5 +1,5 @@
 /* ============================================================
-   HIDRA Hub · demo-seed.js  (v2.3.9 — 데모 샌드박스 전용 · 조원 찾기 '팀원 확정' 체험용 DEEPX 방 추가)
+   HIDRA Hub · demo-seed.js  (v2.3.10 — 데모 샌드박스 전용 · v2.3.9 팀원 확정 체험용 DEEPX 방 추가)
    ------------------------------------------------------------
    · demo.html 또는 ?demo=1 로 들어왔을 때만 호출됩니다.
      (CONFIG.DEMO_SANDBOX === true · localStorage 접두사 hidra_hub_demo_sandbox_v1)

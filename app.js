@@ -1,5 +1,7 @@
 /* ============================================================
-   HIDRA Hub · app.js  (v2.3.9 — 일반 학회원 어플)
+   HIDRA Hub · app.js  (v2.3.10 — 일반 학회원 어플)
+   - v2.3.10 🍜 오늘의 에리카 학식 접힘 상태 개편: 지금 시간대(아침/점심/저녁) 우선 · 가로 스냅 슬라이드 1줄 슬림 카드
+            (카드 본문 탭 → 전체 펼침 · 같이먹어요 버튼은 바로 밥약 채팅방 · 펼침 상태는 기존 그대로)
    - v2.3.9 ✅ 조원 찾기 1:1 채팅방 '팀원 확정' 버튼(작성자 전용 · 확정한 사람만 모집 인원 +1 · 취소 시 -1 · 정원 도달 자동 모집 마감/재모집)
             · 채팅방 상단 서브라인(글 제목) 오른쪽 글씨 잘림 수정(말줄임표)
    - v2.3.8 🍜 오늘의 에리카 학식 메뉴 글자 잘림 수정(접힌 상태: 한글 메뉴 전체 줄바꿈 · 영문은 펼치기에서 · 같이먹어요 버튼 아래 우측) · 비로그인→로그인 직후 익명 게시판 목록 즉시 로드(loadAnon)
@@ -24,10 +26,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=239';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=239';
+import { CONFIG } from './config.js?v=2310';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=2310';
 
-const APP_VERSION = '2.3.9';
+const APP_VERSION = '2.3.10';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -6029,6 +6031,93 @@ function mealChatBtnHtml(caf, slot) {
   const n = mealCountOf(caf, slot);
   return '<button class="cafe-meal-btn" type="button" data-action="meal-chat" data-caf="' + esc(caf) + '" data-slot="' + esc(slot) + '" aria-label="' + esc(caf + ' ' + slot + ' 같이먹어요! ' + n + '명') + '">같이먹어요! <b>' + n + '명</b></button>';
 }
+
+/* v2.3.10 — 지금 KST 시간대(아침 ~10:30 · 점심 10:30~15:00 · 저녁 15:00~) 판별 */
+function cafeSlotNowKst() {
+  try {
+    const now = new Date();
+    const k = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (9 * 3600000));
+    const mins = k.getHours() * 60 + k.getMinutes();
+    if (mins < 10 * 60 + 30) return '아침';
+    if (mins < 15 * 60) return '점심';
+    return '저녁';
+  } catch (e) { return '점심'; }
+}
+/* v2.3.10 — 끼니 우선순위: 지금 끼니 → 가까운 끼니 순 */
+function cafeSlotOrder(nowSlot) {
+  if (nowSlot === '아침') return ['아침', '점심', '저녁'];
+  if (nowSlot === '점심') return ['점심', '저녁', '아침'];
+  return ['저녁', '점심', '아침'];
+}
+/* v2.3.10 — 접힘 슬라이드 카드 구성: 지금 끼니 우선 · 그 끼니가 1곳뿐이면 다음 끼니도 함께(밀어서 보기) · 지금 끼니가 0곳이면 가장 가까운 끼니로 자동 폴백 */
+function cafeSlimPlan() {
+  const d = state.caf.data;
+  const rs = (d && Array.isArray(d.restaurants)) ? d.restaurants.filter(function (r) { return r && (r.menus || []).length; }) : [];
+  const bySlot = {};
+  rs.forEach(function (r) {
+    cafeSlotsOf(r).forEach(function (g) {
+      if (!bySlot[g.slot]) bySlot[g.slot] = [];
+      bySlot[g.slot].push({ r: r, slot: g.slot, menus: g.menus });
+    });
+  });
+  const nowSlot = cafeSlotNowKst();
+  const order = cafeSlotOrder(nowSlot);
+  Object.keys(bySlot).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+  const countOf = function (sl) { return (bySlot[sl] || []).length; };
+  const primary = order.filter(function (sl) { return countOf(sl) > 0; })[0] || '';
+  const fallback = !!primary && countOf(nowSlot) === 0;
+  const shown = [];
+  if (primary) {
+    shown.push(primary);
+    if (countOf(primary) < 2) {
+      const next = order.filter(function (sl) { return sl !== primary && countOf(sl) > 0; })[0];
+      if (next) shown.push(next);
+    }
+  }
+  const cards = [];
+  shown.forEach(function (sl) { (bySlot[sl] || []).forEach(function (it) { cards.push(it); }); });
+  return { nowSlot: nowSlot, primary: primary, fallback: fallback, shown: shown, cards: cards, countOf: countOf };
+}
+/* v2.3.10 — 슬림 카드 1장: ① [끼니 배지 · 식당명 · 같이먹어요 N명] ② 핵심 한글 메뉴 1줄 말줄임(영문 숨김) — 카드 본문 탭 = 전체 펼침, 같이먹어요 버튼 = 바로 밥약 채팅방 */
+function cafeSlimCardHtml(it, nowSlot) {
+  const r = it.r;
+  const g = it;
+  const first = g.menus[0] || {};
+  const parts = cafeFoodSplit(first.food || '');
+  const koText = parts.ko || first.food || '';
+  const n = mealCountOf(r.name, g.slot);
+  return '<div class="cafe-slim-card' + (g.slot === nowSlot ? ' is-now' : '') + '" data-action="toggle-cafe" aria-label="' + esc(r.name + ' ' + g.slot + ' 메뉴 전체 펼쳐보기') + '">' +
+    '<div class="cafe-slim-top">' +
+      '<span class="cafe-meal">' + esc(g.slot) + '</span>' +
+      '<strong class="cafe-slim-name">' + esc(r.name) + '</strong>' +
+      '<button class="cafe-meal-btn cafe-meal-btn-slim" type="button" data-action="meal-chat" data-caf="' + esc(r.name) + '" data-slot="' + esc(g.slot) + '" aria-label="' + esc(r.name + ' ' + g.slot + ' 같이먹어요! ' + n + '명') + '">같이먹어요 <b>' + n + '명</b></button>' +
+    '</div>' +
+    '<div class="cafe-slim-menu"><span class="cafe-slim-menu-txt">' + esc(koText) + '</span>' +
+      (g.menus.length > 1 ? '<em class="cafe-more">외 ' + (g.menus.length - 1) + '</em>' : '') +
+    '</div>' +
+  '</div>';
+}
+function cafeSlimHtml() {
+  const plan = cafeSlimPlan();
+  const cards = plan.cards;
+  if (!cards.length) return '';
+  const nowSlot = plan.nowSlot, primary = plan.primary, shown = plan.shown, countOf = plan.countOf;
+  let sum = '';
+  if (plan.fallback) sum = primary + ' ' + countOf(primary) + '곳 · ' + nowSlot + ' 메뉴 없음';
+  else if (shown.length > 1) sum = shown.map(function (sl) { return sl + ' ' + countOf(sl) + '곳'; }).join(' · ');
+  else sum = primary + ' ' + countOf(primary) + '곳';
+  const bar = '<div class="cafe-slim-bar">' +
+    '<span class="cafe-now-pill">지금 ' + esc(nowSlot) + '</span>' +
+    '<span class="cafe-now-sum">' + esc(sum) + '</span>' +
+  '</div>';
+  const track = '<div class="cafe-slide" id="cafe-slide" aria-label="오늘의 학식 메뉴 카드 가로 슬라이드">' +
+    cards.map(function (it) { return cafeSlimCardHtml(it, nowSlot); }).join('') +
+  '</div>';
+  const hint = cards.length > 1
+    ? ('← 옆으로 밀어 더 보기 · ' + cards.length + '곳')
+    : '눌러서 전체 메뉴 보기 · 1곳';
+  return bar + track + '<div class="cafe-slim-hint">' + esc(hint) + '</div>';
+}
 function cafeteriaCardInner() {
   const s = state.caf;
   const today = kstTodayStr();
@@ -6049,26 +6138,16 @@ function cafeteriaCardInner() {
       '<span>' + staleNote + ' 아래 링크에서 바로 확인해 보세요.</span></div>' + cafeLinksHtml() + '</div>';
   }
   const toggle = '<button class="cafe-toggle" type="button" data-action="toggle-cafe" aria-expanded="' + (s.open ? 'true' : 'false') + '">' + (s.open ? '접기 ⌃' : '펼쳐보기 ⌄') + '</button>';
-  let rows = '';
+  /* v2.3.10 — 접힘(기본) 상태: 지금 KST 끼니 우선 가로 스냅 슬라이드 슬림 카드 (약 180px) */
+  const headFull = '<div class="lounge-card-head">' +
+      '<span class="lounge-card-ico">🍚</span>' +
+      '<div class="lounge-card-title"><strong>오늘의 에리카 학식</strong><small>' + esc(d.date) + ' · HYUabot 공개 데이터</small></div>' + toggle +
+    '</div>';
   if (!s.open) {
-    /* v2.3.8 — 접힌 상태: 식당 × 끼니마다 한글 메뉴 전체(자연 줄바꿈 · 잘림 없음) + 같이먹어요! N명 버튼은 메뉴 아래 우측 정렬 (비로그인도 인원수 공개) */
-    rows = rs.map(function (r) {
-      const slotRows = cafeSlotsOf(r).map(function (g) {
-        const first = g.menus[0] || {};
-        const ko = cafeFoodSplit(first.food || '').ko;
-        return '<div class="cafe-slot-row">' +
-          '<div class="cafe-slot-main">' +
-            '<span class="cafe-meal">' + esc(g.slot) + '</span>' +
-            '<span class="cafe-food">' + esc(ko) + (g.menus.length > 1 ? ' <em class="cafe-more">외 ' + (g.menus.length - 1) + '개</em>' : '') + '</span>' +
-          '</div>' +
-          '<div class="cafe-slot-foot">' + mealChatBtnHtml(r.name, g.slot) + '</div>' +
-        '</div>';
-      }).join('');
-      return '<div class="cafe-rest"><div class="cafe-rest-head"><strong>' + esc(r.name) + '</strong><small>같이 먹을 사람 모집</small></div>' + slotRows + '</div>';
-    }).join('');
-  } else {
-    /* v2.3.8 — 펼친 상태: 식당 × 끼니 헤더(시간 + 같이먹어요! N명 버튼) + 전체 메뉴(한글 전체 · 영문 · 가격 · 잘림 없음) */
-    rows = rs.map(function (r) {
+    return '<div class="lounge-card cafe-card cafe-card-slim">' + headFull + cafeSlimHtml() + '</div>';
+  }
+  /* v2.3.8 — 펼친 상태: 식당 × 끼니 헤더(시간 + 같이먹어요! N명 버튼) + 전체 메뉴(한글 전체 · 영문 · 가격 · 잘림 없음) */
+  const rows = rs.map(function (r) {
       const slotHtml = cafeSlotsOf(r).map(function (g) {
         const tm = cafeSlotTime(r, g.slot);
         const menus = g.menus.map(function (m) {
@@ -6087,12 +6166,7 @@ function cafeteriaCardInner() {
       }).join('');
       return '<div class="cafe-rest"><div class="cafe-rest-head"><strong>' + esc(r.name) + '</strong></div>' + slotHtml + '</div>';
     }).join('');
-  }
-  return '<div class="lounge-card cafe-card">' +
-    '<div class="lounge-card-head">' +
-      '<span class="lounge-card-ico">🍚</span>' +
-      '<div class="lounge-card-title"><strong>오늘의 에리카 학식</strong><small>' + esc(d.date) + ' · HYUabot 공개 데이터</small></div>' + toggle +
-    '</div>' +
+  return '<div class="lounge-card cafe-card">' + headFull +
     '<div class="cafe-rows">' + rows + '</div>' +
     cafeLinksHtml() +
   '</div>';
@@ -9590,7 +9664,21 @@ function bindEvents() {
     });
   }
 
+  /* v2.3.10 — 학식 가로 슬라이드: 스와이프(드래그) 직후 발생한 click 은 카드 펼침으로 처리하지 않음 */
+  let cafeSlideDown = null;
+  let cafeSlideSwipedAt = 0;
+  document.addEventListener('pointerdown', function (e) {
+    const track = e.target.closest ? e.target.closest('.cafe-slide') : null;
+    cafeSlideDown = track ? { x: e.clientX, y: e.clientY } : null;
+  }, true);
+  document.addEventListener('pointerup', function (e) {
+    if (cafeSlideDown && Math.abs(e.clientX - cafeSlideDown.x) > 8) cafeSlideSwipedAt = Date.now();
+    cafeSlideDown = null;
+  }, true);
+  document.addEventListener('pointercancel', function () { cafeSlideDown = null; }, true);
+
   document.addEventListener('click', function (e) {
+    if (cafeSlideSwipedAt && Date.now() - cafeSlideSwipedAt < 350) return;
     const el = e.target.closest ? e.target.closest('[data-action]') : null;
     if (!el) return;
     const action = el.dataset.action;

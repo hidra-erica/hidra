@@ -13,16 +13,17 @@
      DB에는 SHA-256 해시만 저장돼요.
    - 익명 게시판 글·댓글에는 작성자 정보가 저장되지 않으며,
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
+   - v2.3.10 — 버전 동기화(일반 앱 오늘의 에리카 학식 접힘 가로 슬라이드 슬림 카드) · ?v=2310
    - v2.3.9 — 버전 동기화(일반 앱 조원 찾기 '팀원 확정' · 채팅 헤더 글 제목 잘림 수정) · ?v=239
    - v2.3.8 — 버전 동기화(일반 앱 학식 잘림 수정 · 로그인 직후 익명 게시판 로드) · ?v=238
    - v2.3.7 — 익명 쪽지(양쪽 익명) · 임원진은 anon_note_keys·kind='anon' 방 조회 불가 ·
      명부 삭제 확인 문구를 실제 동작(계정·세션·1:1 채팅 함께 삭제)과 동기화.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=239';
-import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=239';
+import { CONFIG } from './config.js?v=2310';
+import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=2310';
 
-const APP_VERSION = '2.3.9';
+const APP_VERSION = '2.3.10';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -2049,7 +2050,7 @@ function ensureDemoAdminBar() {
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="exec">임원진</button>' +
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="owner">회장단(대표)</button>' +
     '</div>' +
-    '<a class="demo-role-link" href="./demo.html?v=239">일반 앱 ↗</a>';
+    '<a class="demo-role-link" href="./demo.html?v=2310">일반 앱 ↗</a>';
   document.body.appendChild(bar);
 }
 function updateDemoAdminBar() {
