@@ -21,6 +21,7 @@ HIDRA Hub 「대회·대외활동 자동 피드」(data/opportunities.json) 와
     python3 scripts/update_campus_feed.py --out-dir data
     python3 scripts/update_campus_feed.py --only wevity,thinkcontest
     python3 scripts/update_campus_feed.py --skip-cafeteria
+    python3 scripts/update_campus_feed.py --cafeteria-only     # 주간 학식(오늘~+6일)만 갱신
     python3 scripts/update_campus_feed.py --max-pages 2      # 디버그용
 """
 from __future__ import annotations
@@ -34,7 +35,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
 KST = timezone(timedelta(hours=9))
@@ -1189,8 +1190,17 @@ CAFETERIA_QUERY = (
 HYUABOT_CAMPUS_ERICA = 2
 
 
-def collect_cafeteria(f: Fetcher, date_str):
-    """HYUabot 공개 GraphQL — 오늘의 에리카 학식. 실패하면 None 반환."""
+# v2.3.12 — 오늘 ~ 오늘+6일 (총 7일) 미리 보기용 주간 학식
+CAFETERIA_WEEK_DAYS = 7
+CAFETERIA_CALL_GAP_SEC = 1.0     # HYUabot GraphQL 호출 사이 최소 간격 (초)
+CAFETERIA_FALLBACK_LINKS = [
+    {"label": "하냥냥 오늘 학식 보기", "url": "https://www.hanyang.life/"},
+    {"label": "한양대 공식 식단표", "url": "https://www.hanyang.ac.kr/re1"},
+]
+
+
+def _cafeteria_rows(f: Fetcher, date_str):
+    """HYUabot 공개 GraphQL — 지정 날짜의 에리카 식당·메뉴 원본 행. 실패하면 예외."""
     payload = {"query": CAFETERIA_QUERY,
                "variables": {"date": date_str, "campusID": HYUABOT_CAMPUS_ERICA},
                "operationName": "CafeteriaPageQuery"}
@@ -1200,6 +1210,12 @@ def collect_cafeteria(f: Fetcher, date_str):
     rows = (data.get("data") or {}).get("cafeteria")
     if not isinstance(rows, list):
         raise ValueError("unexpected response shape")
+    return rows
+
+
+def collect_cafeteria_day(f: Fetcher, date_str):
+    """하루치 에리카 학식 — 가짜·추측 메뉴 없이 HYUabot 응답 그대로. 0메뉴면 menus=[] · available=false."""
+    rows = _cafeteria_rows(f, date_str)
     restaurants = []
     for r in rows:
         rt = r.get("runningTime") or {}
@@ -1226,18 +1242,68 @@ def collect_cafeteria(f: Fetcher, date_str):
     restaurants = [r for r in restaurants if r["name"]]
     menu_count = sum(len(r["menus"]) for r in restaurants)
     return {
-        "available": menu_count > 0,
         "date": date_str,
+        "available": menu_count > 0,
+        "restaurants": restaurants,
+    }
+
+
+def collect_cafeteria_week(f: Fetcher, start_date):
+    """오늘 ~ 오늘+6일 총 7일치를 순차 호출(호출 사이 1초 이상 대기)로 모은다.
+    한 날짜가 실패해도 나머지로 계속하되, 7일 모두 실패하면 예외를 던져 기존 파일을 지킨다."""
+    days = []
+    failed = 0
+    last_call = None
+    for i in range(CAFETERIA_WEEK_DAYS):
+        d = (start_date + timedelta(days=i)).isoformat()
+        if last_call is not None:
+            gap = CAFETERIA_CALL_GAP_SEC - (time.monotonic() - last_call)
+            if gap > 0:
+                time.sleep(gap)
+        try:
+            day = collect_cafeteria_day(f, d)
+        except Exception as e:  # 날짜 하나 실패는 그 날짜만 오류로 정직하게 표시
+            failed += 1
+            day = {"date": d, "available": False, "restaurants": [],
+                   "error": "%s: %s" % (type(e).__name__, str(e)[:120])}
+        finally:
+            last_call = time.monotonic()
+        days.append(day)
+    if failed >= CAFETERIA_WEEK_DAYS:
+        raise RuntimeError("cafeteria week: all %d days failed" % CAFETERIA_WEEK_DAYS)
+    return days
+
+
+def build_cafeteria_payload(days, today_str):
+    """최상위 필드(available · date · campus · fetched_at · source · source_url · fallback_links · restaurants)는
+    오늘 날짜 기준으로 기존과 100% 같은 모양 유지 + days 배열(7일치) 추가."""
+    first = None
+    for d in days:
+        if d.get("date") == today_str:
+            first = d
+            break
+    if first is None:
+        first = days[0] if days else {"date": today_str, "available": False, "restaurants": []}
+    return {
+        "available": bool(first.get("available")),
+        "date": first.get("date") or today_str,
         "campus": "ERICA",
         "fetched_at": iso_now(),
         "source": "HYUabot 공개 데이터",
         "source_url": "https://www.hyuabot.app/",
-        "fallback_links": [
-            {"label": "하냥냥 오늘 학식 보기", "url": "https://www.hanyang.life/"},
-            {"label": "한양대 공식 식단표", "url": "https://www.hanyang.ac.kr/re1"},
-        ],
-        "restaurants": restaurants,
+        "fallback_links": CAFETERIA_FALLBACK_LINKS,
+        "restaurants": first.get("restaurants") or [],
+        "week_start": days[0]["date"] if days else today_str,
+        "week_end": days[-1]["date"] if days else today_str,
+        "days_count": len(days),
+        "days": days,
     }
+
+
+def collect_cafeteria(f: Fetcher, date_str):
+    """(호환용) 오늘 하루치 + 7일치 주간 데이터."""
+    start = date.fromisoformat(date_str)
+    return build_cafeteria_payload(collect_cafeteria_week(f, start), date_str)
 
 
 # ============================================================
@@ -1418,6 +1484,7 @@ def main(argv=None):
     ap.add_argument("--only", default="", help="쉼표로 특정 출처만 실행 (예: wevity,thinkcontest)")
     ap.add_argument("--max-pages", type=int, default=0, help="디버그용 페이지 상한")
     ap.add_argument("--skip-cafeteria", action="store_true")
+    ap.add_argument("--cafeteria-only", action="store_true", help="학식(주간 7일치)만 갱신하고 대회·대외활동 수집은 건너뜁니다")
     ap.add_argument("--delay", type=float, default=HOST_DELAY_SEC)
     args = ap.parse_args(argv)
 
@@ -1428,6 +1495,12 @@ def main(argv=None):
     caf_path = os.path.join(out_dir, args.cafeteria_file)
 
     f = Fetcher(delay=args.delay)
+
+    # v2.3.12 — 학식만 갱신 (대회·대외활동 피드는 그대로)
+    if args.cafeteria_only:
+        ok = _try_cafeteria(f, caf_path, date_str)
+        print("완료: 주간 학식만 갱신 · %.1fs" % (time.monotonic() - started), flush=True)
+        return 0 if ok else 1
     only = set(x.strip() for x in args.only.split(",") if x.strip())
     limit = args.max_pages if args.max_pages > 0 else None
 
@@ -1497,6 +1570,7 @@ def main(argv=None):
 
 
 def _try_cafeteria(f, caf_path, date_str):
+    """v2.3.12 — 오늘 ~ +6일 주간 학식을 모아 cafeteria.json 저장. 성공 시 True."""
     prev = None
     if os.path.exists(caf_path):
         try:
@@ -1505,11 +1579,20 @@ def _try_cafeteria(f, caf_path, date_str):
         except Exception:
             prev = None
     try:
-        caf = collect_cafeteria(f, date_str)
+        start = date.fromisoformat(date_str)
+        days = collect_cafeteria_week(f, start)
+        caf = build_cafeteria_payload(days, date_str)
         atomic_write_json(caf_path, caf)
-        print("[OK ] 오늘의 에리카 학식 (%s) → 식당 %d곳 · 메뉴 %d개 [%s]" % (
-            date_str, len(caf["restaurants"]), sum(len(r["menus"]) for r in caf["restaurants"]),
-            "데이터 있음" if caf["available"] else "오늘 식단 없음/준비 중"), flush=True)
+        with_menus = sum(1 for d in days if d.get("available"))
+        total_menus = sum(len(r.get("menus") or []) for d in days for r in (d.get("restaurants") or []))
+        print("[OK ] 주간 에리카 학식 (%s ~ %s · %d일) → 메뉴 있는 날 %d일 · 전체 메뉴 %d개" % (
+            days[0]["date"], days[-1]["date"], len(days), with_menus, total_menus), flush=True)
+        for d in days:
+            n_menu = sum(len(r.get("menus") or []) for r in (d.get("restaurants") or []))
+            n_rest = sum(1 for r in (d.get("restaurants") or []) if (r.get("menus") or []))
+            print("     · %s — 메뉴 %d개 · 식당 %d곳%s" % (
+                d["date"], n_menu, n_rest, (" [오류: %s]" % d["error"]) if d.get("error") else ("" if n_menu else " [0메뉴/미등록]")), flush=True)
+        return True
     except Exception as e:
         # 실패 시: 기존 파일이 다른 날짜 데이터라면 그대로 두고, 없을 때만 'unavailable' 기록
         if prev is None:
@@ -1517,13 +1600,12 @@ def _try_cafeteria(f, caf_path, date_str):
                 "available": False, "date": date_str, "campus": "ERICA", "fetched_at": iso_now(),
                 "source": "HYUabot 공개 데이터", "source_url": "https://www.hyuabot.app/",
                 "error": "%s: %s" % (type(e).__name__, str(e)[:200]),
-                "fallback_links": [
-                    {"label": "하냥냥 오늘 학식 보기", "url": "https://www.hanyang.life/"},
-                    {"label": "한양대 공식 식단표", "url": "https://www.hanyang.ac.kr/re1"},
-                ],
+                "fallback_links": CAFETERIA_FALLBACK_LINKS,
                 "restaurants": [],
+                "days": [],
             })
-        print("[-- ] 오늘의 에리카 학식 실패 → %s (기존 파일 유지=%s)" % (e, prev is not None), flush=True)
+        print("[-- ] 주간 에리카 학식 실패 → %s (기존 파일 유지=%s)" % (e, prev is not None), flush=True)
+        return False
 
 
 if __name__ == "__main__":

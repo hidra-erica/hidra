@@ -29,10 +29,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=2311';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=2311';
+import { CONFIG } from './config.js?v=2312';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=2312';
 
-const APP_VERSION = '2.3.11';
+const APP_VERSION = '2.3.12';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -2197,31 +2197,47 @@ class DemoStore {
     if (!me) throw new Error('invalid_session');
     return { invite_url: '', demo: true };
   }
-  /* ----- v2.3.6 같이먹어요!(밥약 채팅방) — 하루 소멸 · KST 자정 종료 ----- */
+  /* ----- v2.3.6/v2.3.12 같이먹어요!(밥약 채팅방) — 대상 날짜 다음 날 00:00 KST 만료 · 미리 참여 ----- */
   _mealToday() {
     const n = new Date(); const k = new Date(n.getTime() + 9 * 3600000);
     return k.getUTCFullYear() + '-' + pad2(k.getUTCMonth() + 1) + '-' + pad2(k.getUTCDate());
   }
-  _mealExpiresIso() {
-    const n = new Date(); const k = new Date(n.getTime() + 9 * 3600000);
-    const ms = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() + 1) - 9 * 3600000;
-    return new Date(ms).toISOString();
+  _mealDateAdd(dateStr, n) {
+    const p = String(dateStr || this._mealToday()).split('-').map(Number);
+    const dt = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n));
+    return dt.getUTCFullYear() + '-' + pad2(dt.getUTCMonth() + 1) + '-' + pad2(dt.getUTCDate());
+  }
+  _mealExpiresIso(mealDate) {
+    const p = String(mealDate || this._mealToday()).split('-').map(Number);
+    return new Date(Date.UTC(p[0], p[1] - 1, p[2] + 1) - 9 * 3600000).toISOString();
+  }
+  _mealTitle(caf, slot, mealDate) {
+    const today = this._mealToday();
+    if (!mealDate || mealDate === today) return caf + ' ' + slot + ' 같이먹어요';
+    const p = String(mealDate).split('-').map(Number);
+    const wd = ['일', '월', '화', '수', '목', '금', '토'][new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()];
+    return p[1] + '/' + p[2] + '(' + wd + ') ' + caf + ' ' + slot + ' 같이먹어요';
   }
   async getMealRoomCounts() {
-    const today = this._mealToday();
-    const self = this;
+    return this.getMealRoomCountsRange(this._mealToday(), 1);
+  }
+  async getMealRoomCountsRange(startDate, days) {
+    const start = /^\d{4}-\d{2}-\d{2}$/.test(String(startDate || '')) ? String(startDate) : this._mealToday();
+    const n = Math.max(1, Math.min(7, Number(days) || 7));
+    const end = this._mealDateAdd(start, n);
     const rooms = this.read(LS.chatRooms, []).filter(function (r) {
-      return r && r.kind === 'meal' && r.meal_date === today && r.expires_at && new Date(r.expires_at).getTime() > Date.now();
+      return r && r.kind === 'meal' && r.meal_date && r.meal_date >= start && r.meal_date < end
+        && r.expires_at && new Date(r.expires_at).getTime() > Date.now();
     });
     const cm = this.read(LS.chatRoomMembers, []);
     return rooms.map(function (r) {
       return {
-        cafeteria_name: r.cafeteria_name, meal_slot: r.meal_slot,
+        meal_date: r.meal_date, cafeteria_name: r.cafeteria_name, meal_slot: r.meal_slot,
         member_count: cm.filter(function (x) { return x && x.room_id === r.id; }).length,
       };
     });
   }
-  async openOrCreateMealChat(cafeteriaName, mealSlot) {
+  async openOrCreateMealChat(cafeteriaName, mealSlot, mealDate) {
     const me = state.memberObj;
     if (!me) throw new Error('invalid_session');
     const caf = String(cafeteriaName || '').trim();
@@ -2229,23 +2245,28 @@ class DemoStore {
     if (!caf || caf.length > 60) throw new Error('invalid_cafeteria');
     if (['아침', '점심', '저녁'].indexOf(slot) < 0) throw new Error('invalid_meal_slot');
     const today = this._mealToday();
-    const expires = this._mealExpiresIso();
+    const target = (mealDate && /^\d{4}-\d{2}-\d{2}$/.test(String(mealDate))) ? String(mealDate) : today;
+    if (target < today || target > this._mealDateAdd(today, 6)) throw new Error('invalid_meal_date');
+    const expires = this._mealExpiresIso(target);
     const rooms = this.read(LS.chatRooms, []);
     const now = new Date().toISOString();
     let room = rooms.filter(function (r) {
-      return r && r.kind === 'meal' && r.meal_date === today && r.cafeteria_name === caf && r.meal_slot === slot;
+      return r && r.kind === 'meal' && r.meal_date === target && r.cafeteria_name === caf && r.meal_slot === slot;
     })[0] || null;
+    const title = this._mealTitle(caf, slot, target);
     if (!room) {
-      const title = caf + ' ' + slot + ' 같이먹어요';
       room = {
         id: uid(), kind: 'meal', house: null, title: title, ref_id: null, ref_title: title,
         created_by: me.id, member_a_id: null, member_b_id: null,
-        meal_date: today, cafeteria_name: caf, meal_slot: slot, expires_at: expires,
+        meal_date: target, cafeteria_name: caf, meal_slot: slot, expires_at: expires,
         last_message_text: '', last_message_at: now, created_at: now,
       };
       rooms.push(room); this.write(LS.chatRooms, rooms);
-    } else if (!(room.expires_at && new Date(room.expires_at).getTime() > Date.now())) {
-      room.expires_at = expires; this.write(LS.chatRooms, rooms);
+    } else {
+      let changed = false;
+      if (!(room.expires_at && new Date(room.expires_at).getTime() > Date.now())) { room.expires_at = expires; changed = true; }
+      if (target !== today && room.title !== title) { room.title = title; room.ref_title = title; changed = true; }
+      if (changed) this.write(LS.chatRooms, rooms);
     }
     const cm = this.read(LS.chatRoomMembers, []);
     if (!cm.some(function (x) { return x && x.room_id === room.id && x.member_id === me.id; })) {
@@ -2622,11 +2643,17 @@ class SupabaseStore {
     if (!t) return Promise.reject(new Error('invalid_session'));
     return this.rpc('get_discord_invite_url', { p_token: t });
   }
-  /* v2.3.6 — 같이먹어요!(밥약 채팅방) · 이달의 디공왕(공부 시간 순위표) */
+  /* v2.3.6/v2.3.12 — 같이먹어요!(밥약 채팅방 · 오늘~+6일 미리 참여) · 이달의 디공왕(공부 시간 순위표) */
   getMealRoomCounts() { return this.rpc('get_meal_room_counts', {}); }
-  openOrCreateMealChat(cafeteriaName, mealSlot) {
+  getMealRoomCountsRange(startDate, days) {
+    return this.rpc('get_meal_room_counts_range', {
+      p_start_date: startDate || null, p_days: Math.max(1, Math.min(7, Number(days) || 7)),
+    });
+  }
+  openOrCreateMealChat(cafeteriaName, mealSlot, mealDate) {
     return this.rpc('open_or_create_meal_chat', {
       p_token: this.token(), p_cafeteria_name: String(cafeteriaName || ''), p_meal_slot: String(mealSlot || ''),
+      p_meal_date: mealDate || null,
     });
   }
   getStudyLeaderboard(period) { return this.rpc('get_study_leaderboard', { p_period: String(period || 'month') }); }
@@ -2803,7 +2830,8 @@ const state = {
   pending: null,
   /* v2.3.3 에리카 라운지 — 대회·대외활동 자동 피드 · 오늘의 에리카 학식 */
   opp: { filter: 'ee', q: '', sort: 'deadline', limit: 40, data: null, ready: false, error: false, counts: {}, mine: [], busy: {} },
-  caf: { data: null, ready: false, error: false, open: false, counts: {} },
+  /* v2.3.12 — 주간 학식: selectedDate(오늘~+6일 중 선택) · emptyPick(메뉴 없는 날 미리 약속 식당/끼니) */
+  caf: { data: null, ready: false, error: false, open: false, counts: {}, selectedDate: null, emptyPick: null },
   /* v2.3.6 디스코드 공부방 — 이달의 디공왕 순위표 */
   study: { period: 'month', data: null, loading: false, error: false },
   /* v2.3.11 과목·교수님별 시험·과제 알림판 — 필터 · 학기 · 검색 · 내 과목(localStorage) */
@@ -6129,14 +6157,111 @@ function cafeFoodSplit(food) {
   });
   return { ko: ko.length ? ko.join(', ') : raw, en: en.join(' ') };
 }
-function mealCountKey(caf, slot) { return String(caf || '') + '|' + String(slot || ''); }
-function mealCountOf(caf, slot) {
-  const m = state.caf.counts || {};
-  return Number(m[mealCountKey(caf, slot)]) || 0;
+/* v2.3.12 — 🍚 주간 학식(오늘 ~ +6일) 날짜·카운트 유틸 ---------------------------------- */
+function cafeParseDate(s) {
+  const p = String(s || '').split('-').map(Number);
+  if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return null;
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2]));
 }
-function mealChatBtnHtml(caf, slot) {
-  const n = mealCountOf(caf, slot);
-  return '<button class="cafe-meal-btn" type="button" data-action="meal-chat" data-caf="' + esc(caf) + '" data-slot="' + esc(slot) + '" aria-label="' + esc(caf + ' ' + slot + ' 같이먹어요! ' + n + '명') + '">같이먹어요! <b>' + n + '명</b></button>';
+function cafeFmtYmd(dt) {
+  return dt.getUTCFullYear() + '-' + pad2(dt.getUTCMonth() + 1) + '-' + pad2(dt.getUTCDate());
+}
+function cafeAddDays(dateStr, n) {
+  const dt = cafeParseDate(dateStr) || cafeParseDate(kstTodayStr()) || new Date();
+  dt.setUTCDate(dt.getUTCDate() + n);
+  return cafeFmtYmd(dt);
+}
+function cafeWeekdayKo(dateStr) {
+  const dt = cafeParseDate(dateStr);
+  return dt ? ['일', '월', '화', '수', '목', '금', '토'][dt.getUTCDay()] : '';
+}
+/* 12/31(목) */
+function cafeDateLabel(dateStr) {
+  const dt = cafeParseDate(dateStr);
+  if (!dt) return String(dateStr || '');
+  return (dt.getUTCMonth() + 1) + '/' + dt.getUTCDate() + '(' + cafeWeekdayKo(dateStr) + ')';
+}
+/* 오늘 12/31(목) · 내일 1/1(금) · 1/2(토) */
+function cafeChipLabel(dateStr, offset) {
+  const base = cafeDateLabel(dateStr);
+  if (offset === 0) return '오늘 ' + base;
+  if (offset === 1) return '내일 ' + base;
+  return base;
+}
+/* KST 시각 라벨 — 예: 1/2 00:00 */
+function cafeKstDateTime(ts) {
+  const d = ts instanceof Date ? ts : new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  const k = new Date(d.getTime() + 9 * 3600000);
+  return (k.getUTCMonth() + 1) + '/' + k.getUTCDate() + ' ' + pad2(k.getUTCHours()) + ':' + pad2(k.getUTCMinutes());
+}
+/* 대상 날짜 다음 날 00:00 KST = 방 만료 시각 */
+function cafeMealExpiresAt(dateStr) {
+  const dt = cafeParseDate(dateStr);
+  if (!dt) return null;
+  return new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate() + 1) - 9 * 3600000);
+}
+function cafeDayHasMenus(day) {
+  return !!(day && Array.isArray(day.restaurants) && day.restaurants.some(function (r) { return r && (r.menus || []).length; }));
+}
+/* 오늘 ~ +6일 7일 배열 — data.days(주간)가 있으면 날짜별로 매칭, 없으면(구버전) 오늘 하루 데이터만 채움 */
+function cafeWeekDays() {
+  const d = state.caf.data;
+  const today = kstTodayStr();
+  const byDate = {};
+  if (d && Array.isArray(d.days)) {
+    d.days.forEach(function (x) { if (x && x.date) byDate[x.date] = x; });
+  }
+  if (d && d.date && !byDate[d.date]) byDate[d.date] = { date: d.date, available: !!d.available, restaurants: d.restaurants || [] };
+  const out = [];
+  for (let i = 0; i < 7; i++) {
+    const ds = cafeAddDays(today, i);
+    const raw = byDate[ds] || null;
+    out.push({
+      date: ds, offset: i, hasData: !!raw, error: (raw && raw.error) || '',
+      restaurants: (raw && Array.isArray(raw.restaurants)) ? raw.restaurants : [],
+      hasMenus: !!(raw && raw.available !== false && cafeDayHasMenus(raw)),
+    });
+  }
+  return out;
+}
+function cafeSelectedDate() {
+  const today = kstTodayStr();
+  const s = String(state.caf.selectedDate || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return today;
+  if (s < today || s > cafeAddDays(today, 6)) return today;
+  return s;
+}
+const CAFE_DEFAULT_CAFS = ['창의인재원식당', '학생식당', '교직원식당', '창업보육센터'];
+/* 메뉴가 없는 날 미리 약속 잡을 때 고를 수 있는 식당 목록 (주간 데이터에 메뉴가 있던 식당 우선 + 대표 4곳 보완) */
+function cafeCafeteriaChoices(days) {
+  const seen = {};
+  (days || []).forEach(function (d) {
+    (d.restaurants || []).forEach(function (r) { if (r && r.name && (r.menus || []).length) seen[r.name] = true; });
+  });
+  const list = [];
+  CAFE_DEFAULT_CAFS.forEach(function (n) { if (seen[n]) { list.push(n); delete seen[n]; } });
+  Object.keys(seen).forEach(function (n) { if (list.indexOf(n) < 0) list.push(n); });
+  CAFE_DEFAULT_CAFS.forEach(function (n) { if (list.indexOf(n) < 0) list.push(n); });
+  return list;
+}
+function cafeEmptyPickState(day, days) {
+  const p = state.caf.emptyPick || {};
+  const cafs = cafeCafeteriaChoices(days);
+  const same = p.date === day.date;
+  const caf = (same && p.caf && cafs.indexOf(p.caf) >= 0) ? p.caf : cafs[0];
+  const slot = (same && ['아침', '점심', '저녁'].indexOf(p.slot) >= 0) ? p.slot : '점심';
+  return { date: day.date, caf: caf, slot: slot, cafs: cafs, slots: ['아침', '점심', '저녁'] };
+}
+function mealCountKey(caf, slot, date) { return String(date || kstTodayStr()) + '|' + String(caf || '') + '|' + String(slot || ''); }
+function mealCountOf(caf, slot, date) {
+  const m = state.caf.counts || {};
+  return Number(m[mealCountKey(caf, slot, date || cafeSelectedDate())]) || 0;
+}
+function mealChatBtnHtml(caf, slot, date) {
+  const d = date || cafeSelectedDate();
+  const n = mealCountOf(caf, slot, d);
+  return '<button class="cafe-meal-btn" type="button" data-action="meal-chat" data-caf="' + esc(caf) + '" data-slot="' + esc(slot) + '" data-date="' + esc(d) + '" aria-label="' + esc(cafeDateLabel(d) + ' ' + caf + ' ' + slot + ' 같이먹어요! ' + n + '명') + '">같이먹어요! <b>' + n + '명</b></button>';
 }
 
 /* v2.3.10 — 지금 KST 시간대(아침 ~10:30 · 점심 10:30~15:00 · 저녁 15:00~) 판별 */
@@ -6156,10 +6281,11 @@ function cafeSlotOrder(nowSlot) {
   if (nowSlot === '점심') return ['점심', '저녁', '아침'];
   return ['저녁', '점심', '아침'];
 }
-/* v2.3.10 — 접힘 슬라이드 카드 구성: 지금 끼니 우선 · 그 끼니가 1곳뿐이면 다음 끼니도 함께(밀어서 보기) · 지금 끼니가 0곳이면 가장 가까운 끼니로 자동 폴백 */
-function cafeSlimPlan() {
-  const d = state.caf.data;
-  const rs = (d && Array.isArray(d.restaurants)) ? d.restaurants.filter(function (r) { return r && (r.menus || []).length; }) : [];
+/* v2.3.12 — 선택한 날짜의 슬림 슬라이드 구성
+   · 오늘: 지금 끼니 우선 · 그 끼니가 1곳뿐이면 다음 끼니도 함께(밀어서 보기) · 지금 끼니가 0곳이면 가장 가까운 끼니로 자동 폴백
+   · 미래 날짜: 운영 중인 끼니(아침·점심·저녁) 순서대로 전체 */
+function cafePlanForDate(day) {
+  const rs = ((day && day.restaurants) || []).filter(function (r) { return r && (r.menus || []).length; });
   const bySlot = {};
   rs.forEach(function (r) {
     cafeSlotsOf(r).forEach(function (g) {
@@ -6167,116 +6293,184 @@ function cafeSlimPlan() {
       bySlot[g.slot].push({ r: r, slot: g.slot, menus: g.menus });
     });
   });
-  const nowSlot = cafeSlotNowKst();
-  const order = cafeSlotOrder(nowSlot);
-  Object.keys(bySlot).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
   const countOf = function (sl) { return (bySlot[sl] || []).length; };
-  const primary = order.filter(function (sl) { return countOf(sl) > 0; })[0] || '';
-  const fallback = !!primary && countOf(nowSlot) === 0;
-  const shown = [];
-  if (primary) {
-    shown.push(primary);
-    if (countOf(primary) < 2) {
-      const next = order.filter(function (sl) { return sl !== primary && countOf(sl) > 0; })[0];
-      if (next) shown.push(next);
+  const nowSlot = cafeSlotNowKst();
+  const isToday = !!(day && day.date === kstTodayStr());
+  if (isToday) {
+    const order = cafeSlotOrder(nowSlot);
+    Object.keys(bySlot).forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    const primary = order.filter(function (sl) { return countOf(sl) > 0; })[0] || '';
+    const fallback = !!primary && countOf(nowSlot) === 0;
+    const shown = [];
+    if (primary) {
+      shown.push(primary);
+      if (countOf(primary) < 2) {
+        const next = order.filter(function (sl) { return sl !== primary && countOf(sl) > 0; })[0];
+        if (next) shown.push(next);
+      }
     }
+    const cards = [];
+    shown.forEach(function (sl) { (bySlot[sl] || []).forEach(function (it) { cards.push(it); }); });
+    return { isToday: true, nowSlot: nowSlot, primary: primary, fallback: fallback, shown: shown, cards: cards, countOf: countOf };
   }
+  const order = ['아침', '점심', '저녁'];
+  const shown = order.filter(function (sl) { return countOf(sl) > 0; });
   const cards = [];
   shown.forEach(function (sl) { (bySlot[sl] || []).forEach(function (it) { cards.push(it); }); });
-  return { nowSlot: nowSlot, primary: primary, fallback: fallback, shown: shown, cards: cards, countOf: countOf };
+  return { isToday: false, nowSlot: nowSlot, primary: shown[0] || '', fallback: false, shown: shown, cards: cards, countOf: countOf };
 }
-/* v2.3.10 — 슬림 카드 1장: ① [끼니 배지 · 식당명 · 같이먹어요 N명] ② 핵심 한글 메뉴 1줄 말줄임(영문 숨김) — 카드 본문 탭 = 전체 펼침, 같이먹어요 버튼 = 바로 밥약 채팅방 */
-function cafeSlimCardHtml(it, nowSlot) {
+/* v2.3.12 — 슬림 카드 1장: [끼니 배지 · 식당명 · 같이먹어요 N명(선택 날짜 기준)] + 핵심 한글 메뉴 1줄 말줄임 */
+function cafeSlimCardHtml(it, plan, date) {
   const r = it.r;
   const g = it;
   const first = g.menus[0] || {};
   const parts = cafeFoodSplit(first.food || '');
   const koText = parts.ko || first.food || '';
-  const n = mealCountOf(r.name, g.slot);
-  return '<div class="cafe-slim-card' + (g.slot === nowSlot ? ' is-now' : '') + '" data-action="toggle-cafe" aria-label="' + esc(r.name + ' ' + g.slot + ' 메뉴 전체 펼쳐보기') + '">' +
+  const n = mealCountOf(r.name, g.slot, date);
+  const isNow = plan.isToday && g.slot === plan.nowSlot;
+  return '<div class="cafe-slim-card' + (isNow ? ' is-now' : '') + '" data-action="toggle-cafe" aria-label="' + esc(r.name + ' ' + g.slot + ' 메뉴 전체 펼쳐보기') + '">' +
     '<div class="cafe-slim-top">' +
       '<span class="cafe-meal">' + esc(g.slot) + '</span>' +
       '<strong class="cafe-slim-name">' + esc(r.name) + '</strong>' +
-      '<button class="cafe-meal-btn cafe-meal-btn-slim" type="button" data-action="meal-chat" data-caf="' + esc(r.name) + '" data-slot="' + esc(g.slot) + '" aria-label="' + esc(r.name + ' ' + g.slot + ' 같이먹어요! ' + n + '명') + '">같이먹어요 <b>' + n + '명</b></button>' +
+      '<button class="cafe-meal-btn cafe-meal-btn-slim" type="button" data-action="meal-chat" data-caf="' + esc(r.name) + '" data-slot="' + esc(g.slot) + '" data-date="' + esc(date) + '" aria-label="' + esc(cafeDateLabel(date) + ' ' + r.name + ' ' + g.slot + ' 같이먹어요! ' + n + '명') + '">같이먹어요 <b>' + n + '명</b></button>' +
     '</div>' +
     '<div class="cafe-slim-menu"><span class="cafe-slim-menu-txt">' + esc(koText) + '</span>' +
       (g.menus.length > 1 ? '<em class="cafe-more">외 ' + (g.menus.length - 1) + '</em>' : '') +
     '</div>' +
   '</div>';
 }
-function cafeSlimHtml() {
-  const plan = cafeSlimPlan();
+function cafeSlimHtml(day) {
+  const plan = cafePlanForDate(day);
   const cards = plan.cards;
   if (!cards.length) return '';
   const nowSlot = plan.nowSlot, primary = plan.primary, shown = plan.shown, countOf = plan.countOf;
   let sum = '';
-  if (plan.fallback) sum = primary + ' ' + countOf(primary) + '곳 · ' + nowSlot + ' 메뉴 없음';
-  else if (shown.length > 1) sum = shown.map(function (sl) { return sl + ' ' + countOf(sl) + '곳'; }).join(' · ');
-  else sum = primary + ' ' + countOf(primary) + '곳';
+  if (plan.isToday) {
+    if (plan.fallback) sum = primary + ' ' + countOf(primary) + '곳 · ' + nowSlot + ' 메뉴 없음';
+    else if (shown.length > 1) sum = shown.map(function (sl) { return sl + ' ' + countOf(sl) + '곳'; }).join(' · ');
+    else sum = primary + ' ' + countOf(primary) + '곳';
+  } else {
+    sum = shown.map(function (sl) { return sl + ' ' + countOf(sl) + '곳'; }).join(' · ');
+  }
+  const pill = plan.isToday ? ('지금 ' + nowSlot) : cafeDateLabel(day.date);
   const bar = '<div class="cafe-slim-bar">' +
-    '<span class="cafe-now-pill">지금 ' + esc(nowSlot) + '</span>' +
+    '<span class="cafe-now-pill">' + esc(pill) + '</span>' +
     '<span class="cafe-now-sum">' + esc(sum) + '</span>' +
   '</div>';
-  const track = '<div class="cafe-slide" id="cafe-slide" aria-label="오늘의 학식 메뉴 카드 가로 슬라이드">' +
-    cards.map(function (it) { return cafeSlimCardHtml(it, nowSlot); }).join('') +
+  const track = '<div class="cafe-slide" id="cafe-slide" aria-label="' + esc(plan.isToday ? '오늘의 학식 메뉴 카드 가로 슬라이드' : cafeDateLabel(day.date) + ' 학식 메뉴 카드 가로 슬라이드') + '">' +
+    cards.map(function (it) { return cafeSlimCardHtml(it, plan, day.date); }).join('') +
   '</div>';
   const hint = cards.length > 1
     ? ('← 옆으로 밀어 더 보기 · ' + cards.length + '곳')
     : '눌러서 전체 메뉴 보기 · 1곳';
   return bar + track + '<div class="cafe-slim-hint">' + esc(hint) + '</div>';
 }
+/* v2.3.12 — 7일 날짜 칩 바 (오늘 12/31(목) · 내일 1/1(금) · 1/2(토) … · 메뉴 있는 날은 점 표시) */
+function cafeDateBarHtml(days, selected) {
+  return '<div class="cafe-dates" role="tablist" aria-label="학식 날짜 선택 (오늘부터 7일)">' +
+    days.map(function (d) {
+      const on = d.date === selected;
+      return '<button class="cafe-date-chip' + (on ? ' is-on' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') +
+        '" data-action="cafe-date" data-date="' + esc(d.date) + '">' +
+        '<span>' + esc(cafeChipLabel(d.date, d.offset)) + '</span>' +
+        (d.hasMenus ? '<i class="cafe-date-dot" aria-hidden="true"></i>' : '') +
+      '</button>';
+    }).join('') + '</div>';
+}
+/* v2.3.12 — 메뉴가 없거나 아직 미등록인 날: 정직한 안내 + 그래도 이날 같이먹어요! 방 미리 열기 (식당·끼니 선택) */
+function cafeEmptyDayHtml(day, days) {
+  const pick = cafeEmptyPickState(day, days);
+  const n = mealCountOf(pick.caf, pick.slot, day.date);
+  const expTxt = cafeKstDateTime(cafeMealExpiresAt(day.date));
+  const title = state.caf.error ? '학식 데이터를 불러오지 못했어요.'
+    : (day.hasData ? '휴무이거나 아직 HYUabot에 식단이 올라오지 않았어요.' : '아직 이 날 학식 데이터가 없어요.');
+  const sub = state.caf.error ? '인터넷 연결을 확인하고 아래 공식 링크에서 바로 확인해 보세요.'
+    : (cafeDateLabel(day.date) + '에 같이 먹을 사람을 미리 모아 둘 수 있어요 · 방은 ' + expTxt + '까지 유지');
+  const cafChips = pick.cafs.map(function (c) {
+    const on = c === pick.caf;
+    return '<button class="cafe-pick-chip' + (on ? ' is-on' : '') + '" type="button" data-action="cafe-empty-pick" data-kind="caf" data-value="' + esc(c) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(c) + '</button>';
+  }).join('');
+  const slotChips = pick.slots.map(function (sl) {
+    const on = sl === pick.slot;
+    return '<button class="cafe-pick-chip' + (on ? ' is-on' : '') + '" type="button" data-action="cafe-empty-pick" data-kind="slot" data-value="' + esc(sl) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(sl) + '</button>';
+  }).join('');
+  const openBtn = state.caf.error ? '' :
+    '<button class="cafe-empty-open-btn" type="button" data-action="meal-chat" data-caf="' + esc(pick.caf) + '" data-slot="' + esc(pick.slot) + '" data-date="' + esc(day.date) + '" aria-label="' + esc(cafeDateLabel(day.date) + ' ' + pick.caf + ' ' + pick.slot + ' 같이먹어요 방 미리 열기') + '">' +
+      '그래도 이날 같이먹어요! 방 미리 열기 <b>' + n + '명</b></button>';
+  return '<div class="cafe-empty-day">' +
+    '<strong class="cafe-empty-title">' + esc(title) + '</strong>' +
+    '<span class="cafe-empty-sub">' + esc(sub) + '</span>' +
+    (state.caf.error ? '' :
+      '<div class="cafe-pick-row"><span class="cafe-pick-label">식당</span><div class="cafe-pick-chips">' + cafChips + '</div></div>' +
+      '<div class="cafe-pick-row"><span class="cafe-pick-label">끼니</span><div class="cafe-pick-chips">' + slotChips + '</div></div>' +
+      openBtn) +
+  '</div>';
+}
+/* v2.3.8/v2.3.12 — 펼친 상태: 선택 날짜의 식당 × 끼니 헤더(시간 + 같이먹어요! N명 버튼) + 전체 메뉴(한글 전체 · 영문 · 가격) */
+function cafeExpandedRowsHtml(day) {
+  const rs = ((day && day.restaurants) || []).filter(function (r) { return r && (r.menus || []).length; });
+  return rs.map(function (r) {
+    const slotHtml = cafeSlotsOf(r).map(function (g) {
+      const tm = cafeSlotTime(r, g.slot);
+      const menus = g.menus.map(function (m) {
+        const parts = cafeFoodSplit(m.food || '');
+        return '<div class="cafe-menu-line">' +
+          '<div class="cafe-food">' +
+            '<span class="cafe-food-ko">' + esc(parts.ko) + '</span>' +
+            (parts.en ? '<span class="cafe-food-en">' + esc(parts.en) + '</span>' : '') +
+          '</div>' +
+          (m.price ? '<span class="cafe-price">' + esc(m.price) + '</span>' : '') +
+        '</div>';
+      }).join('');
+      return '<div class="cafe-slot">' +
+        '<div class="cafe-slot-head"><span class="cafe-meal">' + esc(g.slot) + '</span>' + (tm ? '<small class="cafe-slot-time">' + esc(tm) + '</small>' : '') + mealChatBtnHtml(r.name, g.slot, day.date) + '</div>' +
+        menus + '</div>';
+    }).join('');
+    return '<div class="cafe-rest"><div class="cafe-rest-head"><strong>' + esc(r.name) + '</strong></div>' + slotHtml + '</div>';
+  }).join('');
+}
 function cafeteriaCardInner() {
   const s = state.caf;
   const today = kstTodayStr();
-  const headOpen = '<div class="lounge-card-head">' +
-    '<span class="lounge-card-ico">🍚</span>' +
-    '<div class="lounge-card-title"><strong>오늘의 에리카 학식</strong><small>' + esc(today) + ' · HYUabot 공개 데이터</small></div>';
   if (!s.ready) {
-    return '<div class="lounge-card cafe-card">' + headOpen.replace(' · HYUabot 공개 데이터', ' · 불러오는 중…') + '</div>' +
+    return '<div class="lounge-card cafe-card cafe-card-slim">' +
+      '<div class="lounge-card-head"><span class="lounge-card-ico">🍚</span>' +
+      '<div class="lounge-card-title"><strong>에리카 학식</strong><small>불러오는 중…</small></div></div></div>' +
       '<div class="lounge-skel"><span class="skel-line"></span><span class="skel-line short"></span></div></div>';
   }
-  const d = s.data;
-  const rs = (d && Array.isArray(d.restaurants)) ? d.restaurants.filter(function (r) { return r && (r.menus || []).length; }) : [];
-  const fresh = !!(d && d.date === today && d.available && rs.length);
-  if (!fresh) {
-    const staleNote = (d && d.date && d.date !== today) ? ('최근 업데이트 ' + esc(d.date) + ' · 오늘 식단은 아직 준비 중이에요.') : '오늘 학식 데이터가 아직 준비되지 않았어요.';
-    return '<div class="lounge-card cafe-card">' + headOpen + '</div>' +
-      '<div class="lounge-empty"><strong>' + (d && d.date === today ? '오늘은 등록된 식단이 없어요.' : '오늘의 학식 데이터가 아직 없어요.') + '</strong>' +
-      '<span>' + staleNote + ' 아래 링크에서 바로 확인해 보세요.</span></div>' + cafeLinksHtml() + '</div>';
-  }
+  const days = cafeWeekDays();
+  const sel = cafeSelectedDate();
+  const day = days.filter(function (d) { return d.date === sel; })[0] || days[0];
+  const isToday = day.date === today;
+  const sub = (isToday ? '오늘 ' : '') + cafeDateLabel(day.date) + ' · HYUabot 공개 데이터';
   const toggle = '<button class="cafe-toggle" type="button" data-action="toggle-cafe" aria-expanded="' + (s.open ? 'true' : 'false') + '">' + (s.open ? '접기 ⌃' : '펼쳐보기 ⌄') + '</button>';
-  /* v2.3.10 — 접힘(기본) 상태: 지금 KST 끼니 우선 가로 스냅 슬라이드 슬림 카드 (약 180px) */
-  const headFull = '<div class="lounge-card-head">' +
+  const head = '<div class="lounge-card-head">' +
       '<span class="lounge-card-ico">🍚</span>' +
-      '<div class="lounge-card-title"><strong>오늘의 에리카 학식</strong><small>' + esc(d.date) + ' · HYUabot 공개 데이터</small></div>' + toggle +
+      '<div class="lounge-card-title"><strong>에리카 학식</strong><small>' + esc(sub) + '</small></div>' +
+      (day.hasMenus ? toggle : '') +
     '</div>';
-  if (!s.open) {
-    return '<div class="lounge-card cafe-card cafe-card-slim">' + headFull + cafeSlimHtml() + '</div>';
+  const datesBar = cafeDateBarHtml(days, day.date);
+  if (!day.hasMenus) {
+    return '<div class="lounge-card cafe-card cafe-card-slim cafe-card-empty">' + head + datesBar + cafeEmptyDayHtml(day, days) + cafeLinksHtml() + '</div>';
   }
-  /* v2.3.8 — 펼친 상태: 식당 × 끼니 헤더(시간 + 같이먹어요! N명 버튼) + 전체 메뉴(한글 전체 · 영문 · 가격 · 잘림 없음) */
-  const rows = rs.map(function (r) {
-      const slotHtml = cafeSlotsOf(r).map(function (g) {
-        const tm = cafeSlotTime(r, g.slot);
-        const menus = g.menus.map(function (m) {
-          const parts = cafeFoodSplit(m.food || '');
-          return '<div class="cafe-menu-line">' +
-            '<div class="cafe-food">' +
-              '<span class="cafe-food-ko">' + esc(parts.ko) + '</span>' +
-              (parts.en ? '<span class="cafe-food-en">' + esc(parts.en) + '</span>' : '') +
-            '</div>' +
-            (m.price ? '<span class="cafe-price">' + esc(m.price) + '</span>' : '') +
-          '</div>';
-        }).join('');
-        return '<div class="cafe-slot">' +
-          '<div class="cafe-slot-head"><span class="cafe-meal">' + esc(g.slot) + '</span>' + (tm ? '<small class="cafe-slot-time">' + esc(tm) + '</small>' : '') + mealChatBtnHtml(r.name, g.slot) + '</div>' +
-          menus + '</div>';
-      }).join('');
-      return '<div class="cafe-rest"><div class="cafe-rest-head"><strong>' + esc(r.name) + '</strong></div>' + slotHtml + '</div>';
-    }).join('');
-  return '<div class="lounge-card cafe-card">' + headFull +
-    '<div class="cafe-rows">' + rows + '</div>' +
+  if (!s.open) {
+    return '<div class="lounge-card cafe-card cafe-card-slim">' + head + datesBar + cafeSlimHtml(day) + '</div>';
+  }
+  return '<div class="lounge-card cafe-card">' + head + datesBar + cafeDateExpandedNote(day) +
+    '<div class="cafe-rows">' + cafeExpandedRowsHtml(day) + '</div>' +
     cafeLinksHtml() +
   '</div>';
+}
+/* 펼친 상태 상단 작은 안내 (미래 날짜면 '미리 약속 가능' 문구) */
+function cafeDateExpandedNote(day) {
+  if (!day || day.date === kstTodayStr()) return '';
+  return '<p class="cafe-exp-note">' + esc(cafeDateLabel(day.date)) + ' 학식이에요 · 같이먹어요! 를 누르면 이 날 밥약 방을 미리 열 수 있어요.</p>';
+}
+function cafeScrollSelectedChip() {
+  try {
+    const el = document.querySelector('.cafe-dates .cafe-date-chip.is-on');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'center' });
+  } catch (e) { /* ignore */ }
 }
 function loungeSectionHtml() {
   return '<section class="section lounge" aria-label="에리카 라운지">' +
@@ -6495,31 +6689,47 @@ function loadCampusFeed(force) {
   });
   return campusFeedPromise;
 }
-/* v2.3.6 — 같이먹어요!(밥약 채팅방) 오늘 식당×끼니별 참여 인원수 (공개 RPC · PII 0건) */
+/* v2.3.6/v2.3.12 — 같이먹어요!(밥약 채팅방) 오늘~+6일 식당×끼니×날짜별 참여 인원수 (공개 RPC · PII 0건) */
 let mealCountsLoading = false;
 function loadMealCounts() {
   if (mealCountsLoading) return Promise.resolve();
   if (!state.store || typeof state.store.getMealRoomCounts !== 'function') return Promise.resolve();
   mealCountsLoading = true;
-  return state.store.getMealRoomCounts().then(function (rows) {
+  const start = kstTodayStr();
+  let p;
+  if (typeof state.store.getMealRoomCountsRange === 'function') {
+    p = state.store.getMealRoomCountsRange(start, 7);
+  } else {
+    p = state.store.getMealRoomCounts().then(function (rows) {
+      return (Array.isArray(rows) ? rows : []).map(function (r) { return Object.assign({ meal_date: start }, r); });
+    });
+  }
+  return p.then(function (rows) {
     const map = {};
     (Array.isArray(rows) ? rows : []).forEach(function (r) {
-      if (r && r.cafeteria_name && r.meal_slot) map[mealCountKey(r.cafeteria_name, r.meal_slot)] = Number(r.member_count) || 0;
+      if (r && r.cafeteria_name && r.meal_slot) map[mealCountKey(r.cafeteria_name, r.meal_slot, r.meal_date || start)] = Number(r.member_count) || 0;
     });
     state.caf.counts = map;
     patchCampusDom();
   }).catch(function () {}).then(function () { mealCountsLoading = false; });
 }
-async function mealChatFlow(caf, slot) {
+async function mealChatFlow(caf, slot, date) {
   const cafeteria = String(caf || '').trim();
   const mealSlot = String(slot || '').trim();
+  const today = kstTodayStr();
+  let mealDate = String(date || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(mealDate)) mealDate = today;
+  if (mealDate < today || mealDate > cafeAddDays(today, 6)) {
+    toast('밥약 방은 오늘부터 7일 안의 날짜만 열 수 있어요.', 'error');
+    return;
+  }
   if (!cafeteria || !mealSlot) return;
   if (!state.member) {
-    requireMember('같이먹기 채팅은 학회원 로그인 후 참여할 수 있어요.', { type: 'meal-chat', caf: cafeteria, slot: mealSlot });
+    requireMember('같이먹기 채팅은 학회원 로그인 후 참여할 수 있어요.', { type: 'meal-chat', caf: cafeteria, slot: mealSlot, date: mealDate });
     return;
   }
   try {
-    const room = await state.store.openOrCreateMealChat(cafeteria, mealSlot);
+    const room = await state.store.openOrCreateMealChat(cafeteria, mealSlot, mealDate);
     if (room && room.id) {
       loadMealCounts();
       await openChatRoom(room.id);
@@ -7403,7 +7613,19 @@ function chatRoomRowHtml(r) {
   const isMeal = r.kind === 'meal';
   const countTxt = (isHouse || isGroup || isMeal || r.kind === 'dm') && Number(r.member_count) > 0
     ? '<span class="chat-row-count">' + Number(r.member_count) + '명</span>' : '';
-  const mealBadge = isMeal ? '<span class="chat-meal-badge">오늘 자정 종료</span>' : '';
+  /* v2.3.12 — 미래 날짜 방은 '1/1(금) 미리 참여' + 만료 시각, 당일이 되면 '오늘 · 자정 만료' */
+  let mealBadge = '';
+  if (isMeal) {
+    const md = String(r.meal_date || '');
+    const todayStr = kstTodayStr();
+    const expTxt = r.expires_at ? cafeKstDateTime(r.expires_at) : '';
+    if (md && md > todayStr) {
+      mealBadge = '<span class="chat-meal-badge is-pre">' + esc(cafeDateLabel(md)) + ' 미리 참여</span>' +
+        (expTxt ? '<span class="chat-meal-exp">만료 ' + esc(expTxt) + '</span>' : '');
+    } else {
+      mealBadge = '<span class="chat-meal-badge">오늘 · 자정 만료</span>';
+    }
+  }
   const ref = (r.kind === 'post' || r.kind === 'event_board') && r.ref_title
     ? '<span class="chat-row-ref"><span>' + esc(r.ref_title) + '</span></span>' : '';
   return '<button class="chat-room-row chat-inbox-row' + (isHouse ? ' chat-house-row' : '') + '" type="button" data-action="open-chat-room" data-id="' + esc(r.id) + '">' +
@@ -7583,6 +7805,10 @@ function chatRoomPageHtml() {
   let notice = '메시지를 불러오는 중…';
   if (room) {
     if (isHouse) notice = (room.house || 'HOUSE') + ' 공식 단톡방이에요. ' + (room.house || 'HOUSE') + ' 학회원만 볼 수 있고, 회장단은 3개 HOUSE 방 모두에 공지를 남길 수 있어요. 전화번호·학번은 서로에게 보이지 않아요.';
+    else if (isMeal && room.meal_date && String(room.meal_date) > kstTodayStr()) {
+      const expTxt = room.expires_at ? cafeKstDateTime(room.expires_at) : '';
+      notice = cafeDateLabel(room.meal_date) + '에 만나는 밥약 채팅방이에요 · ' + (room.cafeteria_name || '') + ' ' + (room.meal_slot || '') + ' · 참여 ' + (Number(room.member_count) || 0) + '명. 미리 참여해 둔 방이라 ' + expTxt + '까지 그대로 유지되고, 당일 하루 종일 이어져요. 전화번호·학번은 서로에게 보이지 않아요.';
+    }
     else if (isMeal) notice = '오늘 자정(23:59)에 사라지는 밥약 채팅방이에요 · ' + (room.cafeteria_name || '') + ' ' + (room.meal_slot || '') + ' · 참여 ' + (Number(room.member_count) || 0) + '명. 오늘 안에 만날 사람끼리 이야기해요. 전화번호·학번은 서로에게 보이지 않아요.';
     else if (isGroup) notice = '“' + title + '” 그룹 채팅이에요 · 참여자 ' + (Number(room.member_count) || 0) + '명. 방 제목을 누르면 참여자 목록과 초대·나가기가 있어요.';
     else if (isDesk) notice = 'HIDRA 임원진에게 보내는 1:1 문의 채팅이에요. 임원진이 확인 후 답장해요. 전화번호·학번은 서로에게 보이지 않아요.';
@@ -7787,6 +8013,7 @@ function friendlyChatError(err) {
   if (low.indexOf('cannot_leave_room') >= 0) return '이 채팅방은 나갈 수 없어요.';
   if (low.indexOf('not_group_room') >= 0) return '그룹 채팅방에서만 멤버를 초대할 수 있어요.';
   if (low.indexOf('meal_room_expired') >= 0) return '오늘 밥약 채팅방은 자정에 사라졌어요. 오늘의 밥약 방을 다시 열어 보세요.';
+  if (low.indexOf('invalid_meal_date') >= 0) return '밥약 방은 오늘부터 7일 안의 날짜만 열 수 있어요.';
   if (low.indexOf('invalid_cafeteria') >= 0 || low.indexOf('invalid_meal_slot') >= 0) return '밥약 방 정보가 올바르지 않아요.';
   if (low.indexOf('note_unavailable') >= 0) return '쪽지 불가(이전 글): 익명 쪽지가 생기기 전에 쓰인 글이에요.';
   if (low.indexOf('self_note') >= 0) return '내가 쓴 글·댓글에는 쪽지를 보낼 수 없어요.';
@@ -8547,7 +8774,7 @@ function runPending(pending) {
   else if (pending.type === 'event-join') handleEventJoin(pending.eventId);
   else if (pending.type === 'opp-bookmark') toggleOppBookmark(pending.oppId);
   else if (pending.type === 'discord-join') discordJoinFlow();
-  else if (pending.type === 'meal-chat') mealChatFlow(pending.caf, pending.slot);
+  else if (pending.type === 'meal-chat') mealChatFlow(pending.caf, pending.slot, pending.date);
   else if (pending.type === 'study-link') openDiscordLinkSheet();
   else if (pending.type === 'dl-form') dlOpenFormSheet();
   else if (pending.type === 'dl-vote') dlVote(pending.deadlineId, pending.vote);
@@ -9368,7 +9595,27 @@ async function handleAction(action, el) {
   if (action === 'sport-filter') { state.sport.sport = el.dataset.sport || '전체'; render(); return; }
   if (action === 'zoom-checkin') { requireMember('공부방 참여 표시는 로그인 후 가능해요.', { type: 'zoom-checkin' }); return; }
   if (action === 'discord-join') { await discordJoinFlow(); return; }
-  if (action === 'meal-chat') { await mealChatFlow(el.dataset.caf || '', el.dataset.slot || ''); return; }
+  if (action === 'meal-chat') { await mealChatFlow(el.dataset.caf || '', el.dataset.slot || '', el.dataset.date || ''); return; }
+  if (action === 'cafe-date') {
+    const d = String(el.dataset.date || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= kstTodayStr() && d <= cafeAddDays(kstTodayStr(), 6)) {
+      state.caf.selectedDate = d;
+      patchCampusDom();
+      requestAnimationFrame(cafeScrollSelectedChip);
+    }
+    return;
+  }
+  if (action === 'cafe-empty-pick') {
+    const selD = cafeSelectedDate();
+    const kind = el.dataset.kind === 'slot' ? 'slot' : 'caf';
+    const val = String(el.dataset.value || '');
+    const daysNow = cafeWeekDays();
+    const dayNow = daysNow.filter(function (x) { return x.date === selD; })[0] || daysNow[0];
+    const cur = cafeEmptyPickState(dayNow, daysNow);
+    state.caf.emptyPick = { date: selD, caf: kind === 'caf' ? val : cur.caf, slot: kind === 'slot' ? val : cur.slot };
+    patchCampusDom();
+    return;
+  }
   if (action === 'study-period') {
     const p = el.dataset.period === 'week' || el.dataset.period === 'semester' ? el.dataset.period : 'month';
     if (state.study.period !== p) {

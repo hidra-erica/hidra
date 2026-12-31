@@ -1,5 +1,5 @@
 /* ============================================================
-   HIDRA Hub · demo-seed.js  (v2.3.11 — 데모 샌드박스 전용 · 시험·과제 마감 알림판 예시 8건 추가)
+   HIDRA Hub · demo-seed.js  (v2.3.12 — 미리 참여한 미래 날짜(내일·+2일) 밥약 방 2건 시드 추가)
    ------------------------------------------------------------
    · demo.html 또는 ?demo=1 로 들어왔을 때만 호출됩니다.
      (CONFIG.DEMO_SANDBOX === true · localStorage 접두사 hidra_hub_demo_sandbox_v1)
@@ -415,6 +415,51 @@ export async function seedDemoSandbox(ctx) {
     });
   });
 
+  /* ---------- 3-d) v2.3.12 미리 참여한 미래 날짜 밥약 방 2건 (오늘+1일 · 오늘+2일) ----------
+     · 오늘 밥약 방 4개와 별도로, 내일·모레 날짜 방에 게스트가 미리 참여해 둔 상태
+     · 만료 시각 = 각 날짜 다음 날 00:00 KST (대상 날짜 하루 종일 유지) · 날짜가 지나면 다시 그 날짜 기준으로 갱신 */
+  const mealDayAdd = function (offset) {
+    const k2 = new Date(kstNow.getTime() + offset * DAY);
+    return k2.getUTCFullYear() + '-' + p2(k2.getUTCMonth() + 1) + '-' + p2(k2.getUTCDate());
+  };
+  const mealExpiresFor = function (dateStr) {
+    const q = dateStr.split('-').map(Number);
+    return new Date(Date.UTC(q[0], q[1] - 1, q[2] + 1) - 9 * HOUR).toISOString();
+  };
+  const mealDateLabel = function (dateStr) {
+    const q = dateStr.split('-').map(Number);
+    return q[1] + '/' + q[2] + '(' + ['일', '월', '화', '수', '목', '금', '토'][new Date(Date.UTC(q[0], q[1] - 1, q[2])).getUTCDay()] + ')';
+  };
+  const FUTURE_MEAL_SEED = [
+    { id: 'demo-sb-meal-tomorrow-lunch', offset: 1, caf: '창의인재원식당', slot: '점심', members: [GUEST_ID, 'demo-chat-m-01', 'demo-chat-m-05'], last: '창의인재원식당 점심 같이 먹어요! 12시에 봬요', lastAt: iso(now - 25 * MIN) },
+    { id: 'demo-sb-meal-d2-lunch', offset: 2, caf: '학생식당', slot: '점심', members: [GUEST_ID, 'demo-chat-m-02'], last: '학생식당 등심돈가스 먹을 사람~', lastAt: iso(now - 2 * HOUR) },
+  ];
+  FUTURE_MEAL_SEED.forEach(function (f2) {
+    const dstr = mealDayAdd(f2.offset);
+    const title = mealDateLabel(dstr) + ' ' + f2.caf + ' ' + f2.slot + ' 같이먹어요';
+    const expires = mealExpiresFor(dstr);
+    let room = rooms.filter(function (r) { return r && r.id === f2.id; })[0] || null;
+    if (!room) {
+      room = {
+        id: f2.id, kind: 'meal', house: null, title: title, ref_id: null, ref_title: title,
+        created_by: null, member_a_id: null, member_b_id: null,
+        meal_date: dstr, cafeteria_name: f2.caf, meal_slot: f2.slot, expires_at: expires,
+        last_message_text: f2.last, last_message_at: f2.lastAt, created_at: iso(now - HOUR),
+      };
+      rooms.push(room); roomsChanged = true;
+    } else if (room.meal_date !== dstr || room.title !== title || room.cafeteria_name !== f2.caf || room.meal_slot !== f2.slot || !room.expires_at || new Date(room.expires_at).getTime() <= now) {
+      room.meal_date = dstr; room.title = title; room.ref_title = title; room.cafeteria_name = f2.caf; room.meal_slot = f2.slot;
+      room.expires_at = expires; room.last_message_at = f2.lastAt;
+      roomsChanged = true;
+    }
+    f2.members.forEach(function (mid) {
+      if (!hasRM(f2.id, mid)) {
+        roomMembers.push({ room_id: f2.id, member_id: mid, joined_at: iso(now - 60 * MIN) });
+        rmChanged = true;
+      }
+    });
+  });
+
   /* ---------- 3-e) v2.3.7 익명 쪽지 — 익명 글·댓글 매칭 키 + 익명 쪽지 대화방 2건 ----------
      · seed-anon-1 글쓴이 = 서지우(예시) / seed-anon-2 글쓴이 = 게스트(학회원 역할)
      · 쪽지방은 양쪽 모두 '익명'으로만 표시 · 이름·학번·HOUSE 는 응답에 나오지 않음
@@ -494,6 +539,10 @@ export async function seedDemoSandbox(ctx) {
     { id: 'demo-sb-meal-msg-6', room_id: 'demo-sb-meal-staff-lunch', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '26학번 문하준(예시)', body: '부대찌개 파인데 둘 중 뭐 먹을까요', created_at: iso(now - 12 * MIN) },
     { id: 'demo-sb-meal-msg-7', room_id: 'demo-sb-meal-dorm-dinner', sender_id: 'demo-chat-m-08', sender_is_exec_desk: false, sender_label: '26학번 강민서(예시)', body: '17:20에 창의인재원 식당에서 봬요!', created_at: iso(now - 35 * MIN) },
     { id: 'demo-sb-meal-msg-8', room_id: 'demo-sb-meal-startup-lunch', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '26학번 문하준(예시)', body: '매생이 떡국 먹을 사람?', created_at: iso(now - 50 * MIN) },
+    /* v2.3.12 미리 참여한 미래 날짜 밥약 방 2개 메시지 */
+    { id: 'demo-sb-meal-msg-t1', room_id: 'demo-sb-meal-tomorrow-lunch', sender_id: 'demo-chat-m-01', sender_is_exec_desk: false, sender_label: '26학번 서지우(예시)', body: '창의인재원식당 점심 같이 먹어요! 12시에 봬요', created_at: iso(now - 25 * MIN) },
+    { id: 'demo-sb-meal-msg-t2', room_id: 'demo-sb-meal-tomorrow-lunch', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '26학번 문하준(예시)', body: '저도 미리 들어와 둘게요!', created_at: iso(now - 20 * MIN) },
+    { id: 'demo-sb-meal-msg-d2', room_id: 'demo-sb-meal-d2-lunch', sender_id: 'demo-chat-m-02', sender_is_exec_desk: false, sender_label: '26학번 한예린(예시)', body: '학생식당 등심돈가스 먹을 사람~', created_at: iso(now - 2 * HOUR) },
     /* v2.3.7 익명 쪽지 대화 2건 (sender_label 은 양쪽 모두 '익명') */
     { id: 'demo-sb-anon-msg-1', room_id: 'demo-sb-room-anon-1', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '익명', body: '안녕하세요! 27-1 개강 전에 과방 정리 같이 하려고요. 2월 마지막 주에 시간 되세요?', created_at: iso(now - 40 * MIN) },
     { id: 'demo-sb-anon-msg-2', room_id: 'demo-sb-room-anon-1', sender_id: 'demo-chat-m-01', sender_is_exec_desk: false, sender_label: '익명', body: '네! 2월 마지막 주 토요일 오후에 같이 정리해요 :)', created_at: iso(now - 15 * MIN) },

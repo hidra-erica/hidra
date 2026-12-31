@@ -3258,3 +3258,69 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 [data-theme="dark"] .dl-sub.on { background: #F3DD96; border-color: #F3DD96; color: #0B1B44; }
 [data-theme="dark"] .dl-ics { background: #123B31; border-color: #1E5B4C; color: #6FE0B4; }
 [data-theme="dark"] .dl-del { background: #3A1B27; border-color: #5A2A3B; color: #FF9DB4; }
+
+/* ============================================================
+   v2.3.12 — 🍚 주간 학식(오늘~+6일) 날짜 칩 바 · 메뉴 없는 날 미리 방 열기 · 미리 참여 밥약 방 배지
+============================================================ */
+.cafe-dates {
+  display: flex; align-items: center; gap: 6px;
+  overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain; scrollbar-width: none; -ms-overflow-style: none;
+  margin: 0 -14px 8px; padding: 1px 14px 2px;
+}
+.cafe-dates::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.cafe-date-chip {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px;
+  border-radius: 999px; border: 1px solid transparent; background: var(--surface-2);
+  font-size: 10.5px; font-weight: 700; color: var(--ink-2); white-space: nowrap; letter-spacing: -.01em;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s;
+}
+.cafe-date-chip:active { transform: scale(.97); }
+.cafe-date-chip.is-on { background: #0B1B44; color: #F3DD96; font-weight: 800; }
+.cafe-date-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: #1E4FA3; }
+.cafe-date-chip.is-on .cafe-date-dot { background: #F3DD96; }
+.cafe-card-empty { padding-bottom: 12px; }
+.cafe-empty-day { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cafe-empty-title { font-size: 12.5px; font-weight: 800; color: var(--ink); line-height: 1.4; word-break: keep-all; }
+.cafe-empty-sub { font-size: 11px; font-weight: 600; color: var(--ink-2); line-height: 1.45; word-break: keep-all; }
+.cafe-pick-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cafe-pick-label { flex: none; width: 22px; font-size: 10px; font-weight: 800; color: var(--ink-3); letter-spacing: -.01em; }
+.cafe-pick-chips {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -ms-overflow-style: none;
+  padding: 1px 0; -webkit-overflow-scrolling: touch;
+}
+.cafe-pick-chips::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.cafe-pick-chip {
+  flex: 0 0 auto; display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2);
+  font-size: 10.5px; font-weight: 700; white-space: nowrap; letter-spacing: -.01em;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.cafe-pick-chip.is-on { background: #E8EFFF; border-color: #B9CCF5; color: #0B3BB5; font-weight: 800; }
+.cafe-empty-open-btn {
+  margin-top: 2px; width: 100%; min-height: 38px; padding: 0 12px; border: 0; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  background: #0B1B44; color: #F3DD96; font-size: 12.5px; font-weight: 800; letter-spacing: -.01em;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .12s;
+}
+.cafe-empty-open-btn b { color: #FFFFFF; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cafe-empty-open-btn:active { transform: scale(.99); }
+.cafe-exp-note { margin: 2px 0 7px; font-size: 11px; font-weight: 600; color: var(--ink-2); line-height: 1.45; word-break: keep-all; }
+.chat-row-tags { flex-wrap: wrap; row-gap: 3px; }
+.chat-meal-badge.is-pre { background: #E8EFFF; color: #1E48B8; }
+.chat-meal-exp { font-size: 10px; font-weight: 700; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+[data-theme="dark"] .cafe-date-chip { background: var(--surface-2); color: #B3C0D6; }
+[data-theme="dark"] .cafe-date-chip.is-on { background: #F3DD96; color: #0B1B44; }
+[data-theme="dark"] .cafe-date-dot { background: #8FB8FF; }
+[data-theme="dark"] .cafe-date-chip.is-on .cafe-date-dot { background: #0B1B44; }
+[data-theme="dark"] .cafe-empty-title { color: var(--ink); }
+[data-theme="dark"] .cafe-empty-sub { color: #B3C0D6; }
+[data-theme="dark"] .cafe-pick-label { color: #8B95A1; }
+[data-theme="dark"] .cafe-pick-chip { background: #18253E; border-color: #2A3A58; color: #B3C0D6; }
+[data-theme="dark"] .cafe-pick-chip.is-on { background: #1B2E57; border-color: #3B588F; color: #A9C6FF; }
+[data-theme="dark"] .cafe-empty-open-btn { background: #F3DD96; color: #0B1B44; }
+[data-theme="dark"] .cafe-empty-open-btn b { color: #0B1B44; }
+[data-theme="dark"] .cafe-exp-note { color: #B3C0D6; }
+[data-theme="dark"] .chat-meal-badge.is-pre { background: #1B2E57; color: #A9C6FF; }
+[data-theme="dark"] .chat-meal-exp { color: #8B95A1; }
