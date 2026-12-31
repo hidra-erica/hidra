@@ -1,6 +1,7 @@
 /* ============================================================
    HIDRA Hub · sw.js — Service Worker (PWA offline shell)
    v2.0.0 — 일반 어플(index.html) + 임원진 어플(admin.html) 듀얼 PWA
+   v2.3.6 — 같이먹어요!(하루 소멸 밥약 채팅방) · 이달의 디공왕(주/달/학기 순위표 · 5분 자동 집계) · 히드라 행사판 이름 변경 · 🔖 저장함 칩 맨 앞 · 디스코드 초대 링크 로그인 보호
    v2.3.5 — 대회·대외활동 개인 저장(🔖) · 저장함 모아보기 · 저장 많은순(공개 저장 수) · 홈 중복 정리 · 행사 카테고리 필터
    v2.3.5-r2 — 캐시 재설치(r2): 앱 셸을 cache:'reload' 로 다시 받아 최신 app.js 반영 (로그인 시트 닫을 때 pending 취소 포함)
    v2.3.4 — 홈 배너 바로 아래 🏆 대회·대외활동 큰 바로가기 카드 (에리카 라운지는 오늘의 학식만)
@@ -15,17 +16,17 @@
    - 새 버전 배포 시 CACHE 이름의 버전을 올려 주세요.
 ============================================================ */
 
-const CACHE = 'hidra-hub-v2.3.5-r2';
+const CACHE = 'hidra-hub-v2.3.6-r1';
 const SHELL = [
   './',
   './index.html',
   './admin.html',
   './demo.html',
-  './styles.css?v=235',
-  './config.js?v=235',
-  './app.js?v=235',
-  './demo-seed.js?v=235',
-  './admin.js?v=235',
+  './styles.css?v=236',
+  './config.js?v=236',
+  './app.js?v=236',
+  './demo-seed.js?v=236',
+  './admin.js?v=236',
   './manifest.json',
   './admin-manifest.json',
   './data/opportunities.json',

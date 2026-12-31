@@ -1,8 +1,10 @@
 /* ============================================================
-   HIDRA Hub · app.js  (v2.3.5 — 일반 학회원 어플)
+   HIDRA Hub · app.js  (v2.3.6 — 일반 학회원 어플)
+   - v2.3.6 🍚 같이먹어요!(하루 소멸 밥약 채팅방 · 식당×끼니 인원수 공개) · 👑 이달의 디공왕(주·달·학기 순위표 · 5분 자동 집계)
+            히드라 행사판 이름 변경 · 🔖 저장함 칩 맨 앞 · 디스코드 초대 링크 로그인 보호(서버 RPC)
    - v2.3.5 대회·대외활동 개인 저장(🔖 북마크) · 🔖 저장함 모아보기 · 저장 많은순(공개 저장 수)
             홈 첫 화면 3중 중복 정리(배너 알약 제거 · STUDY/CONTACT 2칸) · 공식 로고 통일
-            행사 진행판 카테고리 필터(전체·행사·학술·견학·친목·상시)
+            히드라 행사판 카테고리 필터(전체·행사·학술·견학·친목·상시)
    - v2.3.4 홈 배너 바로 아래 🏆 대회·대외활동 큰 바로가기 카드(전자·반도체 추천·전체 건수 동적 표시)
    - v2.3.3 에리카 라운지: 대회·대외활동 자동 피드(#opportunities) + 오늘의 에리카 학식
             채팅 알림 ↔ 모집·지원 알림 분리 · HIDRA 달력 공식 로고 워터마크
@@ -17,10 +19,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=235';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks } from './demo-seed.js?v=235';
+import { CONFIG } from './config.js?v=236';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=236';
 
-const APP_VERSION = '2.3.5';
+const APP_VERSION = '2.3.6';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -237,7 +239,7 @@ const SEED_NOTICES = [
     id: 'seed-notice-1',
     category: '행사',
     title: '27-1 개강총회 · 3/9(화)에 만나요',
-    body: '2027학년도 1학기 개강총회가 3월 9일(화)에 열립니다. 27-1 전체 일정은 [행사판 → 연간 일정]에서 확인할 수 있어요. (예시 공지입니다)',
+    body: '2027학년도 1학기 개강총회가 3월 9일(화)에 열립니다. 27-1 전체 일정은 [히드라 행사판 → 연간 일정]에서 확인할 수 있어요. (예시 공지입니다)',
     pinned: true,
     author: '운영진 (예시)',
     is_sample: true,
@@ -417,8 +419,8 @@ const SEED_SPORT_MEETUPS = [
   { id: 'seed-book-1', club: '독서클럽', sport: '전공·기술서', title: '이달의 책 《클린 코드》 함께 읽기 (예시)', meet_date: '2027-03-15', meet_time: '21:00', place: '온라인 Zoom (예시)', capacity: 8, joined_base: 3, creator_name: '예시 회원', creator_year: '25학번', description: '예시 독서 모임입니다. 실제 일정이 아니에요.\n• 범위: 1~3장\n• 모임 전 한 줄 평 남기기', is_sample: true, created_at: '2026-12-28T18:00:00+09:00' },
   { id: 'seed-book-2', club: '독서클럽', sport: '에세이', title: '이달의 책 《어떻게 살 것인가》 한 줄 평 (예시)', meet_date: '2027-04-12', meet_time: '21:00', place: '온라인 Zoom (예시)', capacity: 8, joined_base: 1, creator_name: '예시 회원', creator_year: '25학번', description: '예시 독서 모임입니다. 실제 일정이 아니에요.', is_sample: true, created_at: '2026-12-24T18:00:00+09:00' },
   /* 디스코드 공부방 (DB 값 club = '줌공') */
-  { id: 'seed-zoom-1', club: '줌공', sport: '줌스터디', title: '1월 공부방 · 12월 공부 공유 (예시)', meet_date: '2027-01-16', meet_time: '21:00', place: 'Discord 공부방 (예시)', capacity: 20, joined_base: 5, creator_name: '예시 회원', creator_year: '25학번', zoom_link: 'https://discord.gg/jXc49vQkd4', description: '예시 공부방 일정입니다. 실제 일정이 아니에요. 디스코드 공부방에서 각자 공부한 내용을 짧게 공유해요.', is_sample: true, created_at: '2026-12-28T22:00:00+09:00' },
-  { id: 'seed-zoom-2', club: '줌공', sport: '줌스터디', title: '2월 공부방 · 싱글사이클 CPU 톺아보기 (예시)', meet_date: '2027-02-13', meet_time: '21:00', place: 'Discord 공부방 (예시)', capacity: 20, joined_base: 2, creator_name: '예시 회원', creator_year: '25학번', zoom_link: 'https://discord.gg/jXc49vQkd4', description: '예시 공부방 일정입니다. 실제 일정이 아니에요.', is_sample: true, created_at: '2026-12-20T22:00:00+09:00' },
+  { id: 'seed-zoom-1', club: '줌공', sport: '줌스터디', title: '1월 공부방 · 12월 공부 공유 (예시)', meet_date: '2027-01-16', meet_time: '21:00', place: 'Discord 공부방 (예시)', capacity: 20, joined_base: 5, creator_name: '예시 회원', creator_year: '25학번', zoom_link: '', description: '예시 공부방 일정입니다. 실제 일정이 아니에요. 디스코드 공부방에서 각자 공부한 내용을 짧게 공유해요.', is_sample: true, created_at: '2026-12-28T22:00:00+09:00' },
+  { id: 'seed-zoom-2', club: '줌공', sport: '줌스터디', title: '2월 공부방 · 싱글사이클 CPU 톺아보기 (예시)', meet_date: '2027-02-13', meet_time: '21:00', place: 'Discord 공부방 (예시)', capacity: 20, joined_base: 2, creator_name: '예시 회원', creator_year: '25학번', zoom_link: '', description: '예시 공부방 일정입니다. 실제 일정이 아니에요.', is_sample: true, created_at: '2026-12-20T22:00:00+09:00' },
   /* 번개 (즉흥 모임) */
   { id: 'seed-imp-1', club: '번개', sport: '밥약', title: '개강 전 학식 같이 먹을 사람 (예시)', meet_date: '2027-03-05', meet_time: '12:30', place: '학생회관 식당 앞 (예시)', capacity: 4, joined_base: 2, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 약속이 아니에요. 가볍게 밥 먹고 헤어져요.', is_sample: true, created_at: '2026-12-28T12:00:00+09:00' },
   { id: 'seed-imp-2', club: '번개', sport: '카공', title: '중앙도서관 카공 2시간 (예시)', meet_date: '2027-03-10', meet_time: '14:00', place: '중앙도서관 3층 (예시)', capacity: 5, joined_base: 1, creator_name: '예시 회원', creator_year: '25학번', description: '예시 번개입니다. 실제 약속이 아니에요. 조용히 각자 공부해요.', is_sample: true, created_at: '2026-12-27T12:00:00+09:00' },
@@ -956,6 +958,7 @@ class DemoStore {
       house: m.house || '',
       role: m.role || 'member', exec_tier: m.exec_tier || 'staff', show_phone: !!m.show_phone, phone: m.phone || '',
       is_owner: !!m.is_owner, created_at: m.created_at || '',
+      discord_username: m.discord_username || '',
     };
   }
   _findMember(id) {
@@ -1317,7 +1320,7 @@ class DemoStore {
     return true;
   }
 
-  /* ----- 행사 진행판 (v2.0: 체크리스트·상태 변경은 회장단·부장단 전용) ----- */
+  /* ----- 히드라 행사판 (v2.0: 체크리스트·상태 변경은 회장단·부장단 전용) ----- */
   async createEventTask(eventId, title) {
     this._requireExecContent();
     const tasks = this.read(LS.tasks, []);
@@ -1679,7 +1682,7 @@ class DemoStore {
   _chatMemberCount(room) {
     if (!room) return 0;
     if (room.kind === 'house') return this.read(LS.members, []).filter(function (m) { return m && m.house === room.house; }).length;
-    if (room.kind === 'group') return this._chatGroupMembers(room.id).length;
+    if (room.kind === 'group' || room.kind === 'meal') return this._chatGroupMembers(room.id).length;
     if (room.kind === 'exec_inquiry') return 1 + this.read(LS.members, []).filter(function (m) { return m && m.role === 'executive'; }).length;
     return 2;
   }
@@ -1697,12 +1700,16 @@ class DemoStore {
     let peerLabel = 'HIDRA 임원진';
     if (room.kind === 'house') peerLabel = room.title || ((room.house || 'HOUSE') + ' 공식 단톡방');
     else if (room.kind === 'group') peerLabel = room.title || '그룹 채팅';
+    else if (room.kind === 'meal') peerLabel = room.title || ((room.cafeteria_name || '') + ' ' + (room.meal_slot || '') + ' 같이먹어요');
     else if (deskView) peerLabel = this._chatMemberLabel(room.member_a_id);
     else if (room.kind !== 'exec_inquiry') peerLabel = this._chatMemberLabel(room.member_a_id === me.id ? room.member_b_id : room.member_a_id);
     return {
       id: room.id, kind: room.kind, house: room.house || null, title: room.title || '',
       ref_id: room.ref_id || null, ref_title: room.ref_title || '', created_by: room.created_by || null,
       last_message_text: room.last_message_text || '', last_message_at: room.last_message_at, created_at: room.created_at,
+      meal_date: room.meal_date || null, cafeteria_name: room.cafeteria_name || null, meal_slot: room.meal_slot || null,
+      expires_at: room.expires_at || null,
+      expired: !!(room.kind === 'meal' && room.expires_at && new Date(room.expires_at).getTime() <= Date.now()),
       member_count: self._chatMemberCount(room),
       peer_label: peerLabel, unread_count: self._chatUnread(room, me.id, deskView),
     };
@@ -1724,14 +1731,19 @@ class DemoStore {
     if (!room || !me) return false;
     if (room.kind === 'house') return this._chatIsTop(me) || (!!room.house && me.house === room.house);
     if (room.kind === 'group') return this._chatIsGroupMember(room.id, me.id);
+    if (room.kind === 'meal') return !!(room.expires_at && new Date(room.expires_at).getTime() > Date.now()) && this._chatIsGroupMember(room.id, me.id);
     if (room.kind === 'dm' || room.kind === 'post' || room.kind === 'event_board') return room.member_a_id === me.id || room.member_b_id === me.id;
     return room.kind === 'exec_inquiry' && (room.member_a_id === me.id || me.role === 'executive');
   }
   _chatIsDesk(room, me) {
     return room.kind === 'exec_inquiry' && me.role === 'executive' && me.id !== room.member_a_id && me.id !== room.member_b_id;
   }
+  _chatMealExpired(room) {
+    return !!(room && room.kind === 'meal' && (!room.expires_at || new Date(room.expires_at).getTime() <= Date.now()));
+  }
   _chatMyRoom(room, me) {
     if (room.kind === 'house' || room.kind === 'group') return this._chatCanAccess(room, me);
+    if (room.kind === 'meal') return this._chatCanAccess(room, me);
     return room.member_a_id === me.id || room.member_b_id === me.id;
   }
   async listChattableMembers(q) {
@@ -1801,7 +1813,7 @@ class DemoStore {
     const self = this;
     let list = [];
     if (room.kind === 'house') list = this.read(LS.members, []).filter(function (m) { return m && m.house === room.house; });
-    else if (room.kind === 'group') list = this._chatGroupMembers(roomId).map(function (x) { return self._findMember(x.member_id); }).filter(Boolean);
+    else if (room.kind === 'group' || room.kind === 'meal') list = this._chatGroupMembers(roomId).map(function (x) { return self._findMember(x.member_id); }).filter(Boolean);
     else if (room.kind === 'exec_inquiry') list = this.read(LS.members, []).filter(function (m) { return m && (m.id === room.member_a_id || m.role === 'executive'); });
     else list = [this._findMember(room.member_a_id), this._findMember(room.member_b_id)].filter(Boolean);
     return list.map(function (m) { return self._chatMemberCard(m, me); });
@@ -1832,7 +1844,8 @@ class DemoStore {
     const room = this._chatRoomById(roomId);
     if (!room) throw new Error('not_found');
     if (room.kind === 'house') throw new Error('house_room_locked');
-    if (room.kind !== 'group') throw new Error('cannot_leave_room');
+    if (this._chatMealExpired(room)) throw new Error('meal_room_expired');
+    if (room.kind !== 'group' && room.kind !== 'meal') throw new Error('cannot_leave_room');
     if (!this._chatCanAccess(room, me)) throw new Error('forbidden');
     let cm = this.read(LS.chatRoomMembers, []);
     const before = cm.length;
@@ -1910,8 +1923,8 @@ class DemoStore {
       .filter(function (r) { return r && self._chatMyRoom(r, me); })
       .map(function (r) { return { r: r, v: self._chatRoomView(r, me, false) }; })
       .sort(function (a, b) {
-        const pa = a.r.kind === 'house' ? (rank[a.r.house] || 9) : 10;
-        const pb = b.r.kind === 'house' ? (rank[b.r.house] || 9) : 10;
+        const pa = a.r.kind === 'house' ? (rank[a.r.house] || 9) : (a.r.kind === 'meal' ? 4 : 10);
+        const pb = b.r.kind === 'house' ? (rank[b.r.house] || 9) : (b.r.kind === 'meal' ? 4 : 10);
         if (pa !== pb) return pa - pb;
         return String(b.r.last_message_at || b.r.created_at).localeCompare(String(a.r.last_message_at || a.r.created_at));
       })
@@ -1922,6 +1935,7 @@ class DemoStore {
     if (!me) throw new Error('invalid_session');
     const room = this._chatRoomById(roomId);
     if (!room) throw new Error('not_found');
+    if (this._chatMealExpired(room)) throw new Error('meal_room_expired');
     if (!this._chatCanAccess(room, me)) throw new Error('forbidden');
     const deskView = this._chatIsDesk(room, me);
     this._chatTouchRead(roomId, me.id);
@@ -1939,6 +1953,7 @@ class DemoStore {
     if (!me) throw new Error('invalid_session');
     const room = this._chatRoomById(roomId);
     if (!room) throw new Error('not_found');
+    if (this._chatMealExpired(room)) throw new Error('meal_room_expired');
     if (!this._chatCanAccess(room, me)) throw new Error('forbidden');
     const text = String(body == null ? '' : body).trim();
     if (text.length < 1) throw new Error('empty_message');
@@ -2013,6 +2028,92 @@ class DemoStore {
     s.mine[me.id] = list;
     demoOppBookmarksWrite(s);
     return { saved: saved, count: Number(s.counts[id]) || 0, opp_id: id };
+  }
+
+  /* ----- v2.3.6 디스코드 공부방 초대 링크 (데모: 실제 링크 없음 · 로그인 필수) ----- */
+  async getDiscordInviteUrl() {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    return { invite_url: '', demo: true };
+  }
+  /* ----- v2.3.6 같이먹어요!(밥약 채팅방) — 하루 소멸 · KST 자정 종료 ----- */
+  _mealToday() {
+    const n = new Date(); const k = new Date(n.getTime() + 9 * 3600000);
+    return k.getUTCFullYear() + '-' + pad2(k.getUTCMonth() + 1) + '-' + pad2(k.getUTCDate());
+  }
+  _mealExpiresIso() {
+    const n = new Date(); const k = new Date(n.getTime() + 9 * 3600000);
+    const ms = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() + 1) - 9 * 3600000;
+    return new Date(ms).toISOString();
+  }
+  async getMealRoomCounts() {
+    const today = this._mealToday();
+    const self = this;
+    const rooms = this.read(LS.chatRooms, []).filter(function (r) {
+      return r && r.kind === 'meal' && r.meal_date === today && r.expires_at && new Date(r.expires_at).getTime() > Date.now();
+    });
+    const cm = this.read(LS.chatRoomMembers, []);
+    return rooms.map(function (r) {
+      return {
+        cafeteria_name: r.cafeteria_name, meal_slot: r.meal_slot,
+        member_count: cm.filter(function (x) { return x && x.room_id === r.id; }).length,
+      };
+    });
+  }
+  async openOrCreateMealChat(cafeteriaName, mealSlot) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const caf = String(cafeteriaName || '').trim();
+    const slot = String(mealSlot || '').trim();
+    if (!caf || caf.length > 60) throw new Error('invalid_cafeteria');
+    if (['아침', '점심', '저녁'].indexOf(slot) < 0) throw new Error('invalid_meal_slot');
+    const today = this._mealToday();
+    const expires = this._mealExpiresIso();
+    const rooms = this.read(LS.chatRooms, []);
+    const now = new Date().toISOString();
+    let room = rooms.filter(function (r) {
+      return r && r.kind === 'meal' && r.meal_date === today && r.cafeteria_name === caf && r.meal_slot === slot;
+    })[0] || null;
+    if (!room) {
+      const title = caf + ' ' + slot + ' 같이먹어요';
+      room = {
+        id: uid(), kind: 'meal', house: null, title: title, ref_id: null, ref_title: title,
+        created_by: me.id, member_a_id: null, member_b_id: null,
+        meal_date: today, cafeteria_name: caf, meal_slot: slot, expires_at: expires,
+        last_message_text: '', last_message_at: now, created_at: now,
+      };
+      rooms.push(room); this.write(LS.chatRooms, rooms);
+    } else if (!(room.expires_at && new Date(room.expires_at).getTime() > Date.now())) {
+      room.expires_at = expires; this.write(LS.chatRooms, rooms);
+    }
+    const cm = this.read(LS.chatRoomMembers, []);
+    if (!cm.some(function (x) { return x && x.room_id === room.id && x.member_id === me.id; })) {
+      cm.push({ room_id: room.id, member_id: me.id, joined_at: now });
+      this.write(LS.chatRoomMembers, cm);
+    }
+    return this._chatRoomView(room, me, false);
+  }
+  /* ----- v2.3.6 이달의 디공왕 (데모 시드 순위표 — 주/달/학기) ----- */
+  async getStudyLeaderboard(period) {
+    const p = (period === 'week' || period === 'semester') ? period : 'month';
+    const b = DEMO_STUDY_BOARDS[p] || DEMO_STUDY_BOARDS.month;
+    return {
+      period: p, label: b.label, start: null, end: null, updated_at: new Date().toISOString(),
+      rows: (b.rows || []).map(function (r) { return Object.assign({}, r); }),
+    };
+  }
+  async setMyDiscordUsername(username) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    let u = String(username == null ? '' : username).trim();
+    if (u.charAt(0) === '@') u = u.slice(1).trim();
+    if (/[\x00-\x1f]/.test(u)) throw new Error('invalid_username');
+    if (u.length > 40) throw new Error('username_too_long');
+    const members = this.read(LS.members, []);
+    members.forEach(function (m) { if (m && m.id === me.id) { m.discord_username = u || ''; m.updated_at = new Date().toISOString(); } });
+    this.write(LS.members, members);
+    me.discord_username = u || '';
+    return { discord_username: u || '' };
   }
 
   reset() {
@@ -2156,7 +2257,7 @@ class SupabaseStore {
     return this.rpc('delete_notice', { p_token: this.token(), p_notice_id: id });
   }
 
-  /* ----- 행사 진행판 ----- */
+  /* ----- 히드라 행사판 ----- */
   createEventTask(eventId, title) {
     return this.rpc('create_event_task', { p_token: this.token(), p_event_id: eventId, p_title: title });
   }
@@ -2265,15 +2366,31 @@ class SupabaseStore {
   createSportNote(p) {
     return this.rpc('create_sport_note', { p_token: this.token(), p_club: p.club || '스꺼러', p_kind: p.kind, p_title: p.title, p_body: p.body });
   }
-  /* v2.0 — Discord 공부방 실시간 현황 (supabase-discord-migration.sql 미실행이면 조용히 실패 → 카드 숨김) */
+  /* v2.0 — Discord 공부방 실시간 현황 (인원수만 · 초대 링크는 절대 공개 응답에 넣지 않음) */
   async getDiscordStudyLive() {
     const w = await fetchDiscordWidgetLive();
     try {
       const db = await this.rpc('get_discord_study_live', {});
-      if (db && db.invite_url) w.invite_url = db.invite_url;
       if (db && Number(db.total_count) > 0 && (!w.participants || !w.participants.length)) return db;
     } catch (_) {}
     return w;
+  }
+  /* v2.3.6 — 디스코드 초대 링크는 로그인한 학회원에게만 (서버 member_from_token 검증 · 비로그인 403) */
+  getDiscordInviteUrl() {
+    const t = this.token();
+    if (!t) return Promise.reject(new Error('invalid_session'));
+    return this.rpc('get_discord_invite_url', { p_token: t });
+  }
+  /* v2.3.6 — 같이먹어요!(밥약 채팅방) · 이달의 디공왕(공부 시간 순위표) */
+  getMealRoomCounts() { return this.rpc('get_meal_room_counts', {}); }
+  openOrCreateMealChat(cafeteriaName, mealSlot) {
+    return this.rpc('open_or_create_meal_chat', {
+      p_token: this.token(), p_cafeteria_name: String(cafeteriaName || ''), p_meal_slot: String(mealSlot || ''),
+    });
+  }
+  getStudyLeaderboard(period) { return this.rpc('get_study_leaderboard', { p_period: String(period || 'month') }); }
+  setMyDiscordUsername(username) {
+    return this.rpc('set_my_discord_username', { p_token: this.token(), p_username: String(username == null ? '' : username) });
   }
   /* v2.0 인앱 알림 — 본인 계정 알림만 (서버 member_from_token) */
   listMyNotifications() { return this.rpc('get_my_notifications', { p_token: this.token() }); }
@@ -2422,7 +2539,9 @@ const state = {
   pending: null,
   /* v2.3.3 에리카 라운지 — 대회·대외활동 자동 피드 · 오늘의 에리카 학식 */
   opp: { filter: 'ee', q: '', sort: 'deadline', limit: 40, data: null, ready: false, error: false, counts: {}, mine: [], busy: {} },
-  caf: { data: null, ready: false, error: false, open: false },
+  caf: { data: null, ready: false, error: false, open: false, counts: {} },
+  /* v2.3.6 디스코드 공부방 — 이달의 디공왕 순위표 */
+  study: { period: 'month', data: null, loading: false, error: false },
 };
 
 let deferredInstall = null;
@@ -2710,7 +2829,7 @@ function calMonthCells(ym) {
   return cells;
 }
 
-/* ---------- 월간 달력 (행사판 → 달력) ---------- */
+/* ---------- 월간 달력 (히드라 행사판 → 달력) ---------- */
 
 function eventShortName(ev) {
   const t = String(ev.title || '');
@@ -3218,7 +3337,7 @@ function initHeroCarousel() {
       if (Math.abs(cx - heroDrag.x) > 8) heroDrag.moved = true;
     }, { passive: true });
     el.addEventListener('wheel', pause, { passive: true });
-    /* 스와이프 직후의 클릭이 슬라이드 1 의 '행사판 이동' 을 잘못 실행하지 않도록 */
+    /* 스와이프 직후의 클릭이 슬라이드 1 의 '히드라 행사판 이동' 을 잘못 실행하지 않도록 */
     el.addEventListener('click', function (e) {
       if (heroDrag.moved) {
         e.stopPropagation();
@@ -3238,7 +3357,7 @@ function initHeroCarousel() {
   if (n > 1) heroTimer = setInterval(heroAdvance, HERO_INTERVAL_MS);
 }
 
-/* ---------- '개강총회 안내글 바로가기 ›' — 행사판으로 이동 후 개강총회 안내(공지/행사) 열기 ---------- */
+/* ---------- '개강총회 안내글 바로가기 ›' — 히드라 행사판으로 이동 후 개강총회 안내(공지/행사) 열기 ---------- */
 
 function openEventInfoSheet(ev) {
   const tasks = (state.data.tasks || []).filter(function (t) { return t.event_id === ev.id; });
@@ -3262,7 +3381,7 @@ function openEventInfoSheet(ev) {
             }).join('') + '</div></div>'
           : '') +
         '<div class="detail-actions">' +
-          '<button class="btn btn-primary" type="button" data-action="go-tab" data-tab="events" data-seg="progress">행사판에서 보기</button>' +
+          '<button class="btn btn-primary" type="button" data-action="go-tab" data-tab="events" data-seg="progress">히드라 행사판에서 보기</button>' +
           '<button class="btn btn-ghost" type="button" data-action="close-sheet">닫기</button>' +
         '</div>' +
       '</div>',
@@ -3300,7 +3419,7 @@ function openGaechongGuide() {
     return;
   }
   switchTab('events', { seg: 'calendar' });
-  toast('개강총회 안내글을 찾지 못했어요. 행사판에서 일정을 확인해 주세요.');
+  toast('개강총회 안내글을 찾지 못했어요. 히드라 행사판에서 일정을 확인해 주세요.');
 }
 
 function viewHome() {
@@ -3461,7 +3580,7 @@ function viewHome() {
         '<button class="link-btn" type="button" data-action="go-tab" data-tab="events" data-seg="calendar">전체 일정 · 달력 보기 →</button></div>' +
       (upcoming.length
         ? '<div class="tl-list">' + upcoming.map(tlItemHtml).join('') + '</div>'
-        : '<div class="empty-mini"><strong>다가오는 일정이 없어요.</strong>행사판에서 전체 일정을 확인해 보세요.</div>') +
+        : '<div class="empty-mini"><strong>다가오는 일정이 없어요.</strong>히드라 행사판에서 전체 일정을 확인해 보세요.</div>') +
     '</section>';
 
   const buzzSec = state.member
@@ -3825,14 +3944,14 @@ function myAppRowHtml(app) {
 }
 
 /* ============================================================
-   11. 뷰 — 행사판 (행사 진행판)
+   11. 뷰 — 히드라 행사판
 ============================================================ */
 
 function evSegBtn(key, label, cur) {
   return '<button class="seg-btn' + (cur === key ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (cur === key) + '" data-action="ev-seg" data-seg="' + key + '">' + label + '</button>';
 }
 
-/* v2.3.5 — 행사 진행판 카테고리 필터 (실제 events.category 값 기준 · HIDRA 달력 범례 색과 동일) */
+/* v2.3.5 — 히드라 행사판 카테고리 필터 (실제 events.category 값 기준 · HIDRA 달력 범례 색과 동일) */
 const EVENT_CAT_ORDER = ['행사', '학술', '견학', '친목', '상시'];
 function eventFilterCats() {
   const have = {};
@@ -3867,17 +3986,17 @@ function viewEvents() {
   const seg = state.events.seg;
   const head = '' +
     '<header class="page-head">' +
-      '<div><p class="eyebrow">27-1 EVENTS</p><h1>행사 진행판</h1></div>' +
+      '<div><p class="eyebrow">27-1 EVENTS</p><h1>히드라 행사판</h1></div>' +
       (next ? '<span class="head-chip">다음 행사 ' + esc(ddayLabel(next.starts_on)) + '</span>' : '') +
     '</header>';
   const segs = '' +
-    '<div class="seg seg-4" role="tablist" aria-label="행사 진행판 하위 메뉴">' +
+    '<div class="seg seg-4" role="tablist" aria-label="히드라 행사판 하위 메뉴">' +
       evSegBtn('calendar', '달력', seg) +
       evSegBtn('progress', '진행 현황', seg) +
       evSegBtn('timeline', '타임라인', seg) +
       evSegBtn('notices', '공지', seg) +
     '</div>';
-  /* v2.3.5 — 진행 현황 · 달력 · 타임라인 상단에 카테고리 필터 칩 (공지 탭은 자체 분류 칩 사용) */
+  /* v2.3.5 — 진행 현황 · 달력 · 타임라인 상단에 카테고리 필터 칩 (공지 탭은 자체 분류 칩 사용) — v2.3.6 히드라 행사판 */
   const catChips = seg === 'notices' ? '' : eventCatChipsHtml();
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
@@ -4614,8 +4733,8 @@ function introScheduleHtml() {
   }).join('');
   return '<section class="section" id="intro-schedule">' +
     '<div class="section-head"><h2>27-1 주요 일정</h2><span class="section-meta">' + (upcoming.length ? '다가오는 ' + upcoming.length + '개' : '예시 일정') + '</span></div>' +
-    '<div class="stack">' + (rows || '<div class="empty-mini"><strong>등록된 일정이 없어요.</strong>행사판에서 확인해 주세요.</div>') + '</div>' +
-    '<button class="cal-all" type="button" data-action="go-tab" data-tab="events" data-seg="calendar" style="margin-top:10px">행사판 전체 일정 보기 →</button>' +
+    '<div class="stack">' + (rows || '<div class="empty-mini"><strong>등록된 일정이 없어요.</strong>히드라 행사판에서 확인해 주세요.</div>') + '</div>' +
+    '<button class="cal-all" type="button" data-action="go-tab" data-tab="events" data-seg="calendar" style="margin-top:10px">히드라 행사판 전체 일정 보기 →</button>' +
   '</section>';
 }
 
@@ -5050,14 +5169,14 @@ function sportNoteHtml(n) {
 }
 
 /* v2.0.6 — Discord 공식 서버 위젯 실시간 조회 (24/7 자동 · 봇 서버/토큰 불필요) */
+/* v2.3.6 — 보안: 초대 링크는 클라이언트에 절대 하드코딩하지 않음 (로그인 후 서버 RPC get_discord_invite_url 로만 받음) */
 const DISCORD_GUILD_ID = '1587824117346734134';
-const DISCORD_INVITE_URL = 'https://discord.gg/jXc49vQkd4';
 const DISCORD_WIDGET_URL = 'https://discord.com/api/guilds/' + DISCORD_GUILD_ID + '/widget.json';
 
 async function fetchDiscordWidgetLive() {
   const base = {
     demo: false, configured: true, source: 'widget',
-    invite_url: DISCORD_INVITE_URL, total_count: 0, online_count: 0,
+    total_count: 0, online_count: 0,
     channels: [], participants: [], updated_at: new Date().toISOString(),
   };
   try {
@@ -5076,7 +5195,6 @@ async function fetchDiscordWidgetLive() {
         avatar_url: m.avatar_url || '',
       };
     });
-    base.invite_url = j.instant_invite || DISCORD_INVITE_URL;
     base.channels = chList.map(function (c) { return c.name || '음성 채널'; });
     base.online_count = Number(j.presence_count) || members.length || 0;
     base.participants = voice;
@@ -5123,9 +5241,6 @@ function discordLiveHtml() {
   const isDemo = !!(live && live.demo);
   const total = (live && live.total_count != null) ? Number(live.total_count) || 0 : 0;
   const parts = (live && Array.isArray(live.participants)) ? live.participants.slice(0, 5) : [];
-  const inviteUrl = (live && live.invite_url) || '';
-  const canJoin = !!(inviteUrl && /^https?:\/\//i.test(inviteUrl));
-  const hasLive = !!(live && !live.demo && !live.failed);
 
   let listHtml = '';
   if (parts.length) {
@@ -5149,7 +5264,10 @@ function discordLiveHtml() {
     ? 'Discord 음성 채널에 들어오면 자동으로 집계돼요.'
     : ('서버 온라인 <b>' + onlineCnt + '명</b> · 음성 채널에 들어오면 자동으로 여기에 떠요.');
 
-  const joinBtn = '<button class="btn btn-dark btn-block discord-join-btn" type="button" data-action="discord-join">' + ICON.video + '<span>Discord 공부방 입장</span></button>';
+  /* v2.3.6 — 초대 링크는 로그인한 학회원에게만 서버 RPC 로 받아 열기 (비로그인은 로그인 안내) */
+  const joinBtn = state.member
+    ? '<button class="btn btn-dark btn-block discord-join-btn" type="button" data-action="discord-join">' + ICON.video + '<span>Discord 공부방 입장</span></button>'
+    : '<button class="btn btn-dark btn-block discord-join-btn" type="button" data-action="discord-join">' + ICON.lock + '<span>로그인 후 Discord 공부방 입장</span></button>';
 
   return '' +
     '<section class="zoom-check discord-card" aria-live="polite">' +
@@ -5161,8 +5279,126 @@ function discordLiveHtml() {
       '</div>' +
       listHtml +
       joinBtn +
-      '<p class="zoom-note">따로 버튼을 누를 필요 없이 <b>음성 채널 입장 시 자동 반영</b>돼요. (오프라인 표시·최대 5분 반영 지연 가능)</p>' +
+      '<p class="zoom-note">따로 버튼을 누를 필요 없이 <b>음성 채널 입장 시 자동 반영</b>돼요. (오프라인 표시·최대 5분 반영 지연 가능) · 초대 링크는 <b>학회원 로그인 후</b> 열려요.</p>' +
     '</section>';
+}
+
+/* ============================================================
+   v2.3.6 — 👑 이달의 디공왕 (디스코드 공부방 공부 시간 순위표 · 주/달/학기)
+   - get_study_leaderboard (anon 허용 · PII 0건): 연결 회원은 `{YY}학번 {이름} · HOUSE`, 미연결은 디스코드 닉네임만
+   - 공부 시간은 5분 단위(실제 음성 채널 channel_id 참가자만) 자동 적립된 값만 표시
+============================================================ */
+const STUDY_PERIODS = [
+  { key: 'week', label: '주' },
+  { key: 'month', label: '달' },
+  { key: 'semester', label: '학기' },
+];
+function fmtStudyTime(sec) {
+  const mins = Math.max(0, Math.floor((Number(sec) || 0) / 60));
+  return Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm';
+}
+function studyMyNickname() {
+  const m = state.memberObj || {};
+  return String(m.discord_username || '').trim();
+}
+function studyRowIsMine(row) {
+  const mine = studyMyNickname().toLowerCase();
+  if (!mine || !row) return false;
+  return String(row.discord_name || '').trim().toLowerCase() === mine;
+}
+function studyDisplayName(row) {
+  if (!row) return '';
+  if (row.linked && row.label) return row.label;
+  return row.discord_name || '공부러';
+}
+function studyKingInnerHtml() {
+  const st = state.study;
+  const period = st.period || 'month';
+  const segs = '<div class="seg seg-3 study-seg" role="tablist" aria-label="디공왕 기간">' +
+    STUDY_PERIODS.map(function (p) {
+      return '<button class="seg-btn' + (period === p.key ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (period === p.key) + '" data-action="study-period" data-period="' + p.key + '">' + p.label + '</button>';
+    }).join('') + '</div>';
+  const d = st.data;
+  let body = '';
+  if (st.loading && !d) {
+    body = '<div class="study-empty"><span class="spinner"></span>순위표를 불러오는 중…</div>';
+  } else if (st.error || !d) {
+    body = '<div class="study-empty">순위표를 불러오지 못했어요. 잠시 후 다시 열어 보세요.</div>';
+  } else {
+    const rows = Array.isArray(d.rows) ? d.rows.slice() : [];
+    if (!rows.length) {
+      body = '<div class="study-empty"><strong>아직 기록이 없어요.</strong>디스코드 공부방 음성 채널에 들어가 공부하면 5분 단위로 자동 적립돼요.</div>';
+    } else {
+      const medal = { 1: '🥇', 2: '🥈', 3: '🥉' };
+      const podCls = { 1: 'p1', 2: 'p2', 3: 'p3' };
+      const top3 = rows.slice(0, 3);
+      const podiumOrder = [top3[1], top3[0], top3[2]].filter(Boolean);
+      const podiumHtml = '<div class="sk-podium">' + podiumOrder.map(function (r) {
+        const mine = studyRowIsMine(r);
+        return '<div class="sk-pod ' + (podCls[r.rank] || 'p3') + (mine ? ' mine' : '') + '">' +
+          '<span class="sk-pod-rank">' + (medal[r.rank] || ('#' + r.rank)) + '</span>' +
+          '<span class="sk-pod-name">' + esc(studyDisplayName(r)) + '</span>' +
+          (r.house ? '<span class="sk-house-tag">' + esc(r.house) + '</span>' : '') +
+          '<span class="sk-pod-time">' + esc(fmtStudyTime(r.total_seconds)) + '</span>' +
+        '</div>';
+      }).join('') + '</div>';
+      const listHtml = '<div class="sk-list">' + rows.map(function (r) {
+        const mine = studyRowIsMine(r);
+        return '<div class="sk-row' + (mine ? ' mine' : '') + (r.rank <= 3 ? ' top' : '') + '">' +
+          '<span class="sk-rank">' + esc(String(r.rank)) + '</span>' +
+          '<span class="sk-name">' + esc(studyDisplayName(r)) + (mine ? ' <em>나</em>' : '') + '</span>' +
+          (r.house ? '<span class="sk-house-tag">' + esc(r.house) + '</span>' : '') +
+          '<span class="sk-time">' + esc(fmtStudyTime(r.total_seconds)) + '</span>' +
+        '</div>';
+      }).join('') + '</div>';
+      body = podiumHtml + listHtml;
+    }
+  }
+  const nick = studyMyNickname();
+  const mineRow = (d && Array.isArray(d.rows)) ? d.rows.filter(studyRowIsMine)[0] : null;
+  const linkHtml = '<div class="sk-link-row">' +
+    '<div class="sk-link-info">' + (nick
+      ? '<strong>' + esc(nick) + '</strong><small>' + (mineRow ? '현재 ' + esc(d.label || '') + ' ' + esc(String(mineRow.rank)) + '위 · ' + esc(fmtStudyTime(mineRow.total_seconds)) : '아직 이 기간 순위 기록이 없어요') + '</small>'
+      : '<strong>내 디스코드 닉네임 연결</strong><small>닉네임을 연결하면 순위표에 <b>{YY}학번 이름 · HOUSE</b>로 표시돼요.</small>') + '</div>' +
+    '<button class="btn btn-soft btn-sm sk-link-btn" type="button" data-action="study-link">' + (nick ? '변경' : '내 디스코드 닉네임 연결') + '</button>' +
+  '</div>';
+  const label = d && d.label ? d.label : '';
+  return '<section class="study-king" aria-live="polite">' +
+    '<div class="sk-head"><span class="sk-crown" aria-hidden="true">👑</span><div class="sk-title"><strong>이달의 디공왕</strong><small>' + esc((label ? label + ' · ' : '') + '디스코드 공부방 음성 채널 공부 시간') + '</small></div></div>' +
+    segs + body + linkHtml +
+    '<p class="sk-note">음성 채널에 들어가 공부하면 5분마다 자동 적립돼요. (온라인만 표시된 경우·봇 없음)</p>' +
+  '</section>';
+}
+function studyKingHtml() {
+  return '<div id="study-king-body">' + studyKingInnerHtml() + '</div>';
+}
+function patchStudyKingDom() {
+  const box = document.getElementById('study-king-body');
+  if (box) box.innerHTML = studyKingInnerHtml();
+}
+let studyBoardLoading = false;
+async function loadStudyBoard() {
+  if (studyBoardLoading) return;
+  if (!state.store || typeof state.store.getStudyLeaderboard !== 'function') return;
+  const period = state.study.period || 'month';
+  studyBoardLoading = true;
+  state.study.loading = true;
+  patchStudyKingDom();
+  try {
+    const res = await state.store.getStudyLeaderboard(period);
+    if ((state.study.period || 'month') === period) {
+      state.study.data = (res && typeof res === 'object') ? res : null;
+      state.study.error = !state.study.data;
+    }
+  } catch (e) {
+    if ((state.study.period || 'month') === period) state.study.error = true;
+  } finally {
+    studyBoardLoading = false;
+    state.study.loading = false;
+    patchStudyKingDom();
+    /* 로딩 중에 기간 탭을 바꾼 경우 → 바뀐 기간으로 다시 조회 */
+    if ((state.study.period || 'month') !== period) loadStudyBoard();
+  }
 }
 
 function viewSport() {
@@ -5227,7 +5463,7 @@ function viewSport() {
     ? '<div class="club-readonly-note">독서클럽의 이달의 책 · 모임 공지는 <b>임원진</b>이 등록해요. 학회원은 참가 신청만 할 수 있어요.</div>'
     : '<button class="fab fab-orange" type="button" style="background:' + cfg.color + ';box-shadow:0 16px 30px -10px ' + cfg.color + 'aa" data-action="open-meetup-form">' + ICON.plus + '<span>' + esc(cfg.formBtn) + '</span></button>';
 
-  return head + segs + hero + (seg === '줌공' ? discordLiveHtml() : '') + board + notesHtml + fab;
+  return head + segs + hero + (seg === '줌공' ? (discordLiveHtml() + studyKingHtml()) : '') + board + notesHtml + fab;
 }
 
 function openJoinMeetupSheet(m) {
@@ -5360,10 +5596,11 @@ function openStampSheet() {
    - 원문 본문은 저장하지 않음: 제목 · 마감일 · 상태 · 분야 · 출처 · 원문 URL 만 표시
 ============================================================ */
 
+/* v2.3.6 — 🔖 저장함 N 칩을 맨 앞으로: 저장함 · 전자·반도체 추천 · 전체 · 대회·공모전 · … */
 const OPP_FILTERS = [
-  { key: 'all', label: '전체' },
-  { key: 'ee', label: '전자·반도체 추천' },
   { key: 'saved', label: '🔖 저장함' },
+  { key: 'ee', label: '전자·반도체 추천' },
+  { key: 'all', label: '전체' },
   { key: 'contest', label: '대회·공모전' },
   { key: 'activity', label: '대외활동' },
   { key: 'academic', label: '학술·CDC' },
@@ -5556,6 +5793,36 @@ function cafeLinksHtml() {
     '<a class="cafe-link" href="' + CAFE_OFFICIAL + '" target="_blank" rel="noopener noreferrer">한양대 공식 식단표 ↗</a>' +
   '</div>';
 }
+function cafeSlotTime(r, slot) {
+  const rt = (r && r.running_time) || {};
+  if (slot === '아침') return rt.breakfast || '';
+  if (slot === '점심') return rt.lunch || '';
+  if (slot === '저녁') return rt.dinner || '';
+  return '';
+}
+/* 식당 × 끼니(실제 메뉴가 있는 아침·점심·저녁 슬롯) 묶음 — v2.3.6 */
+function cafeSlotsOf(r) {
+  const order = ['아침', '점심', '저녁'];
+  const map = {};
+  (r.menus || []).forEach(function (m) {
+    const slot = mealLabel(m.type);
+    if (!map[slot]) map[slot] = [];
+    map[slot].push(m);
+  });
+  return Object.keys(map).sort(function (a, b) {
+    const ia = order.indexOf(a), ib = order.indexOf(b);
+    return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib);
+  }).map(function (slot) { return { slot: slot, menus: map[slot] }; });
+}
+function mealCountKey(caf, slot) { return String(caf || '') + '|' + String(slot || ''); }
+function mealCountOf(caf, slot) {
+  const m = state.caf.counts || {};
+  return Number(m[mealCountKey(caf, slot)]) || 0;
+}
+function mealChatBtnHtml(caf, slot) {
+  const n = mealCountOf(caf, slot);
+  return '<button class="cafe-meal-btn" type="button" data-action="meal-chat" data-caf="' + esc(caf) + '" data-slot="' + esc(slot) + '" aria-label="' + esc(caf + ' ' + slot + ' 같이먹어요! ' + n + '명') + '">같이먹어요! <b>' + n + '명</b></button>';
+}
 function cafeteriaCardInner() {
   const s = state.caf;
   const today = kstTodayStr();
@@ -5578,25 +5845,31 @@ function cafeteriaCardInner() {
   const toggle = '<button class="cafe-toggle" type="button" data-action="toggle-cafe" aria-expanded="' + (s.open ? 'true' : 'false') + '">' + (s.open ? '접기 ⌃' : '펼쳐보기 ⌄') + '</button>';
   let rows = '';
   if (!s.open) {
-    rows = rs.slice(0, 2).map(function (r) {
-      const lunch = r.menus.filter(function (m) { return /중식|점심/.test(m.type || ''); })[0] || r.menus[0];
-      const rt = (r.running_time && r.running_time.lunch) ? r.running_time.lunch : '';
-      return '<div class="cafe-row">' +
-        '<span class="cafe-name">' + esc(r.name) + (rt ? '<small>' + esc(rt) + '</small>' : '') + '</span>' +
-        '<span class="cafe-menu"><b>' + esc(mealLabel(lunch.type)) + '</b> ' + esc(lunch.food) + '</span>' +
-        (lunch.price ? '<span class="cafe-price">' + esc(lunch.price) + '</span>' : '') +
-      '</div>';
+    /* 접힌 상태: 식당 × 끼니마다 대표 메뉴 한 줄 + 같이먹어요! N명 버튼 (비로그인도 인원수 공개) */
+    rows = rs.map(function (r) {
+      const slotRows = cafeSlotsOf(r).map(function (g) {
+        const first = g.menus[0] || {};
+        return '<div class="cafe-slot-row">' +
+          '<span class="cafe-meal">' + esc(g.slot) + '</span>' +
+          '<span class="cafe-food">' + esc(first.food || '') + (g.menus.length > 1 ? ' <em class="cafe-more">외 ' + (g.menus.length - 1) + '개</em>' : '') + '</span>' +
+          mealChatBtnHtml(r.name, g.slot) +
+        '</div>';
+      }).join('');
+      return '<div class="cafe-rest"><div class="cafe-rest-head"><strong>' + esc(r.name) + '</strong><small>같이 먹을 사람 모집</small></div>' + slotRows + '</div>';
     }).join('');
   } else {
+    /* 펼친 상태: 식당 × 끼니 헤더(시간 + 같이먹어요! N명 버튼) + 전체 메뉴 */
     rows = rs.map(function (r) {
-      const rt = r.running_time || {};
-      const times = [rt.breakfast ? '아침 ' + rt.breakfast : '', rt.lunch ? '점심 ' + rt.lunch : '', rt.dinner ? '저녁 ' + rt.dinner : ''].filter(Boolean).join(' · ');
-      const menus = r.menus.map(function (m) {
-        return '<div class="cafe-menu-line"><span class="cafe-meal">' + esc(mealLabel(m.type)) + '</span>' +
-          '<span class="cafe-food">' + esc(m.food) + '</span>' +
-          (m.price ? '<span class="cafe-price">' + esc(m.price) + '</span>' : '') + '</div>';
+      const slotHtml = cafeSlotsOf(r).map(function (g) {
+        const tm = cafeSlotTime(r, g.slot);
+        const menus = g.menus.map(function (m) {
+          return '<div class="cafe-menu-line"><span class="cafe-food">' + esc(m.food) + '</span>' + (m.price ? '<span class="cafe-price">' + esc(m.price) + '</span>' : '') + '</div>';
+        }).join('');
+        return '<div class="cafe-slot">' +
+          '<div class="cafe-slot-head"><span class="cafe-meal">' + esc(g.slot) + '</span>' + (tm ? '<small class="cafe-slot-time">' + esc(tm) + '</small>' : '') + mealChatBtnHtml(r.name, g.slot) + '</div>' +
+          menus + '</div>';
       }).join('');
-      return '<div class="cafe-rest"><div class="cafe-rest-head"><strong>' + esc(r.name) + '</strong>' + (times ? '<small>' + esc(times) + '</small>' : '') + '</div>' + menus + '</div>';
+      return '<div class="cafe-rest"><div class="cafe-rest-head"><strong>' + esc(r.name) + '</strong></div>' + slotHtml + '</div>';
     }).join('');
   }
   return '<div class="lounge-card cafe-card">' +
@@ -5818,9 +6091,44 @@ function loadCampusFeed(force) {
       try { seedDemoOppBookmarks(state.opp.data.items); } catch (e) { /* ignore */ }
     }
     patchCampusDom();
+    loadMealCounts();
     return loadOppBookmarks().then(function () { return res; });
   });
   return campusFeedPromise;
+}
+/* v2.3.6 — 같이먹어요!(밥약 채팅방) 오늘 식당×끼니별 참여 인원수 (공개 RPC · PII 0건) */
+let mealCountsLoading = false;
+function loadMealCounts() {
+  if (mealCountsLoading) return Promise.resolve();
+  if (!state.store || typeof state.store.getMealRoomCounts !== 'function') return Promise.resolve();
+  mealCountsLoading = true;
+  return state.store.getMealRoomCounts().then(function (rows) {
+    const map = {};
+    (Array.isArray(rows) ? rows : []).forEach(function (r) {
+      if (r && r.cafeteria_name && r.meal_slot) map[mealCountKey(r.cafeteria_name, r.meal_slot)] = Number(r.member_count) || 0;
+    });
+    state.caf.counts = map;
+    patchCampusDom();
+  }).catch(function () {}).then(function () { mealCountsLoading = false; });
+}
+async function mealChatFlow(caf, slot) {
+  const cafeteria = String(caf || '').trim();
+  const mealSlot = String(slot || '').trim();
+  if (!cafeteria || !mealSlot) return;
+  if (!state.member) {
+    requireMember('같이먹기 채팅은 학회원 로그인 후 참여할 수 있어요.', { type: 'meal-chat', caf: cafeteria, slot: mealSlot });
+    return;
+  }
+  try {
+    const room = await state.store.openOrCreateMealChat(cafeteria, mealSlot);
+    if (room && room.id) {
+      loadMealCounts();
+      await openChatRoom(room.id);
+    }
+  } catch (e) {
+    toast('밥약 채팅방을 열지 못했어요: ' + friendlyChatError(e), 'error');
+    loadMealCounts();
+  }
 }
 function findOpp(id) {
   const items = (state.opp.data && state.opp.data.items) || [];
@@ -5897,7 +6205,7 @@ function render() {
   initHeroCarousel();
   const cta = document.getElementById('install-cta');
   if (cta) cta.hidden = !deferredInstall;
-  /* v2.3.1 — 행사판·홈이 보일 때만 자동 재조회(10초·예약 오픈 60초 내 2초) + 1초 카운트다운 */
+  /* v2.3.1 — 히드라 행사판·홈이 보일 때만 자동 재조회(10초·예약 오픈 60초 내 2초) + 1초 카운트다운 */
   if (isEventsWatchTab()) startEventsWatch(); else stopEventsWatch();
   /* 채팅 탭이 보일 때만 4초 폴링 유지 (다른 탭이거나 로그아웃이면 즉시 정지) */
   if (state.tab === 'chat' && state.member && !document.hidden) {
@@ -5983,6 +6291,7 @@ function openSport(clubKey) {
   closeSheet();
   render();
   window.scrollTo(0, 0);
+  if (state.club.seg === '줌공') loadStudyBoard();
 }
 
 function scrollToId(id) {
@@ -6078,6 +6387,7 @@ function fmtChatListTime(iso) {
 }
 const CHAT_SOURCE = {
   house: { key: 'house', label: 'HOUSE' },
+  meal: { key: 'meal', label: '밥약' },
   group: { key: 'group', label: '그룹' },
   dm: { key: 'dm', label: '1:1 DM' },
   post: { key: 'post', label: '조원 찾기' },
@@ -6087,6 +6397,7 @@ const CHAT_SOURCE = {
 const CHAT_FILTERS = [
   { key: 'all', label: '전체' },
   { key: 'house', label: 'HOUSE' },
+  { key: 'meal', label: '밥약' },
   { key: 'group', label: '그룹' },
   { key: 'dm', label: '1:1 DM' },
   { key: 'post', label: '조원 찾기' },
@@ -6099,6 +6410,7 @@ const CHAT_HOUSE_RANK = { ALPHA: 1, DELTA: 2, SIGMA: 3 };
 function chatRoomTitle(r) {
   if (!r) return '채팅';
   if (r.kind === 'house') return r.title || HOUSE_ROOM_TITLE[r.house] || ((r.house || 'HOUSE') + ' 공식 단톡방');
+  if (r.kind === 'meal') return r.title || r.peer_label || ((r.cafeteria_name || '') + ' ' + (r.meal_slot || '') + ' 같이먹어요').trim();
   if (r.kind === 'group') return r.title || r.peer_label || '그룹 채팅';
   if (r.kind === 'exec_inquiry') return r.peer_label || 'HIDRA 임원진';
   return r.peer_label || '1:1 채팅';
@@ -6114,8 +6426,8 @@ function chatFilteredRooms() {
   const f = state.chat.filter || 'all';
   const list = f === 'all' ? rooms : rooms.filter(function (r) { return r.kind === f; });
   return list.slice().sort(function (a, b) {
-    const pa = a.kind === 'house' ? (CHAT_HOUSE_RANK[a.house] || 9) : 10;
-    const pb = b.kind === 'house' ? (CHAT_HOUSE_RANK[b.house] || 9) : 10;
+    const pa = a.kind === 'house' ? (CHAT_HOUSE_RANK[a.house] || 9) : (a.kind === 'meal' ? 4 : 10);
+    const pb = b.kind === 'house' ? (CHAT_HOUSE_RANK[b.house] || 9) : (b.kind === 'meal' ? 4 : 10);
     if (pa !== pb) return pa - pb;
     return String(b.last_message_at || b.created_at || '').localeCompare(String(a.last_message_at || a.created_at || ''));
   });
@@ -6159,15 +6471,17 @@ function chatRoomRowHtml(r) {
   const avatarStyle = hm ? ' style="--house:' + hm.color + ';--house-soft:' + hm.soft + '"' : '';
   const avatarCls = 'chat-avatar' + (isDesk ? ' desk' : '') + (isHouse ? ' house' : (isGroup ? ' group' : ''));
   const avatarTxt = isHouse ? esc(HOUSE_SYMBOL[r.house] || 'H') : (isDesk ? ICON.chat : esc(chatInitial(title)));
-  const countTxt = (isHouse || isGroup || r.kind === 'dm') && Number(r.member_count) > 0
+  const isMeal = r.kind === 'meal';
+  const countTxt = (isHouse || isGroup || isMeal || r.kind === 'dm') && Number(r.member_count) > 0
     ? '<span class="chat-row-count">' + Number(r.member_count) + '명</span>' : '';
+  const mealBadge = isMeal ? '<span class="chat-meal-badge">오늘 자정 종료</span>' : '';
   const ref = (r.kind === 'post' || r.kind === 'event_board') && r.ref_title
     ? '<span class="chat-row-ref"><span>' + esc(r.ref_title) + '</span></span>' : '';
   return '<button class="chat-room-row chat-inbox-row' + (isHouse ? ' chat-house-row' : '') + '" type="button" data-action="open-chat-room" data-id="' + esc(r.id) + '">' +
     '<span class="' + avatarCls + '"' + avatarStyle + '>' + avatarTxt + '</span>' +
     '<span class="chat-row-main">' +
       '<span class="chat-row-top"><strong>' + esc(title) + '</strong><time>' + esc(fmtChatListTime(r.last_message_at || r.created_at)) + '</time></span>' +
-      '<span class="chat-row-tags"><span class="chat-src chat-src-' + src.key + '">' + esc(src.label) + '</span>' + countTxt + ref + '</span>' +
+      '<span class="chat-row-tags"><span class="chat-src chat-src-' + src.key + '">' + esc(src.label) + '</span>' + countTxt + mealBadge + ref + '</span>' +
       '<span class="chat-row-last">' + esc(r.last_message_text || '아직 메시지가 없어요.') + '</span>' +
     '</span>' +
     (unread > 0 ? '<i class="chat-unread">' + (unread > 99 ? '99+' : unread) + '</i>' : '') +
@@ -6234,6 +6548,7 @@ function chatRoomPageHtml() {
   const kind = room ? room.kind : '';
   const isHouse = kind === 'house';
   const isGroup = kind === 'group';
+  const isMeal = kind === 'meal';
   const isDesk = kind === 'exec_inquiry';
   const src = room ? chatSourceOf(room.kind) : CHAT_SOURCE.post;
   const title = room ? chatRoomTitle(room) : '채팅';
@@ -6245,6 +6560,7 @@ function chatRoomPageHtml() {
   let notice = '메시지를 불러오는 중…';
   if (room) {
     if (isHouse) notice = (room.house || 'HOUSE') + ' 공식 단톡방이에요. ' + (room.house || 'HOUSE') + ' 학회원만 볼 수 있고, 회장단은 3개 HOUSE 방 모두에 공지를 남길 수 있어요. 전화번호·학번은 서로에게 보이지 않아요.';
+    else if (isMeal) notice = '오늘 자정(23:59)에 사라지는 밥약 채팅방이에요 · ' + (room.cafeteria_name || '') + ' ' + (room.meal_slot || '') + ' · 참여 ' + (Number(room.member_count) || 0) + '명. 오늘 안에 만날 사람끼리 이야기해요. 전화번호·학번은 서로에게 보이지 않아요.';
     else if (isGroup) notice = '“' + title + '” 그룹 채팅이에요 · 참여자 ' + (Number(room.member_count) || 0) + '명. 방 제목을 누르면 참여자 목록과 초대·나가기가 있어요.';
     else if (isDesk) notice = 'HIDRA 임원진에게 보내는 1:1 문의 채팅이에요. 임원진이 확인 후 답장해요. 전화번호·학번은 서로에게 보이지 않아요.';
     else if (room.ref_title) notice = '“' + room.ref_title + '” 글에서 연결된 1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.';
@@ -6417,6 +6733,8 @@ function friendlyChatError(err) {
   if (low.indexOf('house_room_locked') >= 0) return 'HOUSE 공식 방은 나갈 수 없어요.';
   if (low.indexOf('cannot_leave_room') >= 0) return '이 채팅방은 나갈 수 없어요.';
   if (low.indexOf('not_group_room') >= 0) return '그룹 채팅방에서만 멤버를 초대할 수 있어요.';
+  if (low.indexOf('meal_room_expired') >= 0) return '오늘 밥약 채팅방은 자정에 사라졌어요. 오늘의 밥약 방을 다시 열어 보세요.';
+  if (low.indexOf('invalid_cafeteria') >= 0 || low.indexOf('invalid_meal_slot') >= 0) return '밥약 방 정보가 올바르지 않아요.';
   if (low.indexOf('forbidden') >= 0) return '이 채팅방에 접근할 수 없어요.';
   return friendlyError(err);
 }
@@ -6605,6 +6923,9 @@ function chatInfoBodyHtml() {
       '<button class="btn btn-soft btn-block" type="button" data-action="chat-invite">' + ICON.plus + '<span>멤버 추가 초대</span></button>' +
       '<button class="btn btn-danger-ghost btn-block" type="button" data-action="chat-leave">방 나가기</button>' +
     '</div>';
+  } else if (room.kind === 'meal') {
+    foot = '<p class="chat-info-note">' + ICON.lock + '<span>밥약 방은 오늘 자정에 자동으로 사라져요. 오늘 안에 안 만나면 나가도 돼요.</span></p>' +
+      '<div class="chat-info-actions"><button class="btn btn-danger-ghost btn-block" type="button" data-action="chat-leave">방 나가기</button></div>';
   }
   return '<div class="chat-info-list">' + rows + '</div>' + foot;
 }
@@ -6654,11 +6975,12 @@ async function refreshChatRoomMeta() {
 async function chatLeaveRoomFlow() {
   const cr = state.chatRoom;
   const room = cr && cr.room;
-  if (!room || room.kind !== 'group') return;
+  if (!room || (room.kind !== 'group' && room.kind !== 'meal')) return;
   try {
     await state.store.leaveChatRoom(room.id);
     closeSheet();
-    toast('그룹 채팅에서 나왔어요.', 'success');
+    toast(room.kind === 'meal' ? '밥약 채팅방에서 나왔어요.' : '그룹 채팅에서 나왔어요.', 'success');
+    loadMealCounts();
     leaveChatRoom();
   } catch (e) {
     toast('방을 나가지 못했어요: ' + friendlyChatError(e), 'error');
@@ -7144,6 +7466,9 @@ function runPending(pending) {
   else if (pending.type === 'exec-chat') openExecChat();
   else if (pending.type === 'event-join') handleEventJoin(pending.eventId);
   else if (pending.type === 'opp-bookmark') toggleOppBookmark(pending.oppId);
+  else if (pending.type === 'discord-join') discordJoinFlow();
+  else if (pending.type === 'meal-chat') mealChatFlow(pending.caf, pending.slot);
+  else if (pending.type === 'study-link') openDiscordLinkSheet();
 }
 
 /* ---------- 알림 시트 ---------- */
@@ -7379,6 +7704,78 @@ function openPostFormSheet(prefill) {
 
 /* ---------- 프로필 · 학회원증 정보 시트 (v2.0 — 이름·학번·전화번호·기수는 명부 연동 읽기 전용) ---------- */
 
+/* v2.3.6 — 디스코드 공부방 입장 (로그인 필수 · 초대 링크는 서버 RPC get_discord_invite_url 로만) */
+async function discordJoinFlow() {
+  if (!state.member) {
+    requireMember('디스코드 공부방 입장은 학회원 로그인 후 가능해요.', { type: 'discord-join' });
+    return;
+  }
+  try {
+    const res = await state.store.getDiscordInviteUrl();
+    if (res && res.demo) {
+      toast('데모 샌드박스에서는 실제 디스코드 초대 링크를 열지 않아요. (실서버는 학회원 로그인 후 열림)', 'info');
+      return;
+    }
+    const url = String((res && res.invite_url) || '');
+    if (/^https:\/\/(discord\.gg|discord\.com\/invite)\//i.test(url)) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    toast('아직 Discord 공부방 초대 링크가 설정되지 않았어요. 임원진에게 문의해 주세요.', 'error');
+  } catch (e) {
+    const low = String((e && e.message) || e).toLowerCase();
+    if (low.indexOf('invalid_session') >= 0) {
+      requireMember('디스코드 공부방 입장은 학회원 로그인 후 가능해요.', { type: 'discord-join' });
+      return;
+    }
+    toast('초대 링크를 불러오지 못했어요: ' + friendlyError(e), 'error');
+  }
+}
+
+/* v2.3.6 — 내 디스코드 닉네임 연결 시트 (이달의 디공왕 순위표 이름 매칭) */
+function openDiscordLinkSheet() {
+  if (!state.member) { requireMember('디스코드 닉네임 연결은 로그인 후 가능해요.', { type: 'study-link' }); return; }
+  const nick = studyMyNickname();
+  openSheet({
+    eyebrow: 'DISCORD STUDY',
+    title: '내 디스코드 닉네임 연결',
+    bodyHtml: '' +
+      '<p class="form-hint" style="margin-top:6px">디스코드 공부방에서 쓰는 <b>표시 이름</b>을 적어 주세요. 같으면 순위표에 <b>{YY}학번 이름 · HOUSE</b>로 보여요. (대소문자 무시)</p>' +
+      '<form data-form="discord-link">' +
+        '<label class="field"><span>디스코드 닉네임</span><input name="discord_username" maxlength="40" autocomplete="off" placeholder="예: gildong" value="' + esc(nick) + '"></label>' +
+        '<p class="form-hint">비워서 저장하면 연결을 해제해요.</p>' +
+        '<p class="form-error" data-error></p>' +
+        '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">저장하기</button></div>' +
+      '</form>',
+  });
+}
+async function handleDiscordLinkSubmit(form) {
+  if (!state.member) { showFormError(form, '로그인 후 연결할 수 있어요.'); return; }
+  const fd = new FormData(form);
+  const value = str(fd.get('discord_username'));
+  const btn = form.querySelector('button[type="submit"]');
+  setBusy(btn, true, '저장 중…');
+  try {
+    const res = await state.store.setMyDiscordUsername(value);
+    const saved = String((res && res.discord_username) || '');
+    if (state.memberObj) state.memberObj.discord_username = saved;
+    closeSheet();
+    patchStudyKingDom();
+    loadStudyBoard();
+    toast(saved ? '디스코드 닉네임을 연결했어요: ' + saved : '디스코드 닉네임 연결을 해제했어요.', 'success');
+  } catch (e) {
+    setBusy(btn, false);
+    showFormError(form, friendlyDiscordError(e));
+  }
+}
+function friendlyDiscordError(err) {
+  const low = String((err && err.message) ? err.message : (err || '')).toLowerCase();
+  if (low.indexOf('username_too_long') >= 0) return '닉네임은 40자까지 쓸 수 있어요.';
+  if (low.indexOf('invalid_username') >= 0) return '닉네임에 쓸 수 없는 문자가 있어요.';
+  if (low.indexOf('invalid_session') >= 0) return '로그인이 만료됐어요. 다시 로그인해 주세요.';
+  return friendlyError(err);
+}
+
 function openProfileSheet() {
   const p = state.profile;
   const m = (state.member && state.memberObj) ? state.memberObj : null;
@@ -7406,6 +7803,7 @@ function openProfileSheet() {
         '<div class="field"><span>관심분야</span><div class="chip-wrap">' + ROLES.map(function (r) {
           return '<label class="chip-check"><input type="checkbox" name="interests" value="' + esc(r) + '"' + (p.interests.indexOf(r) >= 0 ? ' checked' : '') + '><span>' + esc(r) + '</span></label>';
         }).join('') + '</div></div>' +
+        '<label class="field"><span>디스코드 닉네임 <em>(이달의 디공왕 순위표 연결 · 선택)</em></span><input name="discord_username" maxlength="40" autocomplete="off" placeholder="디스코드 공부방에서 쓰는 표시 이름" value="' + esc(m ? (m.discord_username || '') : '') + '"' + (m ? '' : ' disabled') + '></label>' +
         '<label class="switch-row"><input type="checkbox" name="show_phone"' + (p.show_phone ? ' checked' : '') + '><span class="switch-ui" aria-hidden="true"></span>' +
           '<span>전화번호 공개 허용<small>기본 OFF. 켜면 조원 모집·지원 시 로그인한 학회원에게 내 전화번호가 보여요.</small></span></label>' +
         '<p class="form-error" data-error></p>' +
@@ -7727,8 +8125,17 @@ async function handleProfileSubmit(form) {
         if (m.student_id) p.student_id = m.student_id;
         saveProfile();
       }
+      /* v2.3.6 — 디스코드 닉네임도 함께 저장 (바뀐 경우에만 RPC) */
+      const newNick = str(fd.get('discord_username')).slice(0, 40);
+      const oldNick = String((state.memberObj && state.memberObj.discord_username) || '').trim();
+      if (newNick !== oldNick) {
+        const res = await state.store.setMyDiscordUsername(newNick);
+        const saved = String((res && res.discord_username) || '');
+        if (state.memberObj) state.memberObj.discord_username = saved;
+        loadStudyBoard();
+      }
     } catch (e) {
-      toast('계정 정보를 저장하지 못했어요: ' + friendlyError(e), 'error');
+      toast('계정 정보를 저장하지 못했어요: ' + friendlyDiscordError(e), 'error');
     }
   }
   closeSheet();
@@ -7854,20 +8261,26 @@ async function handleAction(action, el) {
     state.club.seg = k;
     state.sport.sport = '전체';
     render();
+    if (k === '줌공') loadStudyBoard();
     return;
   }
   if (action === 'sport-filter') { state.sport.sport = el.dataset.sport || '전체'; render(); return; }
   if (action === 'zoom-checkin') { requireMember('공부방 참여 표시는 로그인 후 가능해요.', { type: 'zoom-checkin' }); return; }
-  if (action === 'discord-join') {
-    const live = state.discordLive || {};
-    const url = String(live.invite_url || '');
-    const targetUrl = /^https?:\/\//i.test(url) ? url : DISCORD_INVITE_URL;
-    if (/^https?:\/\//i.test(targetUrl)) { window.open(targetUrl, '_blank', 'noopener,noreferrer'); return; }
-    const anyLink = (state.data.sportMeetups || []).filter(function (m) { return meetupClub(m) === '줌공' && m.zoom_link; })[0];
-    if (anyLink && /^https?:\/\//i.test(String(anyLink.zoom_link))) { window.open(String(anyLink.zoom_link), '_blank', 'noopener,noreferrer'); return; }
-    toast('아직 Discord 공부방 초대 링크가 설정되지 않았어요. 임원진에게 문의해 주세요.', 'error');
+  if (action === 'discord-join') { await discordJoinFlow(); return; }
+  if (action === 'meal-chat') { await mealChatFlow(el.dataset.caf || '', el.dataset.slot || ''); return; }
+  if (action === 'study-period') {
+    const p = el.dataset.period === 'week' || el.dataset.period === 'semester' ? el.dataset.period : 'month';
+    if (state.study.period !== p) {
+      state.study.period = p;
+      state.study.data = null;
+      state.study.error = false;
+      state.study.loading = true;
+      patchStudyKingDom();
+      loadStudyBoard();
+    }
     return;
   }
+  if (action === 'study-link') { requireMember('디스코드 닉네임 연결은 로그인 후 가능해요.', { type: 'study-link' }); return; }
   if (action === 'close-intro' || action === 'close-subview') {
     state.subview = null;
     try { history.replaceState(null, '', '#' + state.tab); } catch (e) { /* ignore */ }
@@ -7904,7 +8317,7 @@ async function handleAction(action, el) {
   if (action === 'opp-to-team') { openOppToTeam(id); return; }
   /* v2.3.5 — 🔖 저장(북마크) 토글: 낙관적 업데이트 → RPC 확정(실패 시 롤백 + 토스트) */
   if (action === 'opp-bookmark') { await toggleOppBookmark(id); return; }
-  if (action === 'toggle-cafe') { state.caf.open = !state.caf.open; patchCampusDom(); return; }
+  if (action === 'toggle-cafe') { state.caf.open = !state.caf.open; patchCampusDom(); loadMealCounts(); return; }
   if (action === 'retry-campus') {
     campusFeedPromise = null;
     state.opp.ready = false; state.caf.ready = false;
@@ -8088,7 +8501,7 @@ async function handleAction(action, el) {
   if (action === 'delete-post') { await deletePostFlow(id); return; }
   if (action === 'cancel-application') { await cancelApplicationFlow(id); return; }
 
-  /* 행사판 */
+  /* 히드라 행사판 */
   if (action === 'ev-seg') { state.events.seg = el.dataset.seg; render(); return; }
   if (action === 'event-cat') { state.events.cat = el.dataset.cat || '전체'; render(); return; }
   if (action === 'toggle-rsvp') { requireMember('참여 관심 표시는 로그인 후 가능해요.', { type: 'rsvp', eventId: id }); return; }
@@ -8820,6 +9233,7 @@ function bindEvents() {
     else if (kind === 'post') handlePostSubmit(form);
     else if (kind === 'apply') handleApplySubmit(form);
     else if (kind === 'profile') handleProfileSubmit(form);
+    else if (kind === 'discord-link') handleDiscordLinkSubmit(form);
     else if (kind === 'inquiry') handleInquirySubmit(form);
     else if (kind === 'anon') handleAnonSubmit(form);
     else if (kind === 'anon-comment') handleAnonCommentSubmit(form);
@@ -9017,6 +9431,8 @@ async function boot() {
   registerServiceWorker();
   /* v2.3.3 — 정적 JSON(대회·대외활동 피드 · 오늘의 학식) 백그라운드 로드 (실패해도 앱은 정상) */
   loadCampusFeed().catch(function () {});
+  /* v2.3.6 — 이달의 디공왕 순위표 백그라운드 로드 */
+  loadStudyBoard();
 }
 
 boot();

@@ -1,5 +1,5 @@
 /* ============================================================
-   HIDRA Hub · demo-seed.js  (v2.3.1 — 데모 샌드박스 전용)
+   HIDRA Hub · demo-seed.js  (v2.3.6 — 데모 샌드박스 전용 · 같이먹어요·이달의 디공왕 예시 추가)
    ------------------------------------------------------------
    · demo.html 또는 ?demo=1 로 들어왔을 때만 호출됩니다.
      (CONFIG.DEMO_SANDBOX === true · localStorage 접두사 hidra_hub_demo_sandbox_v1)
@@ -50,6 +50,56 @@ export const DEMO_CHAT_MEMBERS = [
 
 export const DEMO_SANDBOX_EVENT_SCHEDULED_ID = 'demo-sb-ev-scheduled';
 export const DEMO_SANDBOX_EVENT_NOW_ID = 'demo-sb-ev-now';
+
+/* v2.3.6 — 이달의 디공왕 데모 순위표 (주 · 달 · 학기 각 10명 · ALPHA·DELTA·SIGMA 골고루)
+   linked: true → `{YY}학번 이름 · HOUSE` / linked: false → 디스코드 닉네임만 (실서버와 같은 형식) */
+export const DEMO_STUDY_BOARDS = {
+  week: {
+    label: '2026.12.28 ~ 01.03',
+    rows: [
+      { rank: 1, discord_name: 'minjun_kim', linked: true, label: '24학번 김민준 · ALPHA', house: 'ALPHA', total_seconds: 67200 },
+      { rank: 2, discord_name: 'seoyeon_lee', linked: true, label: '25학번 이서연 · DELTA', house: 'DELTA', total_seconds: 51900 },
+      { rank: 3, discord_name: 'dohyun_park', linked: true, label: '26학번 박도현 · SIGMA', house: 'SIGMA', total_seconds: 46200 },
+      { rank: 4, discord_name: '정하람', linked: true, label: '25학번 정하람(예시) · SIGMA', house: 'SIGMA', total_seconds: 40500 },
+      { rank: 5, discord_name: '서지우', linked: true, label: '26학번 서지우(예시) · ALPHA', house: 'ALPHA', total_seconds: 34800 },
+      { rank: 6, discord_name: 'yujin_choi', linked: true, label: '24학번 최유진 · ALPHA', house: 'ALPHA', total_seconds: 29100 },
+      { rank: 7, discord_name: '회로장인', linked: false, label: null, house: '', total_seconds: 24600 },
+      { rank: 8, discord_name: '문하준', linked: true, label: '26학번 문하준(예시) · DELTA', house: 'DELTA', total_seconds: 22200 },
+      { rank: 9, discord_name: 'verilog99', linked: false, label: null, house: '', total_seconds: 19200 },
+      { rank: 10, discord_name: '한예린', linked: true, label: '26학번 한예린(예시) · ALPHA', house: 'ALPHA', total_seconds: 14700 },
+    ],
+  },
+  month: {
+    label: '2026.12',
+    rows: [
+      { rank: 1, discord_name: 'minjun_kim', linked: true, label: '24학번 김민준 · ALPHA', house: 'ALPHA', total_seconds: 259800 },
+      { rank: 2, discord_name: 'seoyeon_lee', linked: true, label: '25학번 이서연 · DELTA', house: 'DELTA', total_seconds: 204000 },
+      { rank: 3, discord_name: 'dohyun_park', linked: true, label: '26학번 박도현 · SIGMA', house: 'SIGMA', total_seconds: 177900 },
+      { rank: 4, discord_name: '정하람', linked: true, label: '25학번 정하람(예시) · SIGMA', house: 'SIGMA', total_seconds: 155700 },
+      { rank: 5, discord_name: '서지우', linked: true, label: '26학번 서지우(예시) · ALPHA', house: 'ALPHA', total_seconds: 132600 },
+      { rank: 6, discord_name: 'yujin_choi', linked: true, label: '24학번 최유진 · ALPHA', house: 'ALPHA', total_seconds: 112800 },
+      { rank: 7, discord_name: '회로장인', linked: false, label: null, house: '', total_seconds: 97500 },
+      { rank: 8, discord_name: '문하준', linked: true, label: '26학번 문하준(예시) · DELTA', house: 'DELTA', total_seconds: 81600 },
+      { rank: 9, discord_name: 'verilog99', linked: false, label: null, house: '', total_seconds: 68100 },
+      { rank: 10, discord_name: '한예린', linked: true, label: '26학번 한예린(예시) · ALPHA', house: 'ALPHA', total_seconds: 55800 },
+    ],
+  },
+  semester: {
+    label: '2026-2학기',
+    rows: [
+      { rank: 1, discord_name: 'minjun_kim', linked: true, label: '24학번 김민준 · ALPHA', house: 'ALPHA', total_seconds: 1125600 },
+      { rank: 2, discord_name: 'seoyeon_lee', linked: true, label: '25학번 이서연 · DELTA', house: 'DELTA', total_seconds: 893700 },
+      { rank: 3, discord_name: 'dohyun_park', linked: true, label: '26학번 박도현 · SIGMA', house: 'SIGMA', total_seconds: 777000 },
+      { rank: 4, discord_name: '정하람', linked: true, label: '25학번 정하람(예시) · SIGMA', house: 'SIGMA', total_seconds: 684300 },
+      { rank: 5, discord_name: '서지우', linked: true, label: '26학번 서지우(예시) · ALPHA', house: 'ALPHA', total_seconds: 585000 },
+      { rank: 6, discord_name: 'yujin_choi', linked: true, label: '24학번 최유진 · ALPHA', house: 'ALPHA', total_seconds: 499500 },
+      { rank: 7, discord_name: '회로장인', linked: false, label: null, house: '', total_seconds: 436200 },
+      { rank: 8, discord_name: '문하준', linked: true, label: '26학번 문하준(예시) · DELTA', house: 'DELTA', total_seconds: 375900 },
+      { rank: 9, discord_name: 'verilog99', linked: false, label: null, house: '', total_seconds: 319200 },
+      { rank: 10, discord_name: '한예린', linked: true, label: '26학번 한예린(예시) · ALPHA', house: 'ALPHA', total_seconds: 260100 },
+    ],
+  },
+};
 
 /**
  * 데모 샌드박스 시드 (멱등 — 이미 있는 항목은 유지, 없으면 추가)
@@ -172,8 +222,22 @@ export async function seedDemoSandbox(ctx) {
     author_name: '박지훈(예시)', author_year: '25학번', author_member_id: 'demo-member-0003',
     status: 'open', is_sample: false, created_at: iso(now - 9 * HOUR),
   };
+  const eb3 = {
+    id: 'demo-sb-eb-3', tag: '자유·나눔',
+    title: '[데모] 안 쓰는 전공서 책 나눔해요 (전자기학·회로이론)',
+    body: '데모 샌드박스 예시 글입니다. 작년에 쓰던 전자기학·회로이론 전공서를 필요한 학회원에게 나눔해요. 과방 B107에서 가져가실 분 계시면 댓글 대신 1:1 채팅 주세요!',
+    author_name: '강민서(예시)', author_year: '26학번', author_member_id: 'demo-chat-m-08',
+    status: 'open', is_sample: false, created_at: iso(now - 13 * HOUR),
+  };
+  const eb4 = {
+    id: 'demo-sb-eb-4', tag: '족보·자료',
+    title: '[데모] 26-2 신호및시스템 기출 풀이 같이 해요',
+    body: '데모 샌드박스 예시 글입니다. 기말 기출 풀이를 같이 정리할 사람을 찾아요. 주 1회 과방 B107에 모여서 한 회차씩 풀이를 공유해요.',
+    author_name: '한예린(예시)', author_year: '26학번', author_member_id: 'demo-chat-m-02',
+    status: 'open', is_sample: false, created_at: iso(now - 27 * HOUR),
+  };
   let ebChanged = false;
-  [eb1, eb2].forEach(function (p) {
+  [eb1, eb2, eb3, eb4].forEach(function (p) {
     if (!ebPosts.some(function (x) { return x && x.id === p.id; })) { ebPosts.unshift(p); ebChanged = true; }
   });
   if (ebChanged) lsSet(LS.eventBoardPosts, ebPosts);
@@ -208,7 +272,7 @@ export async function seedDemoSandbox(ctx) {
     rooms.push({
       id: 'demo-sb-room-exec', kind: 'exec_inquiry', ref_id: null, ref_title: '임원진 문의',
       member_a_id: GUEST_ID, member_b_id: null,
-      last_message_text: '안녕하세요! 신환회 참가 신청은 행사판에서 정시에 열려요 :)',
+      last_message_text: '안녕하세요! 신환회 참가 신청은 히드라 행사판에서 정시에 열려요 :)',
       last_message_at: iso(now - 55 * MIN), created_at: iso(now - 1 * HOUR),
     }); roomsChanged = true;
   }
@@ -255,6 +319,52 @@ export async function seedDemoSandbox(ctx) {
       rmChanged = true;
     }
   });
+  if (!hasRoom('demo-sb-room-dm2')) {
+    rooms.push({
+      id: 'demo-sb-room-dm2', kind: 'dm', house: null, title: '', ref_id: null, ref_title: '',
+      created_by: GUEST_ID, member_a_id: GUEST_ID, member_b_id: 'demo-chat-m-05',
+      last_message_text: '그럼 내일 2시에 과방에서 봬요!',
+      last_message_at: iso(now - 2 * HOUR), created_at: iso(now - 2 * DAY),
+    });
+    roomsChanged = true;
+  }
+
+  /* ---------- 3-c) v2.3.6 같이먹어요! — 하루 소멸 밥약 채팅방 4개 ----------
+     교직원식당 점심 3명 · 학생식당 점심 5명 · 창의인재원식당 저녁 2명 · 창업보육센터 점심 2명
+     · 오늘(KST) 자정에 사라지는 방 · 날짜가 지나면 데모가 오늘 날짜로 다시 갱신 */
+  const p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+  const kstNow = new Date(now + 9 * HOUR);
+  const mealToday = kstNow.getUTCFullYear() + '-' + p2(kstNow.getUTCMonth() + 1) + '-' + p2(kstNow.getUTCDate());
+  const mealExpiresIso = new Date(Date.UTC(kstNow.getUTCFullYear(), kstNow.getUTCMonth(), kstNow.getUTCDate() + 1) - 9 * HOUR).toISOString();
+  const MEAL_SEED = [
+    { id: 'demo-sb-meal-staff-lunch', caf: '교직원식당', slot: '점심', members: ['demo-chat-m-01', 'demo-chat-m-05', 'demo-chat-m-08'], last: '오늘 묵은지닭살볶음 먹을 사람~', lastAt: iso(now - 18 * MIN) },
+    { id: 'demo-sb-meal-student-lunch', caf: '학생식당', slot: '점심', members: ['demo-chat-m-01', 'demo-chat-m-02', 'demo-chat-m-03', 'demo-chat-m-05', 'demo-chat-m-08'], last: '12시 학생식당 앞에서 만나요!', lastAt: iso(now - 4 * MIN) },
+    { id: 'demo-sb-meal-dorm-dinner', caf: '창의인재원식당', slot: '저녁', members: ['demo-chat-m-08', 'demo-chat-m-09'], last: '17:20에 창의인재원 식당에서 봬요!', lastAt: iso(now - 35 * MIN) },
+    { id: 'demo-sb-meal-startup-lunch', caf: '창업보육센터', slot: '점심', members: ['demo-chat-m-05', 'demo-chat-m-06'], last: '매생이 떡국 먹을 사람?', lastAt: iso(now - 50 * MIN) },
+  ];
+  MEAL_SEED.forEach(function (s2) {
+    const title = s2.caf + ' ' + s2.slot + ' 같이먹어요';
+    let room = rooms.filter(function (r) { return r && r.id === s2.id; })[0] || null;
+    if (!room) {
+      room = {
+        id: s2.id, kind: 'meal', house: null, title: title, ref_id: null, ref_title: title,
+        created_by: null, member_a_id: null, member_b_id: null,
+        meal_date: mealToday, cafeteria_name: s2.caf, meal_slot: s2.slot, expires_at: mealExpiresIso,
+        last_message_text: s2.last, last_message_at: s2.lastAt, created_at: iso(now - 2 * HOUR),
+      };
+      rooms.push(room); roomsChanged = true;
+    } else if (room.meal_date !== mealToday || !room.expires_at || new Date(room.expires_at).getTime() <= now) {
+      /* 날짜가 지났으면 데모가 오늘 날짜·오늘 자정 만료로 다시 열어 줌 */
+      room.meal_date = mealToday; room.expires_at = mealExpiresIso; room.last_message_at = s2.lastAt;
+      roomsChanged = true;
+    }
+    s2.members.forEach(function (mid) {
+      if (!hasRM(s2.id, mid)) {
+        roomMembers.push({ room_id: s2.id, member_id: mid, joined_at: iso(now - 90 * MIN) });
+        rmChanged = true;
+      }
+    });
+  });
 
   const seedMsgs = [
     { id: 'demo-sb-msg-1', room_id: 'demo-sb-room-post', sender_id: 'demo-member-0001', sender_is_exec_desk: false, sender_label: '25학번 김도윤(예시)', body: '안녕하세요! 데모 모집글 보고 연락드려요 :)', created_at: iso(now - 25 * MIN) },
@@ -262,7 +372,7 @@ export async function seedDemoSandbox(ctx) {
     { id: 'demo-sb-msg-3', room_id: 'demo-sb-room-event', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '27학번 게스트', body: '부스 준비 같이 하실 분 찾고 있어요!', created_at: iso(now - 23 * HOUR) },
     { id: 'demo-sb-msg-4', room_id: 'demo-sb-room-event', sender_id: 'demo-member-0003', sender_is_exec_desk: false, sender_label: '25학번 박지훈(예시)', body: '좋아요! 그럼 자료 정리해서 올려둘게요 :)', created_at: iso(now - 22 * HOUR) },
     { id: 'demo-sb-msg-5', room_id: 'demo-sb-room-exec', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '27학번 게스트', body: '안녕하세요! 27-1 신환회 참가 관련해서 여쭤보고 싶어요.', created_at: iso(now - 1 * HOUR) },
-    { id: 'demo-sb-msg-6', room_id: 'demo-sb-room-exec', sender_id: 'demo-sb-owner', sender_is_exec_desk: true, sender_label: 'HIDRA 임원진', body: '안녕하세요! 신환회 참가 신청은 행사판에서 정시에 열려요 :)', created_at: iso(now - 55 * MIN) },
+    { id: 'demo-sb-msg-6', room_id: 'demo-sb-room-exec', sender_id: 'demo-sb-owner', sender_is_exec_desk: true, sender_label: 'HIDRA 임원진', body: '안녕하세요! 신환회 참가 신청은 히드라 행사판에서 정시에 열려요 :)', created_at: iso(now - 55 * MIN) },
     /* v2.3.2 HOUSE 공식 단톡방 3개 */
     { id: 'demo-sb-msg-ha1', room_id: 'demo-sb-room-house-alpha', sender_id: 'demo-chat-m-01', sender_is_exec_desk: false, sender_label: '26학번 서지우(예시)', body: 'ALPHA 공식 단톡방 열렸어요! 반갑습니다 :)', created_at: iso(now - 3 * HOUR) },
     { id: 'demo-sb-msg-ha2', room_id: 'demo-sb-room-house-alpha', sender_id: 'demo-chat-m-02', sender_is_exec_desk: false, sender_label: '26학번 한예린(예시)', body: '이번 주 금요일 7시 ALPHA 모임 있어요! 다들 시간 되죠?', created_at: iso(now - 40 * MIN) },
@@ -277,6 +387,18 @@ export async function seedDemoSandbox(ctx) {
     /* v2.3.2 시드 1:1 DM 1개 */
     { id: 'demo-sb-msg-d1', room_id: 'demo-sb-room-dm', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '27학번 게스트', body: '안녕하세요! 1:1 DM 테스트예요', created_at: iso(now - 30 * MIN) },
     { id: 'demo-sb-msg-d2', room_id: 'demo-sb-room-dm', sender_id: 'demo-chat-m-01', sender_is_exec_desk: false, sender_label: '26학번 서지우(예시)', body: '네! 자료 정리되면 여기로 보내 드릴게요', created_at: iso(now - 12 * MIN) },
+    /* v2.3.6 1:1 DM 1개 더 */
+    { id: 'demo-sb-msg-d3', room_id: 'demo-sb-room-dm2', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '27학번 게스트', body: '작년 전자기학 족보 있으신 분 계세요?', created_at: iso(now - 3 * HOUR) },
+    { id: 'demo-sb-msg-d4', room_id: 'demo-sb-room-dm2', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '26학번 문하준(예시)', body: '그럼 내일 2시에 과방에서 봬요!', created_at: iso(now - 2 * HOUR) },
+    /* v2.3.6 같이먹어요! 밥약 채팅방 4개 메시지 */
+    { id: 'demo-sb-meal-msg-1', room_id: 'demo-sb-meal-student-lunch', sender_id: 'demo-chat-m-01', sender_is_exec_desk: false, sender_label: '26학번 서지우(예시)', body: '12시 학생식당 앞에서 만나요!', created_at: iso(now - 22 * MIN) },
+    { id: 'demo-sb-meal-msg-2', room_id: 'demo-sb-meal-student-lunch', sender_id: 'demo-chat-m-02', sender_is_exec_desk: false, sender_label: '26학번 한예린(예시)', body: '저도 갈래요! 11:50에 제3공학관 로비에서 출발해요', created_at: iso(now - 15 * MIN) },
+    { id: 'demo-sb-meal-msg-3', room_id: 'demo-sb-meal-student-lunch', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '26학번 문하준(예시)', body: '등심돈가스 먹고 싶다 ㅋㅋ 자리 잡아 둘게요', created_at: iso(now - 6 * MIN) },
+    { id: 'demo-sb-meal-msg-4', room_id: 'demo-sb-meal-student-lunch', sender_id: 'demo-chat-m-08', sender_is_exec_desk: false, sender_label: '26학번 강민서(예시)', body: '저 4교시 끝나고 바로 갈게요!', created_at: iso(now - 4 * MIN) },
+    { id: 'demo-sb-meal-msg-5', room_id: 'demo-sb-meal-staff-lunch', sender_id: 'demo-chat-m-01', sender_is_exec_desk: false, sender_label: '26학번 서지우(예시)', body: '오늘 묵은지닭살볶음 먹을 사람~', created_at: iso(now - 18 * MIN) },
+    { id: 'demo-sb-meal-msg-6', room_id: 'demo-sb-meal-staff-lunch', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '26학번 문하준(예시)', body: '부대찌개 파인데 둘 중 뭐 먹을까요', created_at: iso(now - 12 * MIN) },
+    { id: 'demo-sb-meal-msg-7', room_id: 'demo-sb-meal-dorm-dinner', sender_id: 'demo-chat-m-08', sender_is_exec_desk: false, sender_label: '26학번 강민서(예시)', body: '17:20에 창의인재원 식당에서 봬요!', created_at: iso(now - 35 * MIN) },
+    { id: 'demo-sb-meal-msg-8', room_id: 'demo-sb-meal-startup-lunch', sender_id: 'demo-chat-m-05', sender_is_exec_desk: false, sender_label: '26학번 문하준(예시)', body: '매생이 떡국 먹을 사람?', created_at: iso(now - 50 * MIN) },
   ];
   seedMsgs.forEach(function (m) { if (!hasMsg(m.id)) { msgs.push(m); msgsChanged = true; } });
   const seedReads = [
@@ -332,6 +454,31 @@ export async function seedDemoSandbox(ctx) {
     });
     evChanged = true;
   }
+  /* v2.3.6 행사 일정 예시 2개 더 (학술 · 친목) */
+  if (!events.some(function (e) { return e && e.id === 'demo-sb-ev-study'; })) {
+    events.push({
+      id: 'demo-sb-ev-study',
+      title: '[데모] 27-1 스터디 시작 · 학술제 설명회',
+      category: '학술', status: '예정', status_note: null,
+      starts_on: '2027-03-23', date_precision: 'day', date_label: '2027.03.23',
+      event_time: '18:30', location: '제3공학관 304호',
+      description: '스터디 팀 구성과 학술제 일정을 안내해요. (데모 샌드박스)',
+      sort_order: 92, join_mode: 'off', join_open_at: null, join_enabled: false, join_url: null,
+    });
+    evChanged = true;
+  }
+  if (!events.some(function (e) { return e && e.id === 'demo-sb-ev-mt'; })) {
+    events.push({
+      id: 'demo-sb-ev-mt',
+      title: '[데모] 27-1 봄 MT',
+      category: '친목', status: '준비중', status_note: '장소 조정중',
+      starts_on: '2027-05-15', date_precision: 'day', date_label: '2027.05.15',
+      event_time: '10:00', location: '가평 펜션 (데모)',
+      description: '봄 MT 데모 일정이에요. 세부 장소는 조정 중입니다.',
+      sort_order: 93, join_mode: 'off', join_open_at: null, join_enabled: false, join_url: null,
+    });
+    evChanged = true;
+  }
   if (evChanged) lsSet(LS.events, events);
 
   /* ---------- 5) v2.3.3 — 알림 분리 검수용 시드 (모집·지원 알림 1건 + 채팅 알림 1건) ----------
@@ -374,7 +521,10 @@ export async function seedDemoSandbox(ctx) {
      (opportunities.json 의 실제 id 를 그대로 매핑 · 멱등 — 이미 있으면 유지)
 ============================================================ */
 export const DEMO_OPP_BOOKMARKS_KEY = 'hidra_hub_demo_opp_bookmarks_v1';
-export const DEMO_OPP_BOOKMARK_SEED_COUNTS = [12, 8, 5, 3];
+export const DEMO_OPP_BOOKMARK_SEED_COUNTS = [12, 9, 7, 5, 3];
+/* v2.3.6 — 저장함 탭에 3건 미리 저장해 둠 (로그인한 데모 역할별 mine) */
+export const DEMO_OPP_BOOKMARK_PRESAVED = 3;
+export const DEMO_OPP_BOOKMARK_SEED_IDS = ['demo-sb-meal-student-lunch'];
 
 /**
  * 데모 북마크 상태 읽기/저장 (구조 보정 포함)
@@ -401,7 +551,7 @@ export function demoOppBookmarksWrite(s) {
 export function seedDemoOppBookmarks(items) {
   const list = Array.isArray(items) ? items : [];
   const s = demoOppBookmarksRead();
-  if (s.seeded) return s;
+  if (s.seed_v === 236) return s;
   // 마감된 공고 제외 · 전자·반도체 추천 중 마감 임박순 상위 4건
   const today = (function () { try { return new Date().toISOString().slice(0, 10); } catch (e) { return ''; } })();
   const pool = list.filter(function (it) {
@@ -414,9 +564,15 @@ export function seedDemoOppBookmarks(items) {
   const picks = pool.concat(fallback).slice(0, DEMO_OPP_BOOKMARK_SEED_COUNTS.length);
   picks.forEach(function (it, i) {
     const n = DEMO_OPP_BOOKMARK_SEED_COUNTS[i];
-    s.counts[String(it.id)] = Math.max(Number(s.counts[String(it.id)]) || 0, n);
+    if (n != null) s.counts[String(it.id)] = Math.max(Number(s.counts[String(it.id)]) || 0, n);
+  });
+  /* 저장함 탭에 보여 줄 내 저장 3건 (아직 한 번도 저장하지 않은 데모 역할에만 초기 시드) */
+  const pre = picks.slice(0, DEMO_OPP_BOOKMARK_PRESAVED).map(function (it) { return String(it.id); });
+  ['demo-sb-member', 'demo-sb-exec', 'demo-sb-owner'].forEach(function (rid) {
+    if (!Array.isArray(s.mine[rid])) s.mine[rid] = pre.slice();
   });
   s.seeded = true;
+  s.seed_v = 236;
   demoOppBookmarksWrite(s);
   return s;
 }

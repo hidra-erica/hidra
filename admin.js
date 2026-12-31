@@ -15,10 +15,10 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=235';
-import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=235';
+import { CONFIG } from './config.js?v=236';
+import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=236';
 
-const APP_VERSION = '2.3.5';
+const APP_VERSION = '2.3.6';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -2009,7 +2009,7 @@ function ensureDemoAdminBar() {
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="exec">임원진</button>' +
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="owner">회장단(대표)</button>' +
     '</div>' +
-    '<a class="demo-role-link" href="./demo.html?v=235">일반 앱 ↗</a>';
+    '<a class="demo-role-link" href="./demo.html?v=236">일반 앱 ↗</a>';
   document.body.appendChild(bar);
 }
 function updateDemoAdminBar() {
@@ -3094,7 +3094,7 @@ function openAdminNoticeSheet() {
         ((state.memberObj && (state.memberObj.is_owner || state.memberObj.exec_tier === 'president' || state.memberObj.exec_tier === 'lead'))
           ? '<div style="margin-top:10px;padding:12px;border-radius:14px;background:var(--bg-soft,#F4F7FC);border:1px solid var(--line)">' +
               '<label class="switch-row" style="margin:0"><input type="checkbox" id="notice-also-event" name="also_event"><span class="switch-ui" aria-hidden="true"></span>' +
-                '<span>달력 · 행사판에도 같이 등록<small>켜면 아래 날짜·시간·위치·구글폼으로 일정이 자동 생성돼요.</small></span></label>' +
+                '<span>달력 · 히드라 행사판에도 같이 등록<small>켜면 아래 날짜·시간·위치·구글폼으로 일정이 자동 생성돼요.</small></span></label>' +
               '<div id="notice-event-fields" style="display:none;margin-top:10px">' +
                 '<div class="field-row">' +
                   '<label class="field" style="margin-top:0"><span>날짜</span><input name="ev_starts_on" type="date"></label>' +
@@ -4023,7 +4023,7 @@ async function handleAction(action, el) {
   if (action === 'admin-event-delete') {
     openConfirmSheet({
       eyebrow: 'DELETE EVENT', title: '일정 삭제',
-      message: '일정 <b>' + esc(el.dataset.title || '') + '</b>을(를) 달력과 행사판에서 삭제해요.',
+      message: '일정 <b>' + esc(el.dataset.title || '') + '</b>을(를) 달력과 히드라 행사판에서 삭제해요.',
       confirmLabel: '삭제하기', danger: true, action: 'confirm-event-delete', attrs: { id: id },
     });
     return;
