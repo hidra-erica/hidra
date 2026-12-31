@@ -308,16 +308,24 @@ p, h1, h2, h3, h4 { overflow-wrap: anywhere; }
 .cal-wd.sun { color: var(--red); }
 .cal-wd.sat { color: #1D4ED8; }
 /* 큰 달력 셀: 실제 일정 칩이 보이는 칸 */
-.cal-grid-lg { margin: 0 2px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.cal-grid-lg { position: relative; isolation: isolate; margin: 0 2px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+/* v2.3.3 — HIDRA 달력 워터마크: 공식 로고(assets/logo-blue.png 라이트 · logo-white.png 다크)를 격자 가운데에 은은하게 */
+.cal-grid-lg::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background-image: url('./assets/logo-blue.png');
+  background-repeat: no-repeat; background-position: center; background-size: 62% auto;
+  opacity: 0.065;
+}
+.cal-grid-lg > * { position: relative; z-index: 1; }
 .cal-grid-lg .cal-wd { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); }
 .cal-cell {
   appearance: none; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
-  background: #fff; padding: 4px 3px 4px; min-height: 70px; width: 100%;
+  background: transparent; padding: 4px 3px 4px; min-height: 70px; width: 100%;
   display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left; overflow: hidden;
   transition: background .14s;
 }
-.cal-cell:active { background: #F2F6FF; }
-.cal-cell.other { background: #FAFBFE; }
+.cal-cell:active { background: rgba(30, 79, 163, .08); }
+.cal-cell.other { background: rgba(244, 247, 252, .62); }
 .cal-cell.other .cd { color: #B7C0D4; }
 .cal-cell.sun .cd { color: var(--red); }
 .cal-cell.sat .cd { color: #1D4ED8; }
@@ -326,7 +334,7 @@ p, h1, h2, h3, h4 { overflow-wrap: anywhere; }
   font-size: 11.5px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; align-self: flex-start;
 }
 .cal-cell.today .cd { background: var(--cobalt); color: #fff; font-weight: 800; }
-.cal-cell.selected { background: #EEF3FF; box-shadow: inset 0 0 0 1.5px var(--cobalt); }
+.cal-cell.selected { background: rgba(238, 243, 255, .82); box-shadow: inset 0 0 0 1.5px var(--cobalt); }
 .cal-cell.selected .cd { font-weight: 800; }
 .ce-list { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ce {
@@ -2588,3 +2596,180 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 [data-theme="dark"] .chat-room-head-btn:active { background: #1A2740; }
 [data-theme="dark"] .role-badge { background: #1E4FA3; color: #F3DD96; }
 [data-theme="dark"] .chat-info-main em { color: #8FB8FF; }
+
+
+/* ============================================================
+   v2.3.3 — 에리카 라운지 (대회·대외활동 자동 피드 · 오늘의 에리카 학식)
+   + 조원 찾기 상단 배너 + HIDRA 달력 워터마크(다크)
+============================================================ */
+.lounge-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 20px;
+  padding: 14px 14px 12px; box-shadow: var(--shadow-card);
+}
+.lounge-body + .lounge-body { margin-top: 10px; }
+.lounge-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.lounge-card-ico {
+  flex: none; width: 36px; height: 36px; border-radius: 12px; background: var(--surface-2);
+  display: grid; place-items: center; font-size: 18px; line-height: 1;
+}
+.lounge-card-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.lounge-card-title strong { font-size: 14.5px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); }
+.lounge-card-title small { font-size: 11px; color: var(--ink-3); line-height: 1.4; }
+.lounge-count {
+  flex: none; font-size: 11.5px; font-weight: 800; color: var(--cobalt); background: #EEF3FF;
+  padding: 4px 9px; border-radius: 999px; white-space: nowrap;
+}
+.lounge-more {
+  appearance: none; width: 100%; margin-top: 10px; min-height: 42px; border-radius: 12px; border: 0;
+  background: #EEF3FF; color: #1E48B8; font-size: 13px; font-weight: 800;
+}
+.lounge-more:active { background: #E1EAFF; }
+.lounge-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 4px 2px 6px; font-size: 12px; color: var(--ink-3); line-height: 1.5; }
+.lounge-empty strong { color: var(--ink-2); font-size: 12.5px; }
+.lounge-skel { padding: 4px 0; }
+.skel-line { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--surface-2), var(--line), var(--surface-2)); margin: 8px 0; animation: pulse 1.4s infinite; }
+.skel-line.short { width: 58%; }
+
+/* 오늘의 에리카 학식 */
+.cafe-toggle {
+  flex: none; appearance: none; min-height: 32px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2);
+  font-size: 11.5px; font-weight: 700;
+}
+.cafe-rows { display: flex; flex-direction: column; gap: 8px; }
+.cafe-row {
+  display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 12px;
+  background: var(--surface-2);
+}
+.cafe-name { flex: none; display: flex; flex-direction: column; gap: 1px; min-width: 68px; font-size: 12px; font-weight: 800; color: var(--ink); }
+.cafe-name small { font-size: 10px; font-weight: 600; color: var(--ink-3); }
+.cafe-menu { flex: 1; min-width: 0; font-size: 12px; line-height: 1.45; color: var(--ink-2); word-break: keep-all; }
+.cafe-menu b { font-weight: 800; color: var(--cobalt); margin-right: 3px; }
+.cafe-price { flex: none; font-size: 11.5px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cafe-rest { padding: 8px 10px; border-radius: 12px; background: var(--surface-2); }
+.cafe-rest-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.cafe-rest-head strong { font-size: 12.5px; font-weight: 800; color: var(--ink); }
+.cafe-rest-head small { font-size: 10.5px; color: var(--ink-3); font-weight: 600; }
+.cafe-menu-line { display: flex; align-items: flex-start; gap: 7px; padding: 4px 0; border-top: 1px dashed var(--line); }
+.cafe-menu-line:first-of-type { border-top: 0; }
+.cafe-meal { flex: none; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: #E8EFFF; color: #0038C7; margin-top: 1px; }
+.cafe-food { flex: 1; min-width: 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-2); }
+.cafe-links { display: flex; gap: 8px; margin-top: 10px; }
+.cafe-link {
+  flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; text-align: center;
+  min-height: 38px; padding: 0 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line);
+  font-size: 11.5px; font-weight: 700; color: var(--ink-2); text-decoration: none;
+}
+.cafe-link:active { background: var(--surface-2); }
+
+/* 홈 미니 공고 목록 */
+.opp-mini-list { display: flex; flex-direction: column; }
+.opp-mini {
+  display: flex; align-items: center; gap: 10px; padding: 9px 2px; text-decoration: none; color: inherit;
+  border-bottom: 1px solid var(--line);
+}
+.opp-mini:last-child { border-bottom: 0; }
+.opp-mini-dday {
+  flex: none; min-width: 48px; text-align: center; font-size: 11px; font-weight: 800; padding: 4px 6px;
+  border-radius: 8px; background: #E8EFFF; color: #0038C7; font-variant-numeric: tabular-nums;
+}
+.opp-mini-dday.urgent { background: #FFE9DF; color: #C2410C; }
+.opp-mini-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.opp-mini-main strong {
+  font-size: 13px; font-weight: 700; line-height: 1.35; color: var(--ink);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.opp-mini-main small { font-size: 10.5px; color: var(--ink-3); }
+.opp-mini-arrow { color: var(--ink-3); font-size: 12px; }
+
+/* 조원 찾기 상단 배너 */
+.opp-banner {
+  appearance: none; display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 12px 14px; border-radius: 16px; border: 1px solid #DFE6F5;
+  background: linear-gradient(135deg, #EEF3FF, #F7F9FF); margin-bottom: 12px;
+}
+.opp-banner:active { transform: scale(.99); }
+.opp-banner-ic { flex: none; width: 34px; height: 34px; border-radius: 11px; background: #fff; display: grid; place-items: center; font-size: 17px; }
+.opp-banner-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.opp-banner-txt strong { font-size: 13.5px; font-weight: 800; color: #10265E; letter-spacing: -.02em; }
+.opp-banner-txt small { font-size: 11px; color: #5A6A8C; }
+.opp-banner-go { flex: none; font-size: 22px; line-height: 1; color: var(--cobalt); }
+
+/* #opportunities 풀페이지 */
+.opp-head { padding-bottom: 8px; }
+.opp-sub { margin: 0 2px 12px; font-size: 12px; line-height: 1.55; color: var(--ink-3); }
+.opp-sub b { color: var(--ink-2); }
+.opp-count { font-size: 12px; font-weight: 700; color: var(--ink-2); padding-right: 4px; }
+.opp-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  padding: 13px 14px 12px; box-shadow: var(--shadow-card);
+}
+.opp-card.is-soon { border-color: #FFD8C2; }
+.opp-card-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 7px; }
+.opp-cat { font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; letter-spacing: -.01em; }
+.opp-ee { font-size: 10.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #FFF4D6; color: #8A6508; }
+.opp-dday { margin-left: auto; font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.opp-dday.open { background: #E8EFFF; color: #0038C7; }
+.opp-dday.urgent { background: #FFE9DF; color: #C2410C; }
+.opp-dday.wait { background: #EEF1F8; color: #4B5A80; }
+.opp-dday.always { background: #E2F2EB; color: #165345; }
+.opp-title { margin: 0 0 6px; font-size: 14.5px; font-weight: 800; line-height: 1.4; letter-spacing: -.02em; color: var(--ink); }
+.opp-meta { margin: 0 0 8px; font-size: 11px; line-height: 1.45; color: var(--ink-3); }
+.opp-src { font-weight: 700; color: var(--ink-2); }
+.opp-fields { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.opp-field {
+  font-size: 10px; font-weight: 600; color: var(--ink-2); background: var(--surface-2);
+  border: 1px solid var(--line); padding: 2px 7px; border-radius: 999px;
+}
+.opp-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.opp-btn {
+  appearance: none; display: inline-flex; align-items: center; justify-content: center;
+  min-height: 40px; padding: 0 8px; border-radius: 12px; border: 1px solid transparent;
+  font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; text-decoration: none; white-space: nowrap;
+}
+.opp-btn:active { transform: scale(.97); }
+.opp-btn-ghost { background: var(--surface); border-color: var(--line); color: var(--ink-2); }
+.opp-btn-primary { background: var(--cobalt); color: #fff; }
+.opp-loading { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 42px 0; font-size: 12.5px; color: var(--ink-3); }
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--cobalt); animation: hspin .8s linear infinite; }
+@keyframes hspin { to { transform: rotate(360deg); } }
+.opp-foot { margin: 14px 2px 0; font-size: 10.5px; line-height: 1.6; color: var(--ink-3); }
+.notif-chat-hint {
+  appearance: none; width: 100%; margin-top: 8px; min-height: 40px; border-radius: 12px; border: 1px dashed #C9D6F2;
+  background: #F4F8FF; color: #1E48B8; font-size: 12px; font-weight: 700;
+}
+
+/* 다크 모드 */
+[data-theme="dark"] .lounge-count,
+[data-theme="dark"] .lounge-more { background: #1E3566; color: #BFD4FF; }
+[data-theme="dark"] .cafe-toggle { background: #18253E; border-color: #23324D; color: #B3C0D6; }
+[data-theme="dark"] .cafe-meal { background: #1A2740; color: #8FB8FF; }
+[data-theme="dark"] .cafe-link { background: #121C30; border-color: #23324D; color: #B3C0D6; }
+[data-theme="dark"] .opp-mini-dday { background: #1A2740; color: #8FB8FF; }
+[data-theme="dark"] .opp-mini-dday.urgent { background: #3A2418; color: #FFB38A; }
+[data-theme="dark"] .opp-dday.open { background: #1A2740; color: #8FB8FF; }
+[data-theme="dark"] .opp-dday.urgent { background: #3A2418; color: #FFB38A; }
+[data-theme="dark"] .opp-dday.wait { background: #1C2942; color: #B3C0D6; }
+[data-theme="dark"] .opp-dday.always { background: #123B31; color: #6FE0B4; }
+[data-theme="dark"] .opp-ee { background: #33290F; color: #E6C96E; }
+[data-theme="dark"] .opp-cat { filter: brightness(.92); }
+[data-theme="dark"] .opp-btn-primary { background: #2A56B8; }
+[data-theme="dark"] .opp-card.is-soon { border-color: #5A3A26; }
+[data-theme="dark"] .opp-banner { background: linear-gradient(135deg, #16264A, #121C30); border-color: #23324D; }
+[data-theme="dark"] .opp-banner-ic { background: #0F172A; }
+[data-theme="dark"] .opp-banner-txt strong { color: #DCE7FF; }
+[data-theme="dark"] .opp-banner-txt small { color: #8FA3C8; }
+[data-theme="dark"] .notif-chat-hint { background: #16264A; border-color: #2A3D61; color: #A9C6FF; }
+[data-theme="dark"] .sample-note { background: #16264A; }
+
+/* HIDRA 달력 워터마크 (다크: 공식 화이트 로고) */
+[data-theme="dark"] .cal-grid-lg::before {
+  background-image: url('./assets/logo-white.png');
+  opacity: 0.055;
+}
+[data-theme="dark"] .cal-grid-lg .cal-cell,
+[data-theme="dark"] .cal-grid-lg .cal-cell.other,
+[data-theme="dark"] .cal-grid-lg .cal-cell.selected { background: transparent !important; }
+[data-theme="dark"] .cal-grid-lg .cal-cell.other { background: rgba(10, 16, 30, .35) !important; }
+[data-theme="dark"] .cal-grid-lg .cal-cell.selected { background: rgba(30, 79, 163, .26) !important; }
+[data-theme="dark"] .cal-grid-lg .cal-cell:active { background: rgba(109, 160, 255, .14) !important; }

@@ -1,5 +1,7 @@
 /* ============================================================
-   HIDRA Hub · app.js  (v2.0.0 — 일반 학회원 어플)
+   HIDRA Hub · app.js  (v2.3.3 — 일반 학회원 어플)
+   - v2.3.3 에리카 라운지: 대회·대외활동 자동 피드(#opportunities) + 오늘의 에리카 학식
+            채팅 알림 ↔ 모집·지원 알림 분리 · HIDRA 달력 공식 로고 워터마크
    Hanyang IC Design Research Association — 통합 웹앱 (PWA)
    - Zero build step. Vanilla ES Module.
    - v2.3.1 5 tabs: 홈 / 조원 / 게시판 / 채팅 / 행사 (프로필은 상단 내 계정 · 홈 이름 › · #profile)
@@ -11,10 +13,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=232';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=232';
+import { CONFIG } from './config.js?v=233';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=233';
 
-const APP_VERSION = '2.3.2';
+const APP_VERSION = '2.3.3';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -2366,6 +2368,9 @@ const state = {
   manage: null,
   anonComments: null,
   pending: null,
+  /* v2.3.3 에리카 라운지 — 대회·대외활동 자동 피드 · 오늘의 에리카 학식 */
+  opp: { filter: 'ee', q: '', sort: 'deadline', limit: 40, data: null, ready: false, error: false },
+  caf: { data: null, ready: false, error: false, open: false },
 };
 
 let deferredInstall = null;
@@ -3026,6 +3031,7 @@ const PCB_SVG = '<svg viewBox="0 0 420 230" fill="none" stroke="#8FB4FF" stroke-
   '</svg>';
 
 function hasUnreadNotif() {
+  if (unreadAllNotifCount() > 0) return true;
   const notices = state.data.notices || [];
   if (!notices.length) return false;
   let latest = '';
@@ -3430,7 +3436,10 @@ function viewHome() {
 
   const introLink = '<button class="cal-all" type="button" data-action="open-intro">히드라 소개 · 임원진 · 스터디 보기 →</button>';
 
-  return topBar + greeting + memberCard + hero + quick + noticeCard + recruitSpot + upcomingSec + buzzSec + introLink;
+  /* v2.3.3 — 에리카 라운지: 오늘의 에리카 학식 + 대회·대외활동 자동 피드 미리보기 (비로그인 공개) */
+  const loungeSec = loungeSectionHtml();
+
+  return topBar + greeting + memberCard + hero + quick + loungeSec + noticeCard + recruitSpot + upcomingSec + buzzSec + introLink;
 }
 
 /* ============================================================
@@ -3439,10 +3448,111 @@ function viewHome() {
 
 function updateNotifBadges() {
   const el = document.getElementById('recruit-tab-badge');
-  const unread = state.member ? (Number(state.notifications && state.notifications.unread) || 0) : 0;
+  /* v2.3.3 — 조원 탭 빨간 배지에는 모집·지원 알림만 (채팅 알림은 채팅 탭 배지로) */
+  const unread = unreadRecruitNotifCount();
   if (!el) return;
   if (unread > 0) { el.textContent = unread > 99 ? '99+' : String(unread); el.hidden = false; }
   else el.hidden = true;
+}
+
+
+/* ============================================================
+   10-b. 알림 분리 (v2.3.3) — 채팅 알림 ↔ 모집·지원 알림
+   - 실제 DB notifications.kind: 'application' | 'reset' | 'system' | 'chat'
+   - 채팅 알림(kind==='chat', 제목 '새 1:1 채팅 메시지' / 'HIDRA 임원진 새 메시지')은
+     조원 탭 배지·내 모집·지원 관리 알림 목록에서 제외하고 채팅 탭/채팅방으로 보낸다.
+============================================================ */
+function notifIsChat(n) {
+  if (!n) return false;
+  if (n.kind === 'chat' || n.type === 'chat') return true;
+  if (n.chat_room_id || n.related_room_id || n.room_id) return true;
+  const t = String(n.title || '');
+  return /새 1:1 채팅|임원진 새 메시지|채팅 메시지/.test(t);
+}
+function allNotifItems() {
+  return (state.notifications && Array.isArray(state.notifications.items)) ? state.notifications.items : [];
+}
+function recruitNotifItems() {
+  return allNotifItems().filter(function (n) { return !notifIsChat(n); });
+}
+function chatNotifItems() {
+  return allNotifItems().filter(notifIsChat);
+}
+function unreadRecruitNotifCount() {
+  if (!state.member) return 0;
+  return recruitNotifItems().filter(function (n) { return !n.is_read; }).length;
+}
+function unreadAllNotifCount() {
+  if (!state.member) return 0;
+  return allNotifItems().filter(function (n) { return !n.is_read; }).length;
+}
+function findNotifById(id) {
+  const items = allNotifItems();
+  for (let i = 0; i < items.length; i++) if (String(items[i].id) === String(id)) return items[i];
+  return null;
+}
+/* 채팅 알림 1건 → 어느 채팅방인지 추정 (알림에는 room_id가 없어 방 목록의 마지막 메시지·상대 이름으로 찾음) */
+function chatRoomForNotification(n) {
+  const rooms = ((state.chat && state.chat.rooms) || []).slice();
+  if (!rooms.length || !n) return null;
+  const body = String(n.body || '');
+  const sep = body.indexOf(' · ');
+  const sender = sep >= 0 ? body.slice(0, sep).trim() : '';
+  const text = sep >= 0 ? body.slice(sep + 3).trim() : body.trim();
+  const isDeskNotif = /임원진 새 메시지/.test(String(n.title || ''));
+  let best = null, bestScore = 0;
+  rooms.forEach(function (r) {
+    if (!r || !r.id) return;
+    let score = 0;
+    const isDesk = r.kind === 'exec_inquiry';
+    if (isDeskNotif && isDesk) score += 3;
+    if (!isDeskNotif && isDesk) return;
+    if (isDeskNotif && !isDesk) return;
+    if (!isDesk && r.kind !== 'dm' && r.kind !== 'post' && r.kind !== 'event_board') return; /* HOUSE·그룹은 알림을 만들지 않음 */
+    const lt = String(r.last_message_text || '').trim();
+    if (lt && text && (lt === text || lt.indexOf(text) === 0 || text.indexOf(lt) === 0)) score += 6;
+    else if (lt && text && text.slice(0, Math.min(10, text.length)) === lt.slice(0, Math.min(10, lt.length))) score += 3;
+    const title = String(chatRoomTitle(r) || '');
+    const peer = String(r.peer_label || '');
+    if (sender && (title === sender || (peer && (peer.indexOf(sender) >= 0 || sender.indexOf(peer) >= 0)) || (title && sender.indexOf(title) >= 0))) score += 3;
+    if (score > bestScore || (score === bestScore && score > 0 && String(r.last_message_at || '') > String(best && best.last_message_at || ''))) {
+      best = r; bestScore = score;
+    }
+  });
+  if (best && bestScore >= 3) return best;
+  /* 점수가 같거나 약하면 가장 최근에 메시지가 온 비-하우스 방 하나 (확실하지 않으면 null) */
+  return null;
+}
+function markNotifReadLocally(id) {
+  const items = allNotifItems();
+  let changed = false;
+  items.forEach(function (n) { if (String(n.id) === String(id) && !n.is_read) { n.is_read = true; changed = true; } });
+  if (changed && state.notifications) {
+    const left = items.filter(function (n) { return !n.is_read; }).length;
+    state.notifications.unread = left;
+  }
+  return changed;
+}
+async function openChatFromNotification(n) {
+  if (!n) { toast('알림을 찾을 수 없어요.'); return; }
+  const room = chatRoomForNotification(n);
+  /* 알림 읽음 처리 (서버 + 로컬) */
+  try { await state.store.markNotificationsRead(n.id); } catch (e) { /* 오프라인이어도 화면은 진행 */ }
+  markNotifReadLocally(n.id);
+  updateNotifBadges();
+  updateChatBadgesDom();
+  closeSheet();
+  if (!state.member) {
+    requireMember('채팅을 열려면 로그인이 필요해요.', { type: 'chat-list' });
+    return;
+  }
+  if (room && room.id) {
+    await openChatRoom(room.id);
+  } else {
+    switchTab('chat');
+    toast('채팅 목록에서 새 메시지를 확인해 주세요.');
+  }
+  loadMyStuff().then(function () { updateNotifBadges(); updateChatBadgesDom(); }).catch(function () {});
 }
 
 /* v2.0 — 알림 본문에서 연락처만 뽑기 ('… · 연락처: xxx') */
@@ -3454,7 +3564,7 @@ function notifContact(body) {
 
 function notifRowHtml(n) {
   const unread = !n.is_read;
-  const isChat = n.kind === 'chat';
+  const isChat = notifIsChat(n);
   const kindTxt = n.kind === 'application' ? '지원' : (n.kind === 'reset' ? '비밀번호' : (isChat ? '채팅' : '알림'));
   const contact = notifContact(n.body);
   return '<article class="notif-row' + (unread ? ' is-unread' : '') + '">' +
@@ -3467,7 +3577,7 @@ function notifRowHtml(n) {
     '<p class="notif-body">' + esc(n.body) + '</p>' +
     '<div class="notif-actions">' +
       (isChat
-        ? '<button class="btn btn-primary btn-sm" type="button" data-action="open-chat-list">채팅 열기</button>'
+        ? '<button class="btn btn-primary btn-sm" type="button" data-action="open-chat-notif" data-id="' + esc(n.id) + '">채팅 열기</button>'
         : '<button class="btn btn-primary btn-sm" type="button" data-action="copy-notif-text" data-text="' + esc(contact) + '">연락처 복사</button>') +
       (n.related_post_id ? '<button class="btn btn-ghost btn-sm" type="button" data-action="open-detail" data-id="' + esc(n.related_post_id) + '">모집글 보기</button>' : '') +
       (unread ? '<button class="btn btn-ghost btn-sm" type="button" data-action="mark-notif-read" data-id="' + esc(n.id) + '">읽음</button>' : '') +
@@ -3476,22 +3586,32 @@ function notifRowHtml(n) {
 }
 
 function notificationsPanelHtml() {
-  const items = (state.notifications && state.notifications.items) || [];
-  const unread = Number(state.notifications && state.notifications.unread) || 0;
+  /* v2.3.3 — 채팅 알림은 여기(조원 찾기)에 섞지 않는다. 모집·지원 알림만. */
+  const items = recruitNotifItems();
+  const unread = items.filter(function (n) { return !n.is_read; }).length;
   if (!items.length) return '';
+  const chatUnread = chatNotifItems().filter(function (n) { return !n.is_read; }).length;
   return '<section class="section notif-panel" style="margin-top:4px">' +
     '<div class="section-head"><h2>알림</h2><span class="section-meta">안 읽음 ' + unread + '개</span>' +
       (unread ? '<button class="link-btn" type="button" data-action="mark-all-read">모두 읽음</button>' : '') + '</div>' +
     '<div class="stack">' + items.slice(0, 8).map(notifRowHtml).join('') + '</div>' +
+    (chatUnread ? '<button class="notif-chat-hint" type="button" data-action="go-tab" data-tab="chat">💬 새 채팅 메시지 ' + chatUnread + '개는 채팅 탭에서 확인하세요 →</button>' : '') +
   '</section>';
 }
 
+/* v2.3.3 — 열려 있는 알림 시트를 그대로 다시 그린다 (조원 알림 시트 ↔ 상단 종 알림 패널 구분) */
+let notifSheetMode = '';
+function reopenNotifSheet() {
+  if (notifSheetMode === 'recruit') openNotificationsSheet(); else openNotifsSheet();
+}
 function openNotificationsSheet() {
-  const items = (state.notifications && state.notifications.items) || [];
-  const unread = Number(state.notifications && state.notifications.unread) || 0;
+  notifSheetMode = 'recruit';
+  /* v2.3.3 — 조원 찾기 알림 시트: 모집·지원 알림만 (채팅 알림은 상단 종/채팅 탭으로) */
+  const items = recruitNotifItems();
+  const unread = items.filter(function (n) { return !n.is_read; }).length;
   openSheet({
-    eyebrow: 'NOTIFICATIONS',
-    title: '알림',
+    eyebrow: 'TEAM NOTIFICATIONS',
+    title: '모집·지원 알림',
     bodyHtml: '' +
       '<div class="notif-sheet">' +
         '<div class="notif-sheet-head"><span>안 읽음 <b>' + unread + '</b>개</span>' +
@@ -3499,7 +3619,8 @@ function openNotificationsSheet() {
         '</div>' +
         (items.length
           ? '<div class="stack">' + items.map(notifRowHtml).join('') + '</div>'
-          : '<div class="empty-mini"><strong>아직 알림이 없어요.</strong>모집글에 지원이 들어오면 여기에서 바로 알려 드려요.</div>') +
+          : '<div class="empty-mini"><strong>아직 모집·지원 알림이 없어요.</strong>모집글에 지원이 들어오면 여기에서 바로 알려 드려요.</div>') +
+        '<p class="form-hint" style="margin-top:10px">💬 새 채팅 메시지는 <b>채팅</b> 탭과 상단 <b>🔔 알림</b> 패널에서 확인할 수 있어요.</p>' +
       '</div>',
   });
 }
@@ -3530,7 +3651,7 @@ function viewRecruit() {
   const sub = state.recruit.sub;
   const actCount = state.member ? (state.myPosts.length + state.myApplications.length) : 0;
 
-  const notifN = state.member ? (Number(state.notifications && state.notifications.unread) || 0) : 0;
+  const notifN = unreadRecruitNotifCount();
   const head = '' +
     '<header class="page-head">' +
       '<div><p class="eyebrow">TEAM BUILDING</p><h1>조원 찾기</h1></div>' +
@@ -3546,7 +3667,13 @@ function viewRecruit() {
       '<button class="seg-btn' + (sub === 'activity' ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (sub === 'activity') + '" data-action="recruit-sub" data-sub="activity">내 모집·지원 관리' + (notifN ? '<i class="badge badge-danger">' + notifN + '</i>' : (actCount ? '<i class="badge">' + actCount + '</i>' : '')) + '</button>' +
     '</div>';
 
-  return head + seg + (sub === 'board' ? recruitBoardHtml() : recruitActivityHtml());
+  /* v2.3.3 — 대회·대외활동 자동 피드로 가는 상단 배너 버튼 */
+  const oppBanner = '<button class="opp-banner" type="button" data-action="open-opportunities">' +
+    '<span class="opp-banner-ic" aria-hidden="true">🏆</span>' +
+    '<span class="opp-banner-txt"><strong>대회·대외활동 찾아보기</strong><small>전자·반도체 추천 공고 · 매일 06:30 자동 업데이트</small></span>' +
+    '<span class="opp-banner-go" aria-hidden="true">›</span></button>';
+
+  return head + oppBanner + seg + (sub === 'board' ? recruitBoardHtml() : recruitActivityHtml());
 }
 
 function recruitBoardHtml() {
@@ -5130,6 +5257,375 @@ function openStampSheet() {
   });
 }
 
+
+/* ============================================================
+   14-e. 에리카 라운지 — 대회·대외활동 자동 피드 + 오늘의 에리카 학식 (v2.3.3)
+   - 로그인 없이 누구나: GitHub Pages 정적 JSON (data/opportunities.json · data/cafeteria.json)
+   - Supabase DB 부하 0 · 트래픽 0 · 서버비 0
+   - 원문 본문은 저장하지 않음: 제목 · 마감일 · 상태 · 분야 · 출처 · 원문 URL 만 표시
+============================================================ */
+
+const OPP_FILTERS = [
+  { key: 'ee', label: '전자·반도체 추천' },
+  { key: 'all', label: '전체' },
+  { key: 'contest', label: '대회·공모전' },
+  { key: 'activity', label: '대외활동' },
+  { key: 'academic', label: '학술·CDC' },
+  { key: 'recruit', label: '인턴·채용' },
+  { key: 'education', label: '교육·부트캠프' },
+  { key: 'scholarship', label: '장학·지원' },
+];
+const OPP_CAT_META = {
+  contest: { color: '#0038C7', bg: '#E8EFFF' },
+  activity: { color: '#165345', bg: '#E2F2EB' },
+  academic: { color: '#5B2A86', bg: '#F0E8F9' },
+  recruit: { color: '#C85A17', bg: '#FBEEE2' },
+  education: { color: '#8E2448', bg: '#F9E7EE' },
+  scholarship: { color: '#7A5C0B', bg: '#FBF1D2' },
+};
+const OPP_STATUS_LABEL = { open: '진행중', soon: '마감임박', upcoming: '접수예정', always: '상시', closed: '마감' };
+const CAFE_HANYANGNYANG = 'https://www.hanyang.life/';
+const CAFE_OFFICIAL = 'https://www.hanyang.ac.kr/re1';
+
+let campusFeedPromise = null;
+
+function kstTodayStr() {
+  try {
+    const now = new Date();
+    const k = new Date(now.getTime() + (now.getTimezoneOffset() * 60000) + (9 * 3600000));
+    return k.getFullYear() + '-' + pad2(k.getMonth() + 1) + '-' + pad2(k.getDate());
+  } catch (e) { return todayStr(); }
+}
+function oppDaysLeft(it) {
+  if (!it || !it.deadline) return null;
+  const a = kstTodayStr().split('-').map(Number);
+  const b = String(it.deadline).split('-').map(Number);
+  if (b.length < 3 || isNaN(b[0])) return null;
+  const t = Date.UTC(a[0], a[1] - 1, a[2]);
+  const d = Date.UTC(b[0], b[1] - 1, b[2]);
+  return Math.round((d - t) / 86400000);
+}
+function oppStatus(it) {
+  const d = oppDaysLeft(it);
+  if (d === null) return (it && it.status === 'upcoming') ? 'upcoming' : ((it && it.status === 'closed') ? 'closed' : 'always');
+  if (d < 0) return 'closed';
+  if (it.start) {
+    const s = oppDaysLeft({ deadline: it.start });
+    if (s !== null && s > 0) return 'upcoming';
+  }
+  if (d <= 7) return 'soon';
+  return 'open';
+}
+function oppDdayText(it) {
+  const d = oppDaysLeft(it);
+  const st = oppStatus(it);
+  if (d === null) return st === 'upcoming' ? '예정' : '상시';
+  if (st === 'closed') return '마감';
+  if (d === 0) return 'D-DAY';
+  return 'D-' + d;
+}
+function oppSortRank(it) {
+  const st = oppStatus(it);
+  return ({ soon: 0, open: 1, upcoming: 2, always: 3, closed: 9 })[st] || 5;
+}
+function oppSortByDeadline(a, b) {
+  const ra = oppSortRank(a), rb = oppSortRank(b);
+  if (ra !== rb) return ra - rb;
+  return String(a.deadline || '9999-12-31').localeCompare(String(b.deadline || '9999-12-31'));
+}
+function oppIdNum(it) {
+  const m = String(it && it.id || '').match(/(\d+)\s*$/);
+  return m ? Number(m[1]) : 0;
+}
+function oppSortByLatest(a, b) {
+  const pa = String(a.posted || ''), pb = String(b.posted || '');
+  if (pa !== pb) return pb.localeCompare(pa);
+  return oppIdNum(b) - oppIdNum(a);
+}
+function filteredOpps() {
+  const data = state.opp.data;
+  if (!data || !Array.isArray(data.items)) return [];
+  const f = state.opp.filter;
+  const q = collapseSpaces(state.opp.q || '').toLowerCase();
+  const list = data.items.filter(function (it) {
+    if (!it || !it.title) return false;
+    const st = oppStatus(it);
+    if (st === 'closed') return false;
+    if (f === 'ee') { if (!it.is_ee_semi) return false; }
+    else if (f !== 'all') { if (it.category !== f) return false; }
+    if (q) {
+      const hay = (it.title + ' ' + (it.host || '') + ' ' + (it.source_name || '') + ' ' + ((it.fields || []).join(' ')) + ' ' + ((it.tags || []).join(' '))).toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  });
+  list.sort(state.opp.sort === 'latest' ? oppSortByLatest : oppSortByDeadline);
+  return list;
+}
+function oppCardHtml(it) {
+  const st = oppStatus(it);
+  const cat = OPP_CAT_META[it.category] || OPP_CAT_META.contest;
+  const fields = (it.fields || []).slice(0, 3).map(function (f) { return '<span class="opp-field">' + esc(f) + '</span>'; }).join('');
+  const statusCls = st === 'soon' ? 'urgent' : (st === 'upcoming' ? 'wait' : (st === 'always' ? 'always' : 'open'));
+  let dateLine = '';
+  if (it.deadline) dateLine = '마감 ' + it.deadline + (st === 'upcoming' && it.start ? ' · 접수시작 ' + it.start : '');
+  else dateLine = OPP_STATUS_LABEL[st] || '';
+  return '<article class="opp-card' + (st === 'soon' ? ' is-soon' : '') + '" data-opp-id="' + esc(it.id) + '">' +
+    '<div class="opp-card-top">' +
+      '<span class="opp-cat" style="color:' + cat.color + ';background:' + cat.bg + '">' + esc(it.category_label || cat.label || '공고') + '</span>' +
+      (it.is_ee_semi ? '<span class="opp-ee">⚡ 전자·반도체</span>' : '') +
+      '<span class="opp-dday ' + statusCls + '" title="' + esc(OPP_STATUS_LABEL[st] || '') + '">' + esc(oppDdayText(it)) + '</span>' +
+    '</div>' +
+    '<h3 class="opp-title">' + esc(it.title) + '</h3>' +
+    '<p class="opp-meta">' +
+      '<span class="opp-src">' + esc(it.source_name || '') + '</span>' +
+      (it.host ? '<span> · ' + esc(it.host) + '</span>' : '') +
+      '<span> · ' + esc(dateLine) + '</span>' +
+    '</p>' +
+    (fields ? '<div class="opp-fields">' + fields + '</div>' : '') +
+    '<div class="opp-actions">' +
+      '<a class="opp-btn opp-btn-ghost" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>' +
+      '<button class="opp-btn opp-btn-primary" type="button" data-action="opp-to-team" data-id="' + esc(it.id) + '">이 공고로 조원 구하기 →</button>' +
+    '</div>' +
+  '</article>';
+}
+function oppHomeRowHtml(it) {
+  const st = oppStatus(it);
+  return '<a class="opp-mini" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">' +
+    '<span class="opp-mini-dday' + (st === 'soon' ? ' urgent' : '') + '">' + esc(oppDdayText(it)) + '</span>' +
+    '<span class="opp-mini-main"><strong>' + esc(it.title) + '</strong><small>' + esc(it.source_name || '') + (it.deadline ? ' · ' + esc(it.deadline) + ' 마감' : '') + '</small></span>' +
+    '<span class="opp-mini-arrow" aria-hidden="true">↗</span>' +
+  '</a>';
+}
+function oppHomeInnerHtml() {
+  const s = state.opp;
+  if (!s.ready) {
+    return '<div class="lounge-card opp-home"><div class="lounge-card-head"><span class="lounge-card-ico">🏆</span>' +
+      '<div class="lounge-card-title"><strong>대회 · 대외활동 자동 피드</strong><small>전자·반도체 추천 공고를 불러오는 중…</small></div></div>' +
+      '<div class="lounge-skel"><span class="skel-line"></span><span class="skel-line short"></span></div></div>';
+  }
+  if (s.error || !s.data) {
+    return '<div class="lounge-card opp-home"><div class="lounge-card-head"><span class="lounge-card-ico">🏆</span>' +
+      '<div class="lounge-card-title"><strong>대회 · 대외활동 자동 피드</strong><small>매일 06:30 자동 업데이트</small></div></div>' +
+      '<div class="lounge-empty"><strong>피드를 불러오지 못했어요.</strong><span>잠시 후 다시 시도해 주세요.</span>' +
+      '<button class="btn btn-soft btn-sm" type="button" data-action="retry-campus">다시 불러오기</button></div></div>';
+  }
+  const data = s.data;
+  const items = (data.items || []).filter(function (it) { return it && it.is_ee_semi && oppStatus(it) !== 'closed'; })
+    .sort(oppSortByDeadline).slice(0, 4);
+  const rows = items.length ? items.map(oppHomeRowHtml).join('')
+    : '<div class="lounge-empty"><strong>지금은 전자·반도체 추천 공고가 없어요.</strong><span>전체 공고에서 다른 대회를 찾아보세요.</span></div>';
+  return '<div class="lounge-card opp-home">' +
+    '<div class="lounge-card-head">' +
+      '<span class="lounge-card-ico">🏆</span>' +
+      '<div class="lounge-card-title"><strong>대회 · 대외활동 자동 피드</strong><small>전자·반도체 추천 · 마감 임박순 · 매일 06:30 자동 업데이트</small></div>' +
+      '<span class="lounge-count">' + Number(data.total || 0).toLocaleString() + '건</span>' +
+    '</div>' +
+    '<div class="opp-mini-list">' + rows + '</div>' +
+    '<button class="lounge-more" type="button" data-action="open-opportunities">전체 ' + Number(data.total || 0).toLocaleString() + '건 보기 ›</button>' +
+  '</div>';
+}
+function mealLabel(t) {
+  const s = String(t || '');
+  if (/조식|아침/.test(s)) return '아침';
+  if (/중식|점심/.test(s)) return '점심';
+  if (/석식|저녁/.test(s)) return '저녁';
+  return s || '메뉴';
+}
+function cafeLinksHtml() {
+  return '<div class="cafe-links">' +
+    '<a class="cafe-link" href="' + CAFE_HANYANGNYANG + '" target="_blank" rel="noopener noreferrer">하냥냥 오늘 학식 보기 ↗</a>' +
+    '<a class="cafe-link" href="' + CAFE_OFFICIAL + '" target="_blank" rel="noopener noreferrer">한양대 공식 식단표 ↗</a>' +
+  '</div>';
+}
+function cafeteriaCardInner() {
+  const s = state.caf;
+  const today = kstTodayStr();
+  const headOpen = '<div class="lounge-card-head">' +
+    '<span class="lounge-card-ico">🍚</span>' +
+    '<div class="lounge-card-title"><strong>오늘의 에리카 학식</strong><small>' + esc(today) + ' · HYUabot 공개 데이터</small></div>';
+  if (!s.ready) {
+    return '<div class="lounge-card cafe-card">' + headOpen.replace(' · HYUabot 공개 데이터', ' · 불러오는 중…') + '</div>' +
+      '<div class="lounge-skel"><span class="skel-line"></span><span class="skel-line short"></span></div></div>';
+  }
+  const d = s.data;
+  const rs = (d && Array.isArray(d.restaurants)) ? d.restaurants.filter(function (r) { return r && (r.menus || []).length; }) : [];
+  const fresh = !!(d && d.date === today && d.available && rs.length);
+  if (!fresh) {
+    const staleNote = (d && d.date && d.date !== today) ? ('최근 업데이트 ' + esc(d.date) + ' · 오늘 식단은 아직 준비 중이에요.') : '오늘 학식 데이터가 아직 준비되지 않았어요.';
+    return '<div class="lounge-card cafe-card">' + headOpen + '</div>' +
+      '<div class="lounge-empty"><strong>' + (d && d.date === today ? '오늘은 등록된 식단이 없어요.' : '오늘의 학식 데이터가 아직 없어요.') + '</strong>' +
+      '<span>' + staleNote + ' 아래 링크에서 바로 확인해 보세요.</span></div>' + cafeLinksHtml() + '</div>';
+  }
+  const toggle = '<button class="cafe-toggle" type="button" data-action="toggle-cafe" aria-expanded="' + (s.open ? 'true' : 'false') + '">' + (s.open ? '접기 ⌃' : '펼쳐보기 ⌄') + '</button>';
+  let rows = '';
+  if (!s.open) {
+    rows = rs.slice(0, 2).map(function (r) {
+      const lunch = r.menus.filter(function (m) { return /중식|점심/.test(m.type || ''); })[0] || r.menus[0];
+      const rt = (r.running_time && r.running_time.lunch) ? r.running_time.lunch : '';
+      return '<div class="cafe-row">' +
+        '<span class="cafe-name">' + esc(r.name) + (rt ? '<small>' + esc(rt) + '</small>' : '') + '</span>' +
+        '<span class="cafe-menu"><b>' + esc(mealLabel(lunch.type)) + '</b> ' + esc(lunch.food) + '</span>' +
+        (lunch.price ? '<span class="cafe-price">' + esc(lunch.price) + '</span>' : '') +
+      '</div>';
+    }).join('');
+  } else {
+    rows = rs.map(function (r) {
+      const rt = r.running_time || {};
+      const times = [rt.breakfast ? '아침 ' + rt.breakfast : '', rt.lunch ? '점심 ' + rt.lunch : '', rt.dinner ? '저녁 ' + rt.dinner : ''].filter(Boolean).join(' · ');
+      const menus = r.menus.map(function (m) {
+        return '<div class="cafe-menu-line"><span class="cafe-meal">' + esc(mealLabel(m.type)) + '</span>' +
+          '<span class="cafe-food">' + esc(m.food) + '</span>' +
+          (m.price ? '<span class="cafe-price">' + esc(m.price) + '</span>' : '') + '</div>';
+      }).join('');
+      return '<div class="cafe-rest"><div class="cafe-rest-head"><strong>' + esc(r.name) + '</strong>' + (times ? '<small>' + esc(times) + '</small>' : '') + '</div>' + menus + '</div>';
+    }).join('');
+  }
+  return '<div class="lounge-card cafe-card">' +
+    '<div class="lounge-card-head">' +
+      '<span class="lounge-card-ico">🍚</span>' +
+      '<div class="lounge-card-title"><strong>오늘의 에리카 학식</strong><small>' + esc(d.date) + ' · HYUabot 공개 데이터</small></div>' + toggle +
+    '</div>' +
+    '<div class="cafe-rows">' + rows + '</div>' +
+    cafeLinksHtml() +
+  '</div>';
+}
+function loungeSectionHtml() {
+  return '<section class="section lounge" aria-label="에리카 라운지">' +
+    '<div class="section-head"><h2>에리카 라운지</h2><span class="section-meta">로그인 없이 누구나</span></div>' +
+    '<div class="lounge-body" id="cafe-card-body">' + cafeteriaCardInner() + '</div>' +
+    '<div class="lounge-body" id="opp-home-body">' + oppHomeInnerHtml() + '</div>' +
+  '</section>';
+}
+function oppCountHtml() {
+  const s = state.opp;
+  if (!s.ready) return '불러오는 중…';
+  if (s.error || !s.data) return '피드를 불러오지 못했어요';
+  const list = filteredOpps();
+  const fl = OPP_FILTERS.filter(function (f) { return f.key === s.filter; })[0];
+  let txt = (fl ? fl.label : '전체') + ' ' + list.length.toLocaleString() + '건';
+  if (collapseSpaces(s.q || '')) txt += ' · 검색 "' + esc(collapseSpaces(s.q)) + '"';
+  return esc(txt) + ' / 전체 ' + Number(s.data.total || 0).toLocaleString() + '건';
+}
+function oppListHtml() {
+  const s = state.opp;
+  if (!s.ready) return '<div class="opp-loading"><span class="spinner"></span>대회·대외활동 피드를 불러오는 중…</div>';
+  if (s.error || !s.data) {
+    return '<div class="empty"><strong>피드를 불러오지 못했어요</strong><p>인터넷 연결을 확인하고 다시 시도해 주세요.</p>' +
+      '<button class="btn btn-primary btn-sm" type="button" data-action="retry-campus">다시 불러오기</button></div>';
+  }
+  const list = filteredOpps();
+  if (!list.length) {
+    return '<div class="empty"><strong>조건에 맞는 공고가 없어요</strong><p>검색어나 필터를 바꿔 보세요.</p>' +
+      (s.filter !== 'all' ? '<button class="btn btn-soft btn-sm" type="button" data-action="opp-filter" data-filter="all">전체 공고 보기</button>' : '') + '</div>' +
+      oppFootHtml();
+  }
+  const shown = list.slice(0, s.limit || 40);
+  return shown.map(oppCardHtml).join('') +
+    (list.length > shown.length ? '<button class="btn btn-ghost btn-block" type="button" data-action="opp-more">더 보기 (' + (list.length - shown.length).toLocaleString() + '건 더)</button>' : '') +
+    oppFootHtml();
+}
+function oppFootHtml() {
+  const d = state.opp.data;
+  if (!d) return '';
+  const srcNames = (d.sources || []).filter(function (s2) { return s2 && (s2.count || 0) > 0; }).map(function (s2) { return s2.name; });
+  return '<p class="opp-foot">출처: ' + esc(srcNames.join(' · ')) + '<br>' +
+    '제목 · 마감일 · 분야 · 원문 링크만 모읍니다. 자세한 내용은 원문에서 확인하세요. · 업데이트 ' + esc(String(d.generated_at || '').replace('T', ' ').slice(0, 16)) + '</p>';
+}
+function viewOpportunities() {
+  const s = state.opp;
+  const chips = OPP_FILTERS.map(function (f) {
+    return '<button class="chip' + (s.filter === f.key ? ' active' : '') + '" type="button" data-action="opp-filter" data-filter="' + f.key + '">' + esc(f.label) + '</button>';
+  }).join('');
+  return '' +
+    '<header class="page-head opp-head">' +
+      '<div><p class="eyebrow">CAMPUS FEED</p><h1>대회·대외활동</h1></div>' +
+      '<button class="link-btn" type="button" data-action="go-tab" data-tab="home">‹ 홈으로</button>' +
+    '</header>' +
+    '<p class="opp-sub">전자·반도체 학생을 위한 <b>대회 · 공모전 · 대외활동 · 장학</b> 소식을 매일 아침 06:30에 자동으로 모아요. 로그인 없이 누구나 볼 수 있어요.</p>' +
+    '<div class="chip-scroll" id="opp-chips" role="tablist" aria-label="공고 필터">' + chips + '</div>' +
+    '<div class="search-wrap">' +
+      '<span class="search-ic">' + ICON.search + '</span>' +
+      '<input id="opp-search" class="search-input" type="search" placeholder="대회·공모전·주최·분야 검색" value="' + esc(s.q) + '" autocomplete="off" aria-label="공고 검색">' +
+    '</div>' +
+    '<div class="list-controls">' +
+      '<span class="opp-count" id="opp-count">' + oppCountHtml() + '</span>' +
+      '<select id="opp-sort" class="sort-select" aria-label="정렬">' +
+        '<option value="deadline"' + (s.sort === 'deadline' ? ' selected' : '') + '>마감 임박순</option>' +
+        '<option value="latest"' + (s.sort === 'latest' ? ' selected' : '') + '>최신 등록순</option>' +
+      '</select>' +
+    '</div>' +
+    '<div id="opp-list" class="stack">' + oppListHtml() + '</div>';
+}
+function patchCampusDom() {
+  const c = document.getElementById('cafe-card-body');
+  if (c) c.innerHTML = cafeteriaCardInner();
+  const o = document.getElementById('opp-home-body');
+  if (o) o.innerHTML = oppHomeInnerHtml();
+  const l = document.getElementById('opp-list');
+  if (l) {
+    l.innerHTML = oppListHtml();
+    const cnt = document.getElementById('opp-count');
+    if (cnt) cnt.innerHTML = oppCountHtml();
+  }
+}
+function loadCampusFeed(force) {
+  if (campusFeedPromise && !force) return campusFeedPromise;
+  state.opp.ready = false; state.caf.ready = false;
+  state.opp.error = false; state.caf.error = false;
+  campusFeedPromise = Promise.all([
+    fetch('./data/opportunities.json', { cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .catch(function (e) { state.opp.error = true; return null; }),
+    fetch('./data/cafeteria.json', { cache: 'no-cache' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .catch(function (e) { state.caf.error = true; return null; })
+  ]).then(function (res) {
+    state.opp.data = res[0] || null;
+    state.caf.data = res[1] || null;
+    state.opp.ready = true; state.caf.ready = true;
+    state.opp.error = !res[0]; state.caf.error = !res[1];
+    patchCampusDom();
+    return res;
+  });
+  return campusFeedPromise;
+}
+function findOpp(id) {
+  const items = (state.opp.data && state.opp.data.items) || [];
+  for (let i = 0; i < items.length; i++) if (String(items[i].id) === String(id)) return items[i];
+  return null;
+}
+function oppPrefill(it) {
+  const st = oppStatus(it);
+  let cat = '교외';
+  if (it.category === 'contest') cat = '대회';
+  else if (it.category === 'academic') cat = '학회';
+  const rawTitle = collapseSpaces(it.title || '');
+  const title = (rawTitle.length > 46 ? rawTitle.slice(0, 46) + '…' : rawTitle) + ' — 조원 구해요';
+  const hostRaw = (it.host ? it.host + ' · ' : '') + rawTitle;
+  const host = hostRaw.length > 60 ? hostRaw.slice(0, 60) : hostRaw;
+  const lines = [];
+  lines.push('[' + (it.category_label || '공고') + '] ' + (it.source_name || '') + ' 자동 피드에서 가져온 공고예요.');
+  if (it.deadline) lines.push('· 마감일: ' + it.deadline + (st === 'upcoming' && it.start ? ' (접수 시작 ' + it.start + ')' : ''));
+  if (it.host) lines.push('· 주최: ' + it.host);
+  if (it.fields && it.fields.length) lines.push('· 분야: ' + it.fields.join(', '));
+  lines.push('· 원문: ' + it.url);
+  lines.push('');
+  lines.push('함께 나갈 팀원을 구합니다! 관심 있는 분은 지원해 주세요.');
+  const dl = (it.deadline && oppDaysLeft(it) >= 0) ? it.deadline : '';
+  return { category: cat, title: title, host: host, deadline: dl, description: lines.join('\n') };
+}
+function openOppToTeam(id) {
+  const it = findOpp(id);
+  if (!it) { toast('공고를 찾을 수 없어요.'); return; }
+  const prefill = oppPrefill(it);
+  if (!state.member) {
+    requireMember('조원 모집 글을 쓰려면 로그인이 필요해요. 로그인하면 이 공고의 제목·분야·원문 링크가 미리 채워진 글쓰기 시트가 열려요.', { type: 'post-form', prefill: prefill });
+    return;
+  }
+  openPostFormSheet(prefill);
+}
+
 /* ============================================================
    15. 렌더링 · 탭
 ============================================================ */
@@ -5154,6 +5650,8 @@ function render() {
     html = viewProfile();
   } else if (state.tab === 'chat') {
     html = viewChat();
+  } else if (state.tab === 'opportunities') {
+    html = viewOpportunities();
   } else {
     html = viewHome();
   }
@@ -5181,7 +5679,7 @@ function updateTabbar() {
   const btns = document.querySelectorAll('#tabbar .tab-btn');
   for (let i = 0; i < btns.length; i++) {
     const b = btns[i];
-    const on = !state.subview && b.dataset.tab === state.tab;
+    const on = !state.subview && (b.dataset.tab === state.tab || (state.tab === 'opportunities' && b.dataset.tab === 'home'));
     b.classList.toggle('active', on);
     if (on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
@@ -5189,7 +5687,7 @@ function updateTabbar() {
 }
 
 function switchTab(tab, opts) {
-  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat'].indexOf(tab) < 0) return;
+  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat', 'opportunities'].indexOf(tab) < 0) return;
   state.subview = null;
   if (state.tab === 'chat' && tab !== 'chat') state.chatRoom = null;
   if (tab === 'chat') state.chatRoom = null;
@@ -5208,6 +5706,7 @@ function switchTab(tab, opts) {
   render();
   window.scrollTo(0, 0);
   if (state.tab === 'chat' && state.member) startChatPoll();
+  if (tab === 'opportunities' && !state.opp.ready) loadCampusFeed();
 }
 
 function leaveChatRoom() {
@@ -6384,7 +6883,7 @@ function requireMember(reason, pending) {
 function runPending(pending) {
   if (!pending) return;
   if (pending.type === 'apply') openApplySheet(pending.postId);
-  else if (pending.type === 'post-form') openPostFormSheet();
+  else if (pending.type === 'post-form') openPostFormSheet(pending.prefill || null);
   else if (pending.type === 'manage') openManageSheet(pending.postId);
   else if (pending.type === 'rsvp') toggleRsvp(pending.eventId);
   else if (pending.type === 'anon-form') openAnonFormSheet();
@@ -6410,6 +6909,7 @@ function runPending(pending) {
 /* ---------- 알림 시트 ---------- */
 
 function openNotifsSheet() {
+  notifSheetMode = 'all';
   state.notifSeen = new Date().toISOString();
   try { localStorage.setItem(LS.notifSeen, state.notifSeen); } catch (e) { /* ignore */ }
   const up = upcomingEvents(3);
@@ -6430,11 +6930,22 @@ function openNotifsSheet() {
       }).join('')
     : '<div class="cal-empty">등록된 공지가 없어요.</div>';
   render();
+  /* v2.3.3 — 상단 종(🔔) 패널: 내 알림(모집·지원 + 채팅) 모두 보여 주고, 채팅 알림은 해당 채팅방으로 이동 */
+  const myNotifs = allNotifItems();
+  const myUnread = myNotifs.filter(function (n) { return !n.is_read; }).length;
+  const myHtml = myNotifs.length
+    ? '<div class="stack">' + myNotifs.slice(0, 8).map(notifRowHtml).join('') + '</div>'
+    : '<div class="cal-empty">새 알림이 없어요.</div>';
   openSheet({
     eyebrow: 'NOTIFICATIONS',
     title: '알림',
     bodyHtml: '' +
-      '<div class="section-head" style="margin-top:4px"><h2>다가오는 일정</h2><span class="section-meta">' + up.length + '개</span></div>' +
+      (state.member
+        ? '<div class="section-head" style="margin-top:4px"><h2>내 알림</h2><span class="section-meta">안 읽음 ' + myUnread + '개</span>' +
+          (myUnread ? '<button class="link-btn" type="button" data-action="mark-all-read">모두 읽음</button>' : '') + '</div>' +
+          '<div class="notif-list">' + myHtml + '</div>'
+        : '') +
+      '<div class="section-head" style="margin-top:16px"><h2>다가오는 일정</h2><span class="section-meta">' + up.length + '개</span></div>' +
       '<div class="notif-list">' + upHtml + '</div>' +
       '<div class="section-head" style="margin-top:16px"><h2>최신 공지</h2><span class="section-meta">' + ns.length + '개</span></div>' +
       '<div class="notif-list">' + nHtml + '</div>',
@@ -6575,21 +7086,29 @@ function openApplySheet(postId) {
 
 /* ---------- 모집글 작성 시트 ---------- */
 
-function openPostFormSheet() {
+function openPostFormSheet(prefill) {
+  /* v2.3.3 — 자동 피드 공고에서 넘어오면 제목 · 주최 · 마감일 · 분야 · 원문 링크를 미리 채운다 */
+  const pf = prefill || null;
+  const preCat = pf && CATEGORIES.indexOf(pf.category) >= 0 ? pf.category : CATEGORIES[0];
+  const preTitle = pf ? String(pf.title || '').slice(0, 60) : '';
+  const preHost = pf ? String(pf.host || '').slice(0, 60) : '';
+  const preDeadline = (pf && /^\d{4}-\d{2}-\d{2}$/.test(String(pf.deadline || '')) && String(pf.deadline) >= todayStr()) ? String(pf.deadline) : '';
+  const preDesc = pf ? String(pf.description || '').slice(0, 1200) : '';
   openSheet({
-    eyebrow: 'NEW RECRUITMENT',
+    eyebrow: pf ? 'NEW RECRUITMENT · FROM FEED' : 'NEW RECRUITMENT',
     title: '조원 모집 글쓰기',
     bodyHtml: '' +
+      (pf ? '<p class="sample-note" style="margin-top:0">자동 피드 공고에서 제목·분야·원문 링크를 미리 채웠어요. 내용을 다듬어 올려 주세요.</p>' : '') +
       '<form data-form="post">' +
         '<div class="field"><span>카테고리 <b>*</b></span>' +
           '<div class="chip-wrap">' + CATEGORIES.map(function (c, i) {
-            return '<label class="chip-check"><input type="radio" name="category" value="' + esc(c) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(c) + '</span></label>';
+            return '<label class="chip-check"><input type="radio" name="category" value="' + esc(c) + '"' + (c === preCat ? ' checked' : '') + '><span>' + esc(c) + '</span></label>';
           }).join('') + '</div>' +
         '</div>' +
-        '<label class="field"><span>제목 <b>*</b></span><input name="title" maxlength="60" placeholder="예: 2027 반도체 경진대회 — 회로 설계 1명 구해요" required></label>' +
-        '<label class="field"><span>주최 · 대회명 <b>*</b></span><input name="host" maxlength="60" placeholder="예: 대한전자공학회 학생 경진대회" required></label>' +
+        '<label class="field"><span>제목 <b>*</b></span><input name="title" maxlength="60" value="' + esc(preTitle) + '" placeholder="예: 2027 반도체 경진대회 — 회로 설계 1명 구해요" required></label>' +
+        '<label class="field"><span>주최 · 대회명 <b>*</b></span><input name="host" maxlength="60" value="' + esc(preHost) + '" placeholder="예: 대한전자공학회 학생 경진대회" required></label>' +
         '<div class="field-row">' +
-          '<label class="field"><span>마감일 <b>*</b></span><input name="deadline" type="date" min="' + todayStr() + '" required></label>' +
+          '<label class="field"><span>마감일 <b>*</b></span><input name="deadline" type="date" min="' + todayStr() + '" value="' + esc(preDeadline) + '" required></label>' +
           '<label class="field"><span>난이도 <b>*</b></span><select name="level">' + LEVELS.map(function (l) {
             return '<option value="' + esc(l) + '">' + esc(l) + '</option>';
           }).join('') + '</select></label>' +
@@ -6607,7 +7126,7 @@ function openPostFormSheet() {
           '<div class="info-row"><span class="info-k">모집자 (올린 사람)</span><span class="info-v">' + esc(authorLabel((state.memberObj && state.memberObj.name) || state.profile.name, formatYearTag((state.memberObj && state.memberObj.student_id) || state.profile.student_id))) + '</span></div>' +
         '</div>' +
         '<p class="form-hint" style="margin-top:0">올린 사람은 <b>내 계정 이름 · {YY}학번</b>으로 자동 표시돼요. (다른 이름으로 바꿀 수 없어요)</p>' +
-        '<label class="field"><span>상세 설명 <b>*</b></span><textarea name="description" maxlength="1200" rows="5" placeholder="주제, 준비물, 회의 일정, 원하는 팀원을 자유롭게 적어 주세요." required></textarea></label>' +
+        '<label class="field"><span>상세 설명 <b>*</b></span><textarea name="description" maxlength="1200" rows="5" placeholder="주제, 준비물, 회의 일정, 원하는 팀원을 자유롭게 적어 주세요." required>' + esc(preDesc) + '</textarea></label>' +
         '<label class="field"><span>오픈채팅 · 연락처 <b>*</b></span><input name="contact_info" maxlength="120" placeholder="카카오톡 오픈채팅 링크 또는 연락처" required></label>' +
         '<label class="switch-row"><input type="checkbox" name="show_phone"' + (state.profile.show_phone ? ' checked' : '') + '><span class="switch-ui" aria-hidden="true"></span>' +
           '<span>전화번호 공개 허용<small>끄면 오픈채팅·연락처만 보여요. 켜면 로그인한 학회원에게 내 전화번호가 보여요. (기본 OFF)</small></span></label>' +
@@ -7127,12 +7646,36 @@ async function handleAction(action, el) {
 
   /* 지원 알림 (v2.0) */
   if (action === 'open-notifications') { openNotificationsSheet(); return; }
+  /* v2.3.3 — 채팅 알림 '채팅 열기': 해당 채팅방으로 이동 + 알림 읽음 처리 */
+  if (action === 'open-chat-notif') {
+    const nt = findNotifById(id);
+    await openChatFromNotification(nt);
+    return;
+  }
+  /* v2.3.3 — 에리카 라운지: 대회·대외활동 자동 피드 */
+  if (action === 'open-opportunities') { switchTab('opportunities'); return; }
+  if (action === 'opp-filter') {
+    state.opp.filter = el.dataset.filter || 'all';
+    state.opp.limit = 40;
+    render();
+    return;
+  }
+  if (action === 'opp-more') { state.opp.limit = (state.opp.limit || 40) + 40; patchCampusDom(); return; }
+  if (action === 'opp-to-team') { openOppToTeam(id); return; }
+  if (action === 'toggle-cafe') { state.caf.open = !state.caf.open; patchCampusDom(); return; }
+  if (action === 'retry-campus') {
+    campusFeedPromise = null;
+    state.opp.ready = false; state.caf.ready = false;
+    patchCampusDom();
+    loadCampusFeed(true);
+    return;
+  }
   if (action === 'mark-all-read') {
     try {
       await state.store.markNotificationsRead(null);
       await loadMyStuff();
       const root = document.getElementById('sheet-root');
-      if (root && root.classList.contains('open')) openNotificationsSheet(); else render();
+      if (root && root.classList.contains('open')) reopenNotifSheet(); else render();
       toast('알림을 모두 읽음 처리했어요.');
     } catch (err) { toast('읽음 처리하지 못했어요: ' + friendlyError(err), 'error'); }
     return;
@@ -7142,7 +7685,7 @@ async function handleAction(action, el) {
       await state.store.markNotificationsRead(id);
       await loadMyStuff();
       const root = document.getElementById('sheet-root');
-      if (root && root.classList.contains('open')) openNotificationsSheet(); else render();
+      if (root && root.classList.contains('open')) reopenNotifSheet(); else render();
     } catch (err) { toast('읽음 처리하지 못했어요: ' + friendlyError(err), 'error'); }
     return;
   }
@@ -8066,13 +8609,21 @@ function bindEvents() {
       }
     } else if (t.id === 'chat-group-title') {
       if (chatPick) chatPick.groupTitle = t.value;
+    } else if (t.id === 'opp-search') {
+      state.opp.q = t.value;
+      state.opp.limit = 40;
+      patchCampusDom();
     }
   });
 
   document.addEventListener('change', function (e) {
     const t = e.target;
     if (!t) return;
-    if (t.id === 'recruit-sort') {
+    if (t.id === 'opp-sort') {
+      state.opp.sort = t.value;
+      state.opp.limit = 40;
+      patchCampusDom();
+    } else if (t.id === 'recruit-sort') {
       state.recruit.sort = t.value;
       const list = document.getElementById('recruit-list');
       if (list) list.innerHTML = recruitListHtml();
@@ -8165,7 +8716,7 @@ function bindEvents() {
     if (h === 'admin') {
       /* v2.0 — 옛 #admin 북마크 → 회장단·부장단 전용 어플 */
       location.href = './admin.html';
-    } else if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat'].indexOf(h) >= 0) {
+    } else if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat', 'opportunities'].indexOf(h) >= 0) {
       if (state.subview || state.tab !== h) switchTab(h);
     }
   });
@@ -8196,7 +8747,7 @@ async function boot() {
     location.replace('./admin.html');
     return;
   }
-  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat'].indexOf(hashTab) >= 0) {
+  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat', 'opportunities'].indexOf(hashTab) >= 0) {
     state.tab = hashTab;
   }
 
@@ -8221,6 +8772,8 @@ async function boot() {
   bindEvents();
   render();
   registerServiceWorker();
+  /* v2.3.3 — 정적 JSON(대회·대외활동 피드 · 오늘의 학식) 백그라운드 로드 (실패해도 앱은 정상) */
+  loadCampusFeed().catch(function () {});
 }
 
 boot();

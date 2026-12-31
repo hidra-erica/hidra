@@ -333,4 +333,32 @@ export async function seedDemoSandbox(ctx) {
     evChanged = true;
   }
   if (evChanged) lsSet(LS.events, events);
+
+  /* ---------- 5) v2.3.3 — 알림 분리 검수용 시드 (모집·지원 알림 1건 + 채팅 알림 1건) ----------
+     - 조원 탭 빨간 배지/알림 목록에는 'application' 알림만 (1)
+     - 'chat' 알림은 조원 탭에서 빠지고 상단 종(🔔) 알림 패널에서 채팅방으로 이동한다 */
+  const notifications = lsGet(LS.notifications) || [];
+  let notifChanged = false;
+  const hasNotif = function (id) { return notifications.some(function (n) { return n && n.id === id && n.recipient_member_id === GUEST_ID; }); };
+  if (!hasNotif('demo-sb-notif-app-1')) {
+    notifications.unshift({
+      id: 'demo-sb-notif-app-1', recipient_member_id: GUEST_ID, kind: 'application',
+      title: '새 팀원 지원이 왔어요',
+      body: post1.title + ' — 25학번 김도윤(예시) (회로설계) · 2025000011 · 연락처: 오픈채팅 demo-sb-contact',
+      related_post_id: post1.id, related_app_id: null, is_read: false,
+      created_at: iso(now - 3 * HOUR),
+    });
+    notifChanged = true;
+  }
+  if (!hasNotif('demo-sb-notif-chat-1')) {
+    notifications.unshift({
+      id: 'demo-sb-notif-chat-1', recipient_member_id: GUEST_ID, kind: 'chat',
+      title: '새 1:1 채팅 메시지',
+      body: '26학번 서지우(예시) · 네! 자료 정리되면 여기로 보내 드릴게요',
+      related_post_id: null, related_app_id: null, is_read: false,
+      created_at: iso(now - 12 * MIN),
+    });
+    notifChanged = true;
+  }
+  if (notifChanged) lsSet(LS.notifications, notifications);
 }

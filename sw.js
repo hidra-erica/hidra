@@ -1,27 +1,32 @@
 /* ============================================================
    HIDRA Hub · sw.js — Service Worker (PWA offline shell)
    v2.0.0 — 일반 어플(index.html) + 임원진 어플(admin.html) 듀얼 PWA
+   v2.3.3 — 에리카 라운지: 대회·대외활동 자동 피드(#opportunities) + 오늘의 에리카 학식
+            data/*.json 은 network-first (항상 최신 JSON) · 알림 분리 · 달력 워터마크
    v2.3.2 — HOUSE 공식 단톡방 · 그룹 채팅 · 1:1 DM · + 새 채팅
    v2.3.1 — 하단 5탭 · 에타식 풀페이지 채팅함 · 행사 정시 예약 오픈(서버 시각 잠금) · 데모 샌드박스(demo.html)
    - 정적 앱 셸만 캐시합니다. (CDN 폰트/외부 요청은 건드리지 않음)
    - 페이지 이동(navigate)은 network-first → 실패 시 캐시된 해당 페이지
+   - data/*.json (자동 피드 · 학식) 은 network-first → 실패 시 캐시
    - 정적 자산은 cache-first + 백그라운드 업데이트
    - 새 버전 배포 시 CACHE 이름의 버전을 올려 주세요.
 ============================================================ */
 
-const CACHE = 'hidra-hub-v2.3.2-r1';
+const CACHE = 'hidra-hub-v2.3.3-r1';
 const SHELL = [
   './',
   './index.html',
   './admin.html',
   './demo.html',
-  './styles.css?v=232',
-  './config.js?v=232',
-  './app.js?v=232',
-  './demo-seed.js?v=232',
-  './admin.js?v=232',
+  './styles.css?v=233',
+  './config.js?v=233',
+  './app.js?v=233',
+  './demo-seed.js?v=233',
+  './admin.js?v=233',
   './manifest.json',
   './admin-manifest.json',
+  './data/opportunities.json',
+  './data/cafeteria.json',
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/apple-touch-icon.png',
@@ -64,6 +69,22 @@ self.addEventListener('fetch', function (event) {
   let url;
   try { url = new URL(req.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return; /* Pretendard CDN 등은 그대로 통과 */
+
+  /* v2.3.3 — data/*.json (대회·대외활동 자동 피드 · 오늘의 에리카 학식) 은 항상 network-first */
+  if (/\/data\/[^/]+\.json$/i.test(url.pathname)) {
+    event.respondWith(
+      fetch(req, { cache: 'no-cache' }).then(function (res) {
+        if (res && res.status === 200) {
+          const copy = res.clone();
+          caches.open(CACHE).then(function (cache) { cache.put(req, copy); });
+        }
+        return res;
+      }).catch(function () {
+        return caches.match(req).then(function (hit) { return hit || Response.error(); });
+      })
+    );
+    return;
+  }
 
   if (req.mode === 'navigate') {
     const isAdmin = /\/admin\.html$/.test(url.pathname);
