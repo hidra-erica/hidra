@@ -15,9 +15,9 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=220';
+import { CONFIG } from './config.js?v=230';
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.3.0';
 
 /* ============================================================
    1. 정적 메타데이터
@@ -308,6 +308,9 @@ const LS = {
   settings: LS_PREFIX + '_settings_v1',
   roster: LS_PREFIX + '_roster_v1',
   execCodes: LS_PREFIX + '_exec_invite_codes_v1',
+  chatRooms: LS_PREFIX + '_chat_rooms_v1',
+  chatMessages: LS_PREFIX + '_chat_messages_v1',
+  chatReads: LS_PREFIX + '_chat_reads_v1',
 };
 
 /* ---------- 데모 체험용 명부 · 계정 (전부 가상의 예시 데이터 — 실제 인적 정보 아님) ---------- */
@@ -403,6 +406,9 @@ class AdminDemoStore {
     if (localStorage.getItem(LS.settings) === null) this.write(LS.settings, {});
     if (localStorage.getItem(LS.eventBoardPosts) === null) this.write(LS.eventBoardPosts, []);
     if (localStorage.getItem(LS.eventBoardContacts) === null) this.write(LS.eventBoardContacts, {});
+    if (localStorage.getItem(LS.chatRooms) === null) this.write(LS.chatRooms, []);
+    if (localStorage.getItem(LS.chatMessages) === null) this.write(LS.chatMessages, []);
+    if (localStorage.getItem(LS.chatReads) === null) this.write(LS.chatReads, []);
     if (localStorage.getItem(LS.stampCodes) === null) {
       this.write(LS.stampCodes, [{
         code: String(CONFIG.DEMO_STAMP_CODE || '2701'),
@@ -1175,6 +1181,100 @@ class AdminDemoStore {
   async listSportNotes() { return this.read(LS.sportNotes, []); }
   async listAnonPosts() { return this.read(LS.anonPosts, []); }
 
+  /* ----- v2.3.0 1:1 임원진 문의 채팅 (데모 · 일반 어플과 같은 localStorage 키 공유) ----- */
+  _chatLabel(id) {
+    const m = this._memberById(id);
+    if (!m) return '학회원';
+    const sid = String(m.student_id || '').replace(/\D/g, '');
+    const yr = /^\d{4}/.test(sid) ? (sid.slice(2, 4) + '학번') : '';
+    return (yr ? yr + ' ' : '') + (String(m.name || '').trim() || '학회원');
+  }
+  _chatUnreadForExec(room, execId) {
+    const reads = this.read(LS.chatReads, []).filter(function (r) { return r.room_id === room.id && r.member_id === execId; })[0];
+    const since = reads ? new Date(reads.last_read_at).getTime() : 0;
+    return this.read(LS.chatMessages, []).filter(function (m) {
+      return m.room_id === room.id && m.sender_is_exec_desk === false && new Date(m.created_at).getTime() > since;
+    }).length;
+  }
+  _chatTouchRead(roomId, memberId) {
+    const reads = this.read(LS.chatReads, []);
+    const now = new Date().toISOString();
+    const hit = reads.filter(function (r) { return r.room_id === roomId && r.member_id === memberId; })[0];
+    if (hit) hit.last_read_at = now; else reads.push({ room_id: roomId, member_id: memberId, last_read_at: now });
+    this.write(LS.chatReads, reads);
+  }
+  async listInquiryChats() {
+    const exec = state.memberObj;
+    if (!exec) return [];
+    const self = this;
+    return this.read(LS.chatRooms, []).filter(function (r) { return r.kind === 'exec_inquiry'; })
+      .sort(function (a, b) { return String(b.last_message_at).localeCompare(String(a.last_message_at)); })
+      .map(function (r) {
+        const label = self._chatLabel(r.member_a_id);
+        return {
+          id: r.id, kind: r.kind, ref_id: r.ref_id || null, ref_title: r.ref_title || '',
+          peer_label: label, member_label: label,
+          last_message_text: r.last_message_text || '', last_message_at: r.last_message_at, created_at: r.created_at,
+          unread_count: self._chatUnreadForExec(r, exec.id),
+        };
+      });
+  }
+  async listChatMessages(roomId, after) {
+    const exec = state.memberObj;
+    if (!exec) throw new Error('invalid_session');
+    const room = this.read(LS.chatRooms, []).filter(function (r) { return r.id === roomId; })[0];
+    if (!room) throw new Error('not_found');
+    if (!(room.kind === 'exec_inquiry' || room.member_a_id === exec.id || room.member_b_id === exec.id)) throw new Error('forbidden');
+    this._chatTouchRead(roomId, exec.id);
+    const since = after ? new Date(after).getTime() : 0;
+    const msgs = this.read(LS.chatMessages, []).filter(function (m) { return m.room_id === roomId && new Date(m.created_at).getTime() > since; })
+      .sort(function (a, b) { return String(a.created_at).localeCompare(String(b.created_at)); })
+      .slice(-200)
+      .map(function (m) {
+        return { id: m.id, sender_is_exec_desk: !!m.sender_is_exec_desk, sender_label: m.sender_label || '', body: m.body, created_at: m.created_at, mine: m.sender_id === exec.id };
+      });
+    const label = this._chatLabel(room.member_a_id);
+    return {
+      room: {
+        id: room.id, kind: room.kind, ref_id: room.ref_id || null, ref_title: room.ref_title || '',
+        peer_label: label, member_label: label, last_message_text: room.last_message_text || '',
+        last_message_at: room.last_message_at, created_at: room.created_at, unread_count: 0,
+      },
+      messages: msgs,
+      server_now: new Date().toISOString(),
+    };
+  }
+  async sendChatMessage(roomId, body) {
+    const exec = state.memberObj;
+    if (!exec) throw new Error('invalid_session');
+    const rooms = this.read(LS.chatRooms, []);
+    const room = rooms.filter(function (r) { return r.id === roomId; })[0];
+    if (!room) throw new Error('not_found');
+    if (!(room.kind === 'exec_inquiry' || room.member_a_id === exec.id || room.member_b_id === exec.id)) throw new Error('forbidden');
+    const text = String(body == null ? '' : body).trim();
+    if (text.length < 1) throw new Error('empty_message');
+    if (text.length > 1000) throw new Error('message_too_long');
+    const desk = room.kind === 'exec_inquiry' && room.member_a_id !== exec.id && room.member_b_id !== exec.id;
+    const label = desk ? 'HIDRA 임원진' : this._chatLabel(exec.id);
+    const now = new Date().toISOString();
+    const msg = { id: uid(), room_id: roomId, sender_id: exec.id, sender_is_exec_desk: desk, sender_label: label, body: text, created_at: now };
+    const msgs = this.read(LS.chatMessages, []); msgs.push(msg); this.write(LS.chatMessages, msgs);
+    rooms.forEach(function (r) { if (r.id === roomId) { r.last_message_text = text.slice(0, 120); r.last_message_at = now; } });
+    this.write(LS.chatRooms, rooms);
+    this._chatTouchRead(roomId, exec.id);
+    const recipient = desk ? room.member_a_id : (room.member_a_id === exec.id ? room.member_b_id : room.member_a_id);
+    if (recipient && recipient !== exec.id) {
+      const notifs = this.read(LS.notifications, []);
+      notifs.unshift({
+        id: uid(), recipient_member_id: recipient, kind: 'chat',
+        title: desk ? 'HIDRA 임원진 새 메시지' : '새 1:1 채팅 메시지',
+        body: (label + ' · ' + text).slice(0, 300), related_post_id: null, related_app_id: null, is_read: false, created_at: now,
+      });
+      this.write(LS.notifications, notifs);
+    }
+    return { id: msg.id, room_id: roomId, sender_is_exec_desk: desk, sender_label: label, body: text, created_at: now, mine: true };
+  }
+
   async reset() {
     await seedDemoDirectory();
     return true;
@@ -1392,6 +1492,15 @@ class AdminSupabaseStore {
     return this.rpc('admin_delete_event_board_post', { p_token: this.token(), p_post_id: id });
   }
 
+  /* v2.3.0 1:1 임원진 문의 채팅 — require_executive 확인은 서버(admin_list_inquiry_chats)가 함 */
+  listInquiryChats() { return this.rpc('admin_list_inquiry_chats', { p_token: this.token() }); }
+  listChatMessages(roomId, after) {
+    return this.rpc('list_chat_messages', { p_token: this.token(), p_room_id: roomId, p_after: after || null });
+  }
+  sendChatMessage(roomId, body) {
+    return this.rpc('send_chat_message', { p_token: this.token(), p_room_id: roomId, p_body: body });
+  }
+
   listPosts() { return this.rest('posts?select=*&order=created_at.desc'); }
   listNotices() { return this.rest('notices?select=*&order=created_at.desc'); }
   listEvents() { return this.rest('events?select=*&order=sort_order.asc'); }
@@ -1436,6 +1545,8 @@ const state = {
   execCodes: [],
   issuedCode: null,
   inquiries: [],
+  inquiryChats: [],
+  chatRoom: null,
   inqFilter: 'all',
   stampCodes: [],
   stampRequests: [],
@@ -1466,6 +1577,7 @@ const ICON = {
   copy: icon('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/>'),
   alert: icon('<path d="M12 4 3 20h18L12 4Z"/><path d="M12 10v4.5M12 17.2h.01"/>'),
   book: icon('<path d="M4 5.5c2.5-1 5.5-1 8 .5v13c-2.5-1.5-5.5-1.5-8-.5v-13Z"/><path d="M20 5.5c-2.5-1-5.5-1-8 .5v13c2.5-1.5 5.5-1.5 8-.5v-13Z"/>'),
+  send: icon('<path d="M21.5 2.5 2.5 10.5l6.8 2.7 2.7 6.8 9.5-17.5Z"/><path d="M9.3 13.2 21.5 2.5"/>'),
 };
 
 function openSheet(opts) {
@@ -1492,8 +1604,12 @@ function openSheet(opts) {
 function closeSheet() {
   const root = document.getElementById('sheet-root');
   if (!root) return;
+  const hadChat = !!state.chatRoom;
+  stopChatPoll();
+  state.chatRoom = null;
   root.classList.remove('open');
   document.body.classList.remove('sheet-open');
+  if (hadChat) reloadAdminInquiryChatsQuietly();
 }
 
 function toast(msg, kind) {
@@ -1559,6 +1675,8 @@ function friendlyError(err) {
   if (low.indexOf('already_used') >= 0) return '이미 사용된 임원진 코드는 폐기할 수 없어요.';
   if (low.indexOf('invalid_role') >= 0) return '변경할 역할이 올바르지 않아요.';
   if (low.indexOf('invalid_reply') >= 0) return '답변 내용을 적어 주세요.';
+  if (low.indexOf('empty_message') >= 0) return '메시지를 입력해 주세요.';
+  if (low.indexOf('message_too_long') >= 0) return '메시지는 1,000자까지 보낼 수 있어요.';
   if (low.indexOf('invalid_decision') >= 0) return '승인·반려 중 하나를 선택해 주세요.';
   if (low.indexOf('invalid_code') >= 0) return '4자리 숫자 스탬프 코드를 입력해 주세요.';
   if (low.indexOf('invalid_category') >= 0) return '분류를 선택해 주세요.';
@@ -1738,12 +1856,16 @@ async function logoutExec() {
   state.members = [];
   state.execCodes = [];
   state.inquiries = [];
+  state.inquiryChats = [];
   state.stampCodes = [];
   state.stampRequests = [];
   state.issuedCode = null;
   state.loadedSeg = '';
   state.seg = 'overview';
+  stopChatPoll();
+  stopChatListPoll();
   try { localStorage.removeItem(LS.session); } catch (e) { /* ignore */ }
+  state.chatRoom = null;
   closeSheet();
   toast('로그아웃했어요.');
   render();
@@ -1811,9 +1933,11 @@ function viewShell() {
 async function setSeg(seg) {
   state.seg = seg || 'overview';
   state.segLoading = true;
+  stopChatListPoll();
   render();
   await loadSegment(state.seg);
   render();
+  if (state.seg === 'inquiries') startChatListPoll();
 }
 
 async function refreshAdmin() {
@@ -1856,7 +1980,12 @@ async function loadSegment(seg) {
       state.execCodes = res[0] || [];
       state.members = res[1] || [];
     } else if (key === 'inquiries') {
-      state.inquiries = (await state.store.listAllInquiries()) || [];
+      const res = await Promise.all([
+        state.store.listAllInquiries(),
+        (typeof state.store.listInquiryChats === 'function' ? state.store.listInquiryChats() : Promise.resolve([])).catch(function () { return []; }),
+      ]);
+      state.inquiries = res[0] || [];
+      state.inquiryChats = res[1] || [];
     } else if (key === 'events') {
       await loadAll();
     } else if (key === 'stamps') {
@@ -2354,6 +2483,194 @@ function inquiryStatusLabel(status, done) {
   return done ? '답변완료' : (s || '접수됨');
 }
 
+/* ---------- v2.3.0 1:1 임원진 문의 채팅 (4초 폴링 · 닫으면 정지) ---------- */
+const CHAT_POLL_MS = 4000;
+let chatPollTimer = null;
+let chatListPollTimer = null;
+
+function stopChatPoll() {
+  if (chatPollTimer) { clearInterval(chatPollTimer); chatPollTimer = null; }
+}
+function stopChatListPoll() {
+  if (chatListPollTimer) { clearInterval(chatListPollTimer); chatListPollTimer = null; }
+}
+function startChatPoll() {
+  stopChatPoll();
+  chatPollTimer = setInterval(function () {
+    if (document.hidden) return;
+    if (!state.chatRoom || !document.getElementById('chat-messages')) { stopChatPoll(); return; }
+    pollAdminChatRoom().catch(function () { /* 다음 틱에 재시도 */ });
+  }, CHAT_POLL_MS);
+}
+function startChatListPoll() {
+  stopChatListPoll();
+  chatListPollTimer = setInterval(async function () {
+    if (document.hidden || state.seg !== 'inquiries' || state.chatRoom) return;
+    try {
+      const chats = (await state.store.listInquiryChats()) || [];
+      state.inquiryChats = chats;
+      renderAdminChatListInto();
+    } catch (e) { /* 무시 */ }
+  }, CHAT_POLL_MS);
+}
+async function reloadAdminInquiryChatsQuietly() {
+  try {
+    state.inquiryChats = (await state.store.listInquiryChats()) || [];
+    renderAdminChatListInto();
+  } catch (e) { /* 무시 */ }
+}
+function adminChatRowHtml(c) {
+  const unread = Number(c.unread_count) || 0;
+  const label = c.member_label || c.peer_label || '학회원';
+  const nm = String(label).trim().split(' ').pop() || '?';
+  return '<button class="chat-room-row" type="button" data-action="admin-chat-open" data-id="' + esc(c.id) + '">' +
+    '<span class="chat-avatar">' + esc(nm.slice(0, 1)) + '</span>' +
+    '<span class="chat-row-main">' +
+      '<span class="chat-row-top"><strong>' + esc(label) + '</strong><time>' + esc(timeAgo(c.last_message_at || c.created_at)) + '</time></span>' +
+      (c.ref_title ? '<span class="chat-row-ref">' + ICON.copy + '<span>' + esc(c.ref_title) + '</span></span>' : '') +
+      '<span class="chat-row-last">' + esc(c.last_message_text || '아직 메시지가 없어요.') + '</span>' +
+    '</span>' +
+    (unread > 0 ? '<i class="chat-unread">' + (unread > 99 ? '99+' : unread) + '</i>' : '') +
+  '</button>';
+}
+function renderAdminChatListInto() {
+  const box = document.getElementById('admin-chat-list-live');
+  if (!box) return;
+  const chats = state.inquiryChats || [];
+  box.innerHTML = chats.length
+    ? chats.map(adminChatRowHtml).join('')
+    : '<div class="adm-empty">아직 실시간 문의 채팅이 없어요. 학회원이 임원진 연락에서 1:1 문의를 보내면 여기에 표시돼요.</div>';
+}
+function fmtChatTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const h = d.getHours();
+  const ap = h < 12 ? '오전' : '오후';
+  const hh = h % 12 === 0 ? 12 : h % 12;
+  return ap + ' ' + hh + ':' + pad2(d.getMinutes());
+}
+function fmtChatDay(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + WEEKDAYS[d.getDay()] + ')';
+}
+function adminChatBubblesHtml(msgs) {
+  const list = msgs || [];
+  if (!list.length) return '<div class="chat-empty">아직 메시지가 없어요.<br>학회원의 첫 메시지를 기다리는 중이에요.</div>';
+  let out = '';
+  let lastDay = '';
+  let lastLabel = '';
+  list.forEach(function (m) {
+    const d = new Date(m.created_at);
+    const day = isNaN(d.getTime()) ? '' : (d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate());
+    if (day !== lastDay) {
+      out += '<div class="chat-day"><span>' + esc(fmtChatDay(m.created_at)) + '</span></div>';
+      lastDay = day; lastLabel = '';
+    }
+    const mine = !!m.sender_is_exec_desk;
+    const label = m.sender_is_exec_desk ? 'HIDRA 임원진' : (m.sender_label || '학회원');
+    const showWho = !mine && label !== lastLabel;
+    out += '<div class="chat-msg' + (mine ? ' mine' : '') + '">' +
+      (showWho ? '<span class="chat-who">' + esc(label) + '</span>' : '') +
+      '<div class="chat-line"><span class="chat-bubble">' + esc(m.body) + '</span><time class="chat-time">' + esc(fmtChatTime(m.created_at)) + '</time></div>' +
+    '</div>';
+    lastLabel = mine ? '' : label;
+  });
+  return out;
+}
+async function openAdminChatRoom(roomId) {
+  stopChatPoll();
+  state.chatRoom = { roomId: roomId, room: null, messages: [], after: null, sending: false };
+  openSheet({
+    eyebrow: 'HIDRA 임원진 · 1:1 문의',
+    title: '채팅',
+    bodyHtml: '<div class="chat-room"><div class="chat-thread" id="chat-messages"><div class="chat-empty">불러오는 중…</div></div></div>',
+  });
+  try {
+    const res = await state.store.listChatMessages(roomId, null);
+    if (!state.chatRoom || state.chatRoom.roomId !== roomId) return;
+    state.chatRoom.room = res && res.room ? res.room : null;
+    state.chatRoom.messages = (res && res.messages) || [];
+    state.chatRoom.after = state.chatRoom.messages.length ? state.chatRoom.messages[state.chatRoom.messages.length - 1].created_at : null;
+    if (!state.chatRoom.room) { toast('채팅방을 찾을 수 없어요.', 'error'); closeSheet(); return; }
+    renderAdminChatRoomSheet();
+    startChatPoll();
+    reloadAdminInquiryChatsQuietly();
+  } catch (e) {
+    toast('채팅을 불러오지 못했어요: ' + friendlyError(e), 'error');
+    closeSheet();
+  }
+}
+function renderAdminChatRoomSheet() {
+  const cr = state.chatRoom;
+  if (!cr || !cr.room) return;
+  const room = cr.room;
+  const body = '<div class="chat-room">' +
+    '<div class="chat-notice">' + ICON.shield + '<span>' + esc(room.peer_label || '학회원') + ' 님이 보낸 1:1 문의 채팅이에요. 답장은 <b>HIDRA 임원진</b> 명의로 전달되고, 내 이름·전화번호는 보이지 않아요.</span></div>' +
+    '<div class="chat-thread" id="chat-messages">' + adminChatBubblesHtml(cr.messages) + '</div>' +
+    '<form class="chat-form" data-form="admin-chat-send" data-room-id="' + esc(cr.roomId) + '" autocomplete="off">' +
+      '<textarea id="chat-input" name="body" rows="1" maxlength="1000" placeholder="HIDRA 임원진 명의로 답장 (1,000자까지)" enterkeyhint="send" aria-label="답장 입력"></textarea>' +
+      '<button class="chat-send" type="submit" aria-label="답장 보내기">' + ICON.send + '</button>' +
+    '</form>' +
+    '<div class="chat-meta"><span id="chat-char-count">0 / 1,000</span><span>Enter 전송 · Shift+Enter 줄바꿈</span></div>' +
+  '</div>';
+  openSheet({
+    eyebrow: 'HIDRA 임원진 · 1:1 문의',
+    title: room.peer_label || '채팅',
+    bodyHtml: body,
+    after: function () { const box = document.getElementById('chat-messages'); if (box) box.scrollTop = box.scrollHeight; },
+  });
+}
+async function pollAdminChatRoom() {
+  const cr = state.chatRoom;
+  if (!cr || !cr.roomId) return;
+  const res = await state.store.listChatMessages(cr.roomId, cr.after);
+  if (!state.chatRoom || state.chatRoom.roomId !== cr.roomId) return;
+  const msgs = (res && res.messages) || [];
+  if (msgs.length) {
+    state.chatRoom.messages = state.chatRoom.messages.concat(msgs);
+    state.chatRoom.after = msgs[msgs.length - 1].created_at;
+    const box = document.getElementById('chat-messages');
+    if (box) {
+      box.innerHTML = adminChatBubblesHtml(state.chatRoom.messages);
+      box.scrollTop = box.scrollHeight;
+    }
+  }
+  if (res && res.room) state.chatRoom.room = res.room;
+}
+function updateChatCharCount() {
+  const input = document.getElementById('chat-input');
+  const counter = document.getElementById('chat-char-count');
+  if (!input || !counter) return;
+  counter.textContent = String(input.value.length) + ' / 1,000';
+  input.style.height = 'auto';
+  input.style.height = Math.min(104, Math.max(44, input.scrollHeight)) + 'px';
+}
+async function handleAdminChatSend(form) {
+  const cr = state.chatRoom;
+  if (!cr || !cr.roomId || cr.sending) return;
+  const input = form.querySelector('#chat-input');
+  const body = String(input ? input.value : '').trim();
+  if (!body) { toast('답장 내용을 입력해 주세요.', 'error'); if (input) input.focus(); return; }
+  if (body.length > 1000) { toast('메시지는 1,000자까지 보낼 수 있어요.', 'error'); return; }
+  cr.sending = true;
+  const btn = form.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  try {
+    await state.store.sendChatMessage(cr.roomId, body);
+    if (input) input.value = '';
+    updateChatCharCount();
+    await pollAdminChatRoom();
+    const box = document.getElementById('chat-messages');
+    if (box) box.scrollTop = box.scrollHeight;
+  } catch (e) {
+    toast('답장을 보내지 못했어요: ' + friendlyError(e), 'error');
+  } finally {
+    cr.sending = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
 function viewInquiries() {
   const all = state.inquiries || [];
   const filter = state.inqFilter || 'all';
@@ -2361,6 +2678,15 @@ function viewInquiries() {
   const pending = all.filter(function (i) { return !isDone(i); });
   const doneList = all.filter(isDone);
   const list = filter === 'pending' ? pending : (filter === 'done' ? doneList : all);
+
+  /* v2.3.0 — 실시간 1:1 임원진 문의 채팅 */
+  const chats = state.inquiryChats || [];
+  const chatUnread = chats.reduce(function (s, c) { return s + (Number(c.unread_count) || 0); }, 0);
+  const chatSection = '<section class="section" style="margin-bottom:16px">' +
+    '<div class="section-head"><h2>실시간 1:1 임원진 문의 채팅</h2><span class="section-meta">' + chats.length + '개 방' + (chatUnread ? ' · 안 읽음 ' + chatUnread : '') + '</span></div>' +
+    '<p class="hint" style="margin:0 2px 8px">학회원이 <b>HIDRA 임원진</b>에게 보낸 1:1 문의 채팅이에요. 답장은 <b>HIDRA 임원진</b> 명의로 전달되고, 표시 이름은 <b>{YY}학번 {이름}</b>만 보여요. (4초마다 자동 갱신)</p>' +
+    '<div id="admin-chat-list-live" class="chat-list">' + (chats.length ? chats.map(adminChatRowHtml).join('') : '<div class="adm-empty">아직 실시간 문의 채팅이 없어요. 학회원이 임원진 연락에서 1:1 문의를 보내면 여기에 표시돼요.</div>') + '</div>' +
+  '</section>';
 
   const chips = '<div class="chip-scroll">' +
     [['all', '전체', all.length], ['pending', '대기', pending.length], ['done', '완료', doneList.length]].map(function (c) {
@@ -2390,7 +2716,7 @@ function viewInquiries() {
     '</article>';
   };
 
-  return chips +
+  return chatSection + chips +
     (list.length
       ? '<div class="stack">' + list.map(cardHtml).join('') + '</div>'
       : '<div class="adm-empty">' + (filter === 'pending' ? '답변 대기 중인 문의가 없어요.' : '문의가 없어요.') + '</div>') +
@@ -3458,6 +3784,7 @@ async function handleAction(action, el) {
   /* 문의함 */
   if (action === 'inq-filter') { state.inqFilter = el.dataset.filter || 'all'; render(); return; }
   if (action === 'inq-reply-open') { openAdminReplySheet(id); return; }
+  if (action === 'admin-chat-open') { await openAdminChatRoom(id); return; }
 
   /* 공지 · 행사 */
   if (action === 'admin-notice-form') { openAdminNoticeSheet(); return; }
@@ -3810,6 +4137,7 @@ function bindEvents() {
     else if (kind === 'admin-stamp-review') handleAdminStampReviewSubmit(form);
     else if (kind === 'club-note') handleClubNoteSubmit(form);
     else if (kind === 'club-meetup') handleClubMeetupSubmit(form);
+    else if (kind === 'admin-chat-send') handleAdminChatSend(form);
   });
 
   document.addEventListener('change', function (e) {
@@ -3841,6 +4169,8 @@ document.addEventListener('input', function (e) {
     } else if (t.id === 'roster-bulk-input') {
       const box = document.getElementById('roster-bulk-preview');
       if (box) box.innerHTML = bulkPreviewHtml();
+    } else if (t.id === 'chat-input') {
+      updateChatCharCount();
     }
   });
 
@@ -3865,7 +4195,21 @@ document.addEventListener('input', function (e) {
     if (e.key === 'Escape') {
       const root = document.getElementById('sheet-root');
       if (root && root.classList.contains('open')) closeSheet();
+      return;
     }
+    /* v2.3.0 채팅 — Enter 로 바로 답장 전송 (Shift+Enter 줄바꿈 · 한글 조합 중 제외) */
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target && e.target.id === 'chat-input') {
+      e.preventDefault();
+      const form = e.target.closest ? e.target.closest('form[data-form="admin-chat-send"]') : null;
+      if (form) { if (form.requestSubmit) form.requestSubmit(); else form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }
+    }
+  });
+
+  /* v2.3.0 채팅 폴링 — 탭이 숨으면 즉시 정지, 다시 보이면 재시작 */
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) { stopChatPoll(); stopChatListPoll(); return; }
+    if (state.chatRoom) { startChatPoll(); pollAdminChatRoom().catch(function () {}); }
+    else if (state.seg === 'inquiries') { reloadAdminInquiryChatsQuietly(); startChatListPoll(); }
   });
 }
 
