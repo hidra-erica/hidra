@@ -15,10 +15,10 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=234';
-import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=234';
+import { CONFIG } from './config.js?v=235';
+import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=235';
 
-const APP_VERSION = '2.3.4';
+const APP_VERSION = '2.3.5';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -2009,7 +2009,7 @@ function ensureDemoAdminBar() {
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="exec">임원진</button>' +
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="owner">회장단(대표)</button>' +
     '</div>' +
-    '<a class="demo-role-link" href="./demo.html?v=234">일반 앱 ↗</a>';
+    '<a class="demo-role-link" href="./demo.html?v=235">일반 앱 ↗</a>';
   document.body.appendChild(bar);
 }
 function updateDemoAdminBar() {

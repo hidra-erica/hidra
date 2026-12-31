@@ -1,5 +1,8 @@
 /* ============================================================
-   HIDRA Hub · app.js  (v2.3.4 — 일반 학회원 어플)
+   HIDRA Hub · app.js  (v2.3.5 — 일반 학회원 어플)
+   - v2.3.5 대회·대외활동 개인 저장(🔖 북마크) · 🔖 저장함 모아보기 · 저장 많은순(공개 저장 수)
+            홈 첫 화면 3중 중복 정리(배너 알약 제거 · STUDY/CONTACT 2칸) · 공식 로고 통일
+            행사 진행판 카테고리 필터(전체·행사·학술·견학·친목·상시)
    - v2.3.4 홈 배너 바로 아래 🏆 대회·대외활동 큰 바로가기 카드(전자·반도체 추천·전체 건수 동적 표시)
    - v2.3.3 에리카 라운지: 대회·대외활동 자동 피드(#opportunities) + 오늘의 에리카 학식
             채팅 알림 ↔ 모집·지원 알림 분리 · HIDRA 달력 공식 로고 워터마크
@@ -14,10 +17,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=234';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=234';
+import { CONFIG } from './config.js?v=235';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks } from './demo-seed.js?v=235';
 
-const APP_VERSION = '2.3.4';
+const APP_VERSION = '2.3.5';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -1975,12 +1978,48 @@ class DemoStore {
     return this.read(LS.chatRooms, []).filter(function (r) { return r && self._chatMyRoom(r, me); })
       .reduce(function (sum, r) { return sum + self._chatUnread(r, me.id, false); }, 0);
   }
+  /* ----- v2.3.5 대회·대외활동 🔖 저장(북마크) — 데모 전용 localStorage(hidra_hub_demo_opp_bookmarks_v1) ----- */
+  async getOpportunityBookmarkCounts() {
+    const s = demoOppBookmarksRead();
+    return Object.keys(s.counts).map(function (id) {
+      return { opp_id: id, count: Number(s.counts[id]) || 0 };
+    }).filter(function (r) { return r.count > 0; });
+  }
+  async getMyOpportunityBookmarks() {
+    const me = state.memberObj;
+    if (!me) return [];
+    const s = demoOppBookmarksRead();
+    return (Array.isArray(s.mine[me.id]) ? s.mine[me.id] : []).slice();
+  }
+  async toggleOpportunityBookmark(oppId) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const id = String(oppId == null ? '' : oppId).trim();
+    if (!id || id.length > 128) throw new Error('invalid_opp_id');
+    const s = demoOppBookmarksRead();
+    const list = Array.isArray(s.mine[me.id]) ? s.mine[me.id].slice() : [];
+    const idx = list.indexOf(id);
+    let saved;
+    if (idx >= 0) {
+      list.splice(idx, 1);
+      saved = false;
+      s.counts[id] = Math.max(0, (Number(s.counts[id]) || 0) - 1);
+      if (!s.counts[id]) delete s.counts[id];
+    } else {
+      list.push(id);
+      saved = true;
+      s.counts[id] = (Number(s.counts[id]) || 0) + 1;
+    }
+    s.mine[me.id] = list;
+    demoOppBookmarksWrite(s);
+    return { saved: saved, count: Number(s.counts[id]) || 0, opp_id: id };
+  }
 
   reset() {
     [LS.posts, LS.notices, LS.events, LS.studies, LS.tasks, LS.applications, LS.rsvps,
       LS.inquiries, LS.anonPosts, LS.anonComments, LS.anonLikes, LS.sportMeetups, LS.sportNotes, LS.sportRsvps, LS.stampRequests, LS.zoomCheckins,
       LS.stampCodes, LS.stampClaims, LS.settings, LS.roster, LS.execCodes, LS.members, LS.authSessions, LS.session,
-      LS.eventBoardPosts, LS.eventBoardContacts, LS.notifications, LS.chatRooms, LS.chatMessages, LS.chatReads, LS.chatRoomMembers].forEach(function (k) {
+      LS.eventBoardPosts, LS.eventBoardContacts, LS.notifications, LS.chatRooms, LS.chatMessages, LS.chatReads, LS.chatRoomMembers, DEMO_OPP_BOOKMARKS_KEY].forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) { /* ignore */ }
     });
     return this.init();
@@ -2307,6 +2346,18 @@ class SupabaseStore {
     (rows || []).forEach(function (r) { if (r && r.post_id) map[r.post_id] = r.owner_member_id; });
     return map;
   }
+  /* ----- v2.3.5 대회·대외활동 🔖 저장(북마크) — RPC 3개 (테이블 직접 접근은 401 로 막힘) ----- */
+  getOpportunityBookmarkCounts() {
+    return this.rpc('get_opportunity_bookmark_counts', {});
+  }
+  getMyOpportunityBookmarks() {
+    const t = this.token();
+    if (!t) return Promise.resolve([]);
+    return this.rpc('get_my_opportunity_bookmarks', { p_token: t });
+  }
+  toggleOpportunityBookmark(oppId) {
+    return this.rpc('toggle_opportunity_bookmark', { p_token: this.token(), p_opp_id: String(oppId == null ? '' : oppId) });
+  }
 
   reset() { return Promise.resolve(); }
 }
@@ -2361,7 +2412,7 @@ const state = {
   hiddenAnon: [],
   notifSeen: '',
   recruit: { q: '', category: '전체', onlyOpen: false, sort: 'deadline', sub: 'board' },
-  events: { seg: 'calendar' },
+  events: { seg: 'calendar', cat: '전체' },
   comm: { seg: 'contact', anonCat: '전체', boardSeg: 'anon', anonQ: '' },
   profile: { name: '', student_id: '', major: '', cohort: '30기', dept: '', house: '', interests: [], show_phone: false, flipped: false, stamps: [] },
   cal: { ym: '2027-02', selected: '2027-02-25' },
@@ -2370,7 +2421,7 @@ const state = {
   anonComments: null,
   pending: null,
   /* v2.3.3 에리카 라운지 — 대회·대외활동 자동 피드 · 오늘의 에리카 학식 */
-  opp: { filter: 'ee', q: '', sort: 'deadline', limit: 40, data: null, ready: false, error: false },
+  opp: { filter: 'ee', q: '', sort: 'deadline', limit: 40, data: null, ready: false, error: false, counts: {}, mine: [], busy: {} },
   caf: { data: null, ready: false, error: false, open: false },
 };
 
@@ -2940,6 +2991,13 @@ function calCardHtml() {
   const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
   const cells = calMonthCells(ym);
   const evMap = eventsByDateMap();
+  /* v2.3.5 — 카테고리 필터: 선택한 카테고리 일정만 달력 칸·선택일 미리보기에 표시 */
+  const evCat = state.events.cat || '전체';
+  if (evCat !== '전체') {
+    Object.keys(evMap).forEach(function (k) {
+      evMap[k] = (evMap[k] || []).filter(function (e) { return e && e.category === evCat; });
+    });
+  }
   const today = todayStr();
   const sel = state.cal.selected;
 
@@ -2971,7 +3029,7 @@ function calCardHtml() {
 
   /* 월 빠른 이동 pills (2월~7월 · 일정이 있는 달) */
   const monthsMap = {};
-  sortedEvents().forEach(function (e) { monthsMap[String(e.starts_on).slice(0, 7)] = true; });
+  eventsInCat(sortedEvents()).forEach(function (e) { monthsMap[String(e.starts_on).slice(0, 7)] = true; });
   const monthPills = ['2027-02', '2027-03', '2027-04', '2027-05', '2027-06', '2027-07'].map(function (k) {
     if (!monthsMap[k]) return '';
     const mm = Number(k.slice(5, 7));
@@ -3263,7 +3321,8 @@ function viewHome() {
   const topBar = '' +
     '<header class="top-bar">' +
       '<div class="top-brand">' +
-        '<img class="top-logo top-logo-ivory" src="./assets/emblem-ivory.png" alt="HIDRA 엠블럼" width="40" height="40">' +
+        '<img class="top-logo top-logo-blue" src="./assets/logo-blue.png" alt="HIDRA 공식 로고" width="40" height="40">' +
+        '<img class="top-logo top-logo-white" src="./assets/logo-white.png" alt="HIDRA 공식 로고" width="40" height="40">' +
         '<div class="top-title">HIDRA<span class="top-tag">27-1</span></div>' +
       '</div>' +
       '<div class="top-actions">' +
@@ -3343,7 +3402,7 @@ function viewHome() {
     '<section class="ob-banner-wrap">' +
       '<div class="ob-carousel" id="ob-carousel" role="region" aria-roledescription="carousel" aria-label="HIDRA 소식 배너 (좌우로 밀어 넘기기)">' +
         '<div class="ob-slide ob-banner" data-action="go-tab" data-tab="events" data-seg="calendar" role="button" tabindex="0" aria-label="2027-1 개강총회 및 연간 일정 보기">' +
-          '<img class="ob-banner-emblem" src="./assets/emblem-gold.png" alt="" aria-hidden="true">' +
+          '<img class="ob-banner-emblem" src="./assets/logo-white.png" alt="" aria-hidden="true">' +
           '<span class="ob-new-badge">27-1</span>' +
           '<p class="ob-banner-title">30th<br>HIDRA<br>OPENING</p>' +
           '<p class="ob-banner-sub">개강총회 3/9(화)<br>새내기 환영회 2/25 조정중</p>' +
@@ -3358,39 +3417,24 @@ function viewHome() {
         '<button class="ob-dot' + (heroIdx === 0 ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (heroIdx === 0) + '" aria-label="1번 배너 · 30th HIDRA OPENING" data-action="hero-dot" data-idx="0"></button>' +
         '<button class="ob-dot' + (heroIdx === 1 ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (heroIdx === 1) + '" aria-label="2번 배너 · 개강총회 안내" data-action="hero-dot" data-idx="1"></button>' +
       '</div>' +
-      '<div class="ob-floats">' +
-        '<button class="ob-float-pill" type="button" data-action="go-tab" data-tab="recruit">' + ICON.users + '<span>조원 찾기</span></button>' +
-        '<button class="ob-float-pill" type="button" data-action="go-tab" data-tab="events" data-seg="calendar">' + ICON.calendar + '<span>행사 일정</span></button>' +
-      '</div>' +
     '</section>';
 
   /* v2.3.4 — 홈 배너 바로 아래: 대회·대외활동 자동 피드 큰 바로가기 카드 (건수는 opportunities.json 실제 값) */
   const oppCta = '<div class="opp-cta-wrap" id="opp-cta-body">' + oppCtaInnerHtml() + '</div>';
 
+  /* v2.3.5 — 홈 첫 화면 3중 중복 정리: 하단 5탭(조원·행사)과 겹치는 TEAM UP/CALENDAR 타일과 배너 위 흰 알약 제거
+     → 하단 탭에 없는 기능만 2칸으로: STUDY(공부방·소모임) + CONTACT(임원진 문의)
+     → 에리카 라운지의 오늘의 에리카 학식 풀카드는 그대로 유지 (중복 0건) */
   const quick = '' +
-    '<section class="ob-grid-2" aria-label="주요 메뉴">' +
-      '<button class="ob-tile" type="button" data-action="go-tab" data-tab="recruit">' +
-        '<span class="ob-tile-en">TEAM UP</span><span class="ob-tile-ko">조원 찾기</span>' +
-        '<span class="ob-tile-ic blue">' + ICON.users + '</span>' +
+    '<section class="ob-grid-2" aria-label="알짜 기능 바로가기">' +
+      '<button class="ob-tile" type="button" data-action="open-club" data-club="줌공">' +
+        '<span class="ob-tile-en">STUDY</span><span class="ob-tile-ko">공부방 · 소모임</span>' +
+        '<span class="ob-tile-ic blue">' + ICON.video + '</span>' +
       '</button>' +
-      '<button class="ob-tile" type="button" data-action="go-tab" data-tab="events">' +
-        '<span class="ob-tile-en">CALENDAR</span><span class="ob-tile-ko">행사판 · 일정</span>' +
-        '<span class="ob-tile-ic navy">' + ICON.calendar + '</span>' +
+      '<button class="ob-tile" type="button" data-action="open-exec-chat">' +
+        '<span class="ob-tile-en">CONTACT</span><span class="ob-tile-ko">임원진 문의</span>' +
+        '<span class="ob-tile-ic gold">' + ICON.mail + '</span>' +
       '</button>' +
-      '<button class="ob-tile" type="button" data-action="go-tab" data-tab="anon">' +
-        '<span class="ob-tile-en">BOARD</span><span class="ob-tile-ko">게시판 · 회원</span>' +
-        '<span class="ob-tile-ic gold">' + ICON.lock + '</span>' +
-      '</button>' +
-      '<button class="ob-tile" type="button" data-action="open-club" data-club="스꺼러">' +
-        '<span class="ob-tile-en">CLUBS</span><span class="ob-tile-ko">모임 · 스꺼러</span>' +
-        '<span class="ob-tile-ic orange">' + ICON.bolt + '</span>' +
-      '</button>' +
-    '</section>' +
-    '<section class="ob-subgrid-4" aria-label="소모임 및 연락">' +
-      '<button class="ob-mini q-pill-book" type="button" data-action="open-club" data-club="독서클럽"><span class="q-ic">' + ICON.book + '</span><span>독서클럽</span></button>' +
-      '<button class="ob-mini q-pill-zoom" type="button" data-action="open-club" data-club="줌공"><span class="q-ic">' + ICON.video + '</span><span>공부방</span></button>' +
-      '<button class="ob-mini q-pill-imp" type="button" data-action="open-club" data-club="번개"><span class="q-ic">' + ICON.chat + '</span><span>번개</span></button>' +
-      '<button class="ob-mini" type="button" data-action="open-exec-chat"><span class="q-ic">' + ICON.mail + '</span><span>임원진 연락</span></button>' +
     '</section>';
 
   const noticeCard = '' +
@@ -3788,6 +3832,36 @@ function evSegBtn(key, label, cur) {
   return '<button class="seg-btn' + (cur === key ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (cur === key) + '" data-action="ev-seg" data-seg="' + key + '">' + label + '</button>';
 }
 
+/* v2.3.5 — 행사 진행판 카테고리 필터 (실제 events.category 값 기준 · HIDRA 달력 범례 색과 동일) */
+const EVENT_CAT_ORDER = ['행사', '학술', '견학', '친목', '상시'];
+function eventFilterCats() {
+  const have = {};
+  (state.data.events || []).forEach(function (e) { if (e && e.category) have[e.category] = true; });
+  const out = EVENT_CAT_ORDER.filter(function (c) { return have[c]; });
+  Object.keys(have).forEach(function (c) { if (out.indexOf(c) < 0) out.push(c); });
+  return ['전체'].concat(out);
+}
+function eventsInCat(list) {
+  const cat = state.events.cat || '전체';
+  if (cat === '전체') return (list || []).slice();
+  return (list || []).filter(function (e) { return e && e.category === cat; });
+}
+function eventCatChipsHtml() {
+  const cur = state.events.cat || '전체';
+  return '<div class="chip-scroll ev-cat-chips" id="ev-cat-chips" role="tablist" aria-label="행사 카테고리 필터">' +
+    eventFilterCats().map(function (c) {
+      const on = cur === c;
+      const meta = EVENT_META[c];
+      if (c === '전체' || !meta) {
+        return '<button class="chip ev-cat-chip' + (on ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-action="event-cat" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
+      }
+      const dot = '<i class="ev-cat-dot" style="background:' + (on ? '#FFFFFF' : meta.color) + '"></i>';
+      const style = on ? (' style="background:' + meta.color + ';border-color:' + meta.color + ';color:#FFFFFF"') : '';
+      return '<button class="chip ev-cat-chip is-cat' + (on ? ' active is-tinted' : '') + '" type="button" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-action="event-cat" data-cat="' + esc(c) + '"' + style + '>' + dot + esc(c) + '</button>';
+    }).join('') +
+    '</div>';
+}
+
 function viewEvents() {
   const next = nextEvent();
   const seg = state.events.seg;
@@ -3803,17 +3877,25 @@ function viewEvents() {
       evSegBtn('timeline', '타임라인', seg) +
       evSegBtn('notices', '공지', seg) +
     '</div>';
+  /* v2.3.5 — 진행 현황 · 달력 · 타임라인 상단에 카테고리 필터 칩 (공지 탭은 자체 분류 칩 사용) */
+  const catChips = seg === 'notices' ? '' : eventCatChipsHtml();
   let body;
   if (seg === 'timeline') body = eventsTimelineHtml();
   else if (seg === 'calendar') body = calCardHtml();
   else if (seg === 'notices') body = eventsNoticesHtml();
   else body = eventProgressHtml();
-  return head + segs + body;
+  return head + segs + catChips + body;
 }
 
 function eventProgressHtml() {
-  const next = nextEvent();
-  const list = sortedEvents();
+  const cat = state.events.cat || '전체';
+  const all = (cat === '전체' || cat === '상시') ? sortedEvents().concat(recurringEvents()) : sortedEvents();
+  const list = eventsInCat(all);
+  const next = (function () {
+    if (cat === '전체') return nextEvent();
+    const up = eventsInCat(sortedEvents()).filter(function (e) { return e.date_precision !== 'month' && daysUntil(e.starts_on) >= 0; });
+    return up.length ? up[0] : null;
+  })();
   let html = '';
 
   if (next) {
@@ -3837,26 +3919,31 @@ function eventProgressHtml() {
   html += sportBannerHtml();
 
   const cards = list.map(eventCardHtml).join('');
-  return html + (cards || '<div class="empty"><strong>등록된 행사가 없어요</strong><p>행사가 등록되면 여기에 표시됩니다.</p></div>');
+  const empty = cat === '전체'
+    ? '<div class="empty"><strong>등록된 행사가 없어요</strong><p>행사가 등록되면 여기에 표시됩니다.</p></div>'
+    : '<div class="empty"><strong>' + esc(cat) + ' 카테고리 일정이 없어요</strong><p>다른 카테고리 칩을 눌러 보세요.</p><button class="btn btn-soft btn-sm" type="button" data-action="event-cat" data-cat="전체">전체 일정 보기</button></div>';
+  return html + (cards || empty);
 }
 
 function eventCardHtml(ev) {
-  const d = parseDate(ev.starts_on);
+  const d = ev.starts_on ? parseDate(ev.starts_on) : null;
   const isMonth = ev.date_precision === 'month';
   const tasks = tasksForEvent(ev.id);
   const doneCnt = tasks.filter(function (t) { return !!t.done; }).length;
   const pct = tasks.length ? Math.round((doneCnt / tasks.length) * 100) : 0;
 
   let ddayHtml = '';
-  if (!isMonth) {
+  if (d && !isMonth) {
     const n = daysUntil(ev.starts_on);
     const cls = n < 0 ? 'closed' : (n <= 7 ? 'urgent' : 'open');
     ddayHtml = '<span class="dday dday-' + cls + '">' + esc(ddayLabel(ev.starts_on)) + '</span>';
   }
 
-  const dateEl = isMonth
-    ? '<div class="ev-date is-month"><b>' + (d.getMonth() + 1) + '월</b><span>예정</span></div>'
-    : '<div class="ev-date"><b>' + pad2(d.getDate()) + '</b><span>' + WEEKDAYS[d.getDay()] + '</span></div>';
+  const dateEl = !d
+    ? '<div class="ev-date is-month"><b>상시</b><span>' + esc(ev.status || '진행중') + '</span></div>'
+    : (isMonth
+      ? '<div class="ev-date is-month"><b>' + (d.getMonth() + 1) + '월</b><span>예정</span></div>'
+      : '<div class="ev-date"><b>' + pad2(d.getDate()) + '</b><span>' + WEEKDAYS[d.getDay()] + '</span></div>');
 
   const tasksHtml = tasks.length
     ? '<div class="ev-bar"><i style="width:' + pct + '%"></i></div>' + tasks.map(taskRowHtml).join('')
@@ -3902,8 +3989,9 @@ function taskRowHtml(t) {
 }
 
 function eventsTimelineHtml() {
-  const recurring = recurringEvents();
-  const sorted = sortedEvents();
+  const cat = state.events.cat || '전체';
+  const recurring = eventsInCat(recurringEvents());
+  const sorted = eventsInCat(sortedEvents());
   let html = '';
 
   recurring.forEach(function (ev) {
@@ -3923,6 +4011,9 @@ function eventsTimelineHtml() {
   });
 
   if (!groups.length) {
+    if (cat !== '전체') {
+      return html + '<div class="empty"><strong>' + esc(cat) + ' 카테고리 일정이 없어요</strong><p>다른 카테고리 칩을 눌러 보세요.</p><button class="btn btn-soft btn-sm" type="button" data-action="event-cat" data-cat="전체">전체 일정 보기</button></div>';
+    }
     return html + '<div class="empty"><strong>등록된 일정이 없어요</strong><p>일정이 등록되면 여기에 표시됩니다.</p></div>';
   }
 
@@ -5270,8 +5361,9 @@ function openStampSheet() {
 ============================================================ */
 
 const OPP_FILTERS = [
-  { key: 'ee', label: '전자·반도체 추천' },
   { key: 'all', label: '전체' },
+  { key: 'ee', label: '전자·반도체 추천' },
+  { key: 'saved', label: '🔖 저장함' },
   { key: 'contest', label: '대회·공모전' },
   { key: 'activity', label: '대외활동' },
   { key: 'academic', label: '학술·CDC' },
@@ -5346,24 +5438,47 @@ function oppSortByLatest(a, b) {
   if (pa !== pb) return pb.localeCompare(pa);
   return oppIdNum(b) - oppIdNum(a);
 }
+/* v2.3.5 — 저장 수(인기순) 정렬: 공개 저장 수 많은 순 → 같으면 마감 임박순 */
+function oppBookmarkCount(id) {
+  const n = Number(state.opp.counts[String(id)]);
+  return isFinite(n) && n > 0 ? n : 0;
+}
+function oppIsSaved(id) {
+  return (state.opp.mine || []).indexOf(String(id)) >= 0;
+}
+function savedOppCount() { return (state.opp.mine || []).length; }
+function oppSortByPopular(a, b) {
+  const ca = oppBookmarkCount(a.id), cb = oppBookmarkCount(b.id);
+  if (ca !== cb) return cb - ca;
+  return oppSortByDeadline(a, b);
+}
 function filteredOpps() {
   const data = state.opp.data;
   if (!data || !Array.isArray(data.items)) return [];
   const f = state.opp.filter;
   const q = collapseSpaces(state.opp.q || '').toLowerCase();
+  const mine = {};
+  (state.opp.mine || []).forEach(function (id) { mine[String(id)] = true; });
   const list = data.items.filter(function (it) {
     if (!it || !it.title) return false;
-    const st = oppStatus(it);
-    if (st === 'closed') return false;
-    if (f === 'ee') { if (!it.is_ee_semi) return false; }
-    else if (f !== 'all') { if (it.category !== f) return false; }
+    if (f === 'saved') {
+      /* 저장함: 내가 저장한 공고만 · 마감된 공고도 내가 저장한 것이면 함께 보여 준다 */
+      if (!mine[String(it.id)]) return false;
+    } else {
+      const st = oppStatus(it);
+      if (st === 'closed') return false;
+      if (f === 'ee') { if (!it.is_ee_semi) return false; }
+      else if (f !== 'all') { if (it.category !== f) return false; }
+    }
     if (q) {
       const hay = (it.title + ' ' + (it.host || '') + ' ' + (it.source_name || '') + ' ' + ((it.fields || []).join(' ')) + ' ' + ((it.tags || []).join(' '))).toLowerCase();
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
   });
-  list.sort(state.opp.sort === 'latest' ? oppSortByLatest : oppSortByDeadline);
+  if (state.opp.sort === 'latest') list.sort(oppSortByLatest);
+  else if (state.opp.sort === 'popular') list.sort(oppSortByPopular);
+  else list.sort(oppSortByDeadline);
   return list;
 }
 function oppCardHtml(it) {
@@ -5388,10 +5503,20 @@ function oppCardHtml(it) {
     '</p>' +
     (fields ? '<div class="opp-fields">' + fields + '</div>' : '') +
     '<div class="opp-actions">' +
+      oppBookmarkBtnHtml(it) +
       '<a class="opp-btn opp-btn-ghost" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">원문 보기 ↗</a>' +
       '<button class="opp-btn opp-btn-primary" type="button" data-action="opp-to-team" data-id="' + esc(it.id) + '">이 공고로 조원 구하기 →</button>' +
     '</div>' +
   '</article>';
+}
+/* v2.3.5 — 🔖 저장 버튼: 저장 수가 0이면 ‘🔖 저장’, 1 이상이면 ‘🔖 저장 3’ / 저장된 상태 ‘🔖 저장됨 3’ */
+function oppBookmarkBtnHtml(it) {
+  const id = String(it.id);
+  const saved = oppIsSaved(id);
+  const n = oppBookmarkCount(id);
+  const base = saved ? '🔖 저장됨' : '🔖 저장';
+  const label = n > 0 ? base + ' ' + n.toLocaleString() : base;
+  return '<button class="opp-btn opp-btn-save' + (saved ? ' is-saved' : '') + '" type="button" data-action="opp-bookmark" data-id="' + esc(id) + '" aria-pressed="' + (saved ? 'true' : 'false') + '" aria-label="' + (saved ? '관심 공고 저장 해제' : '관심 공고 저장') + '" title="' + (saved ? '눌러서 저장 취소' : '눌러서 관심 공고로 저장') + '">' + esc(label) + '</button>';
 }
 /* v2.3.4 — 홈 배너 바로 아래 큰 CTA 카드: 대회·대외활동 자동 피드 바로가기 (건수는 opportunities.json 에서 동적) */
 function oppCtaCounts() {
@@ -5502,12 +5627,34 @@ function oppCountHtml() {
   if (qtxt) txt += ' · "' + esc(qtxt) + '"';
   return esc(txt) + ' / 전체 ' + total.toLocaleString() + '건';
 }
+/* v2.3.5 — 필터 칩: 전체 · 전자·반도체 추천 · 🔖 저장함 N · 대회·공모전 … */
+function oppChipsHtml() {
+  const s = state.opp;
+  const savedN = savedOppCount();
+  return OPP_FILTERS.map(function (f) {
+    const label = f.key === 'saved' ? (f.label + (savedN > 0 ? ' ' + savedN : '')) : f.label;
+    return '<button class="chip' + (s.filter === f.key ? ' active' : '') + (f.key === 'saved' && s.filter === 'saved' ? ' is-saved-chip' : '') + '" type="button" role="tab" aria-selected="' + (s.filter === f.key) + '" data-action="opp-filter" data-filter="' + f.key + '">' + esc(label) + '</button>';
+  }).join('');
+}
 function oppListHtml() {
   const s = state.opp;
   if (!s.ready) return '<div class="opp-loading"><span class="spinner"></span>대회·대외활동 피드를 불러오는 중…</div>';
   if (s.error || !s.data) {
     return '<div class="empty"><strong>피드를 불러오지 못했어요</strong><p>인터넷 연결을 확인하고 다시 시도해 주세요.</p>' +
       '<button class="btn btn-primary btn-sm" type="button" data-action="retry-campus">다시 불러오기</button></div>';
+  }
+  /* v2.3.5 — 🔖 저장함 모아보기: 비로그인 로그인 안내 · 0건 빈 상태 */
+  if (s.filter === 'saved') {
+    if (!state.member) {
+      return '<div class="empty"><strong>로그인 후 저장한 공고를 모아 볼 수 있어요</strong><p>마음에 드는 공고의 🔖 저장을 누르면 여기에 모아 보여 드려요.</p>' +
+        '<button class="btn btn-primary btn-sm" type="button" data-action="open-auth" data-reason="관심 공고 저장은 로그인 후 가능해요.">로그인하고 모아보기</button></div>' +
+        oppFootHtml();
+    }
+    if (!filteredOpps().length && !collapseSpaces(s.q || '')) {
+      return '<div class="empty"><strong>저장한 공고가 아직 없어요</strong><p>마음에 드는 공고의 🔖 저장을 눌러 모아 보세요!</p>' +
+        '<button class="btn btn-soft btn-sm" type="button" data-action="opp-filter" data-filter="all">전체 공고 보기</button></div>' +
+        oppFootHtml();
+    }
   }
   const list = filteredOpps();
   if (!list.length) {
@@ -5529,16 +5676,13 @@ function oppFootHtml() {
 }
 function viewOpportunities() {
   const s = state.opp;
-  const chips = OPP_FILTERS.map(function (f) {
-    return '<button class="chip' + (s.filter === f.key ? ' active' : '') + '" type="button" data-action="opp-filter" data-filter="' + f.key + '">' + esc(f.label) + '</button>';
-  }).join('');
   return '' +
     '<header class="page-head opp-head">' +
       '<div><p class="eyebrow">CAMPUS FEED</p><h1>대회·대외활동</h1></div>' +
       '<button class="link-btn" type="button" data-action="go-tab" data-tab="home">‹ 홈으로</button>' +
     '</header>' +
-    '<p class="opp-sub">전자·반도체 학생을 위한 <b>대회 · 공모전 · 대외활동 · 장학</b> 소식을 매일 아침 06:30에 자동으로 모아요. 로그인 없이 누구나 볼 수 있어요.</p>' +
-    '<div class="chip-scroll" id="opp-chips" role="tablist" aria-label="공고 필터">' + chips + '</div>' +
+    '<p class="opp-sub">전자·반도체 학생을 위한 <b>대회 · 공모전 · 대외활동 · 장학</b> 소식을 매일 아침 06:30에 자동으로 모아요. 로그인 없이 누구나 볼 수 있고, 🔖 저장은 로그인 후 가능해요.</p>' +
+    '<div class="chip-scroll" id="opp-chips" role="tablist" aria-label="공고 필터">' + oppChipsHtml() + '</div>' +
     '<div class="search-wrap">' +
       '<span class="search-ic">' + ICON.search + '</span>' +
       '<input id="opp-search" class="search-input" type="search" placeholder="대회·공모전·주최·분야 검색" value="' + esc(s.q) + '" autocomplete="off" aria-label="공고 검색">' +
@@ -5548,6 +5692,7 @@ function viewOpportunities() {
       '<select id="opp-sort" class="sort-select" aria-label="정렬">' +
         '<option value="deadline"' + (s.sort === 'deadline' ? ' selected' : '') + '>마감 임박순</option>' +
         '<option value="latest"' + (s.sort === 'latest' ? ' selected' : '') + '>최신 등록순</option>' +
+        '<option value="popular"' + (s.sort === 'popular' ? ' selected' : '') + '>저장 많은순</option>' +
       '</select>' +
     '</div>' +
     '<div id="opp-list" class="stack">' + oppListHtml() + '</div>';
@@ -5557,11 +5702,99 @@ function patchCampusDom() {
   if (c) c.innerHTML = cafeteriaCardInner();
   const cta = document.getElementById('opp-cta-body');
   if (cta) cta.innerHTML = oppCtaInnerHtml();
+  const chips = document.getElementById('opp-chips');
+  if (chips) chips.innerHTML = oppChipsHtml();
   const l = document.getElementById('opp-list');
   if (l) {
     l.innerHTML = oppListHtml();
     const cnt = document.getElementById('opp-count');
     if (cnt) cnt.innerHTML = oppCountHtml();
+  }
+}
+/* ------------------------------------------------------------
+   v2.3.5 — 대회·대외활동 🔖 저장(북마크)
+   · 저장 수(공개) = get_opportunity_bookmark_counts (비로그인 허용 · PII 0건)
+   · 내 저장함 = get_my_opportunity_bookmarks(p_token)
+   · 저장/해제 = toggle_opportunity_bookmark(p_token, p_opp_id) → { saved, count, opp_id }
+   · 낙관적 업데이트 → RPC 결과로 확정 · 실패 시 롤백 + 토스트
+   · 데모 샌드박스(demo.html)는 demo-seed.js 의 데모 전용 localStorage 키로 동일하게 동작
+------------------------------------------------------------ */
+let oppBookmarksPromise = null;
+function loadOppBookmarks() {
+  const p = (async function () {
+    try {
+      const rows = await state.store.getOpportunityBookmarkCounts();
+      const map = {};
+      (Array.isArray(rows) ? rows : []).forEach(function (r) {
+        if (r && r.opp_id && Number(r.count) > 0) map[String(r.opp_id)] = Number(r.count);
+      });
+      state.opp.counts = map;
+    } catch (e) { /* 저장 수 조회 실패는 앱을 막지 않음 */ }
+    try {
+      if (state.member) {
+        const mine = await state.store.getMyOpportunityBookmarks();
+        state.opp.mine = Array.isArray(mine) ? mine.map(String) : [];
+      } else {
+        state.opp.mine = [];
+      }
+    } catch (e) { state.opp.mine = []; }
+    patchCampusDom();
+    return true;
+  })();
+  oppBookmarksPromise = p;
+  return p;
+}
+async function toggleOppBookmark(id) {
+  const oppId = String(id == null ? '' : id);
+  if (!oppId) return;
+  if (!state.member) {
+    requireMember('관심 공고 저장은 로그인 후 가능해요.', { type: 'opp-bookmark', oppId: oppId });
+    return;
+  }
+  if (state.opp.busy && state.opp.busy[oppId]) return;
+  state.opp.busy = state.opp.busy || {};
+  state.opp.busy[oppId] = true;
+  const wasSaved = oppIsSaved(oppId);
+  const prevCount = oppBookmarkCount(oppId);
+  const wantSaved = !wasSaved;
+  /* 1) 낙관적 업데이트 (버튼 클릭 즉시 UI 전환) */
+  if (wantSaved) {
+    if (state.opp.mine.indexOf(oppId) < 0) state.opp.mine = state.opp.mine.concat([oppId]);
+    state.opp.counts[oppId] = prevCount + 1;
+  } else {
+    state.opp.mine = state.opp.mine.filter(function (x) { return x !== oppId; });
+    if (prevCount > 1) state.opp.counts[oppId] = prevCount - 1;
+    else delete state.opp.counts[oppId];
+  }
+  patchCampusDom();
+  try {
+    /* 2) 서버(RPC) 결과로 확정 */
+    const res = await state.store.toggleOpportunityBookmark(oppId);
+    const saved = (res && typeof res.saved === 'boolean') ? res.saved : wantSaved;
+    if (saved) {
+      if (state.opp.mine.indexOf(oppId) < 0) state.opp.mine = state.opp.mine.concat([oppId]);
+    } else {
+      state.opp.mine = state.opp.mine.filter(function (x) { return x !== oppId; });
+    }
+    const c = res && res.count != null ? Number(res.count) : NaN;
+    if (isFinite(c)) {
+      if (c > 0) state.opp.counts[oppId] = c;
+      else delete state.opp.counts[oppId];
+    }
+    toast(saved ? '관심 공고에 저장했어요.' : '저장을 해제했어요.', 'success');
+  } catch (err) {
+    /* 3) 실패 → 롤백 + 토스트 */
+    if (wasSaved) {
+      if (state.opp.mine.indexOf(oppId) < 0) state.opp.mine = state.opp.mine.concat([oppId]);
+    } else {
+      state.opp.mine = state.opp.mine.filter(function (x) { return x !== oppId; });
+    }
+    if (prevCount > 0) state.opp.counts[oppId] = prevCount;
+    else delete state.opp.counts[oppId];
+    toast('저장하지 못했어요: ' + friendlyError(err), 'error');
+  } finally {
+    state.opp.busy[oppId] = false;
+    patchCampusDom();
   }
 }
 function loadCampusFeed(force) {
@@ -5580,8 +5813,12 @@ function loadCampusFeed(force) {
     state.caf.data = res[1] || null;
     state.opp.ready = true; state.caf.ready = true;
     state.opp.error = !res[0]; state.caf.error = !res[1];
+    /* v2.3.5 — 데모 샌드박스일 때만: 상위 전자·반도체 공고에 가상 저장 수(12·8·5·3) 시드 */
+    if (DEMO_SANDBOX && state.opp.data && Array.isArray(state.opp.data.items)) {
+      try { seedDemoOppBookmarks(state.opp.data.items); } catch (e) { /* ignore */ }
+    }
     patchCampusDom();
-    return res;
+    return loadOppBookmarks().then(function () { return res; });
   });
   return campusFeedPromise;
 }
@@ -5701,7 +5938,10 @@ function switchTab(tab, opts) {
   render();
   window.scrollTo(0, 0);
   if (state.tab === 'chat' && state.member) startChatPoll();
-  if (tab === 'opportunities' && !state.opp.ready) loadCampusFeed();
+  if (tab === 'opportunities') {
+    if (!state.opp.ready) loadCampusFeed();
+    else loadOppBookmarks().catch(function () {});
+  }
 }
 
 function leaveChatRoom() {
@@ -6735,6 +6975,8 @@ async function applySession(result) {
   } else if (!isDemo()) { p.stamps = []; }
   saveProfile();
   await loadMyStuff();
+  /* v2.3.5 — 로그인 직후 내 🔖 저장한 공고 갱신 */
+  try { await loadOppBookmarks(); } catch (e) { /* ignore */ }
   /* v2.3.1 — 로그인 직후 조원 찾기 글 작성자 매핑을 바로 갱신 (1:1 채팅 상대 찾기) */
   if (typeof state.store.listPostOwners === 'function') {
     try { state.postOwners = (await state.store.listPostOwners()) || {}; } catch (e) { /* ignore */ }
@@ -6862,11 +7104,13 @@ async function logoutMember() {
   state.chat = { rooms: [], unread: 0 };
   state.chatRoom = null;
   state.postOwners = {};
+  state.opp.mine = [];
   stopChatPoll();
   try { localStorage.removeItem(LS.session); } catch (e) { /* ignore */ }
   closeSheet();
   toast('로그아웃했어요.');
   render();
+  try { loadOppBookmarks(); } catch (e) { /* ignore */ }
 }
 
 function requireMember(reason, pending) {
@@ -6899,6 +7143,7 @@ function runPending(pending) {
   else if (pending.type === 'chat-event-post') chatWithEventPost(pending.postId);
   else if (pending.type === 'exec-chat') openExecChat();
   else if (pending.type === 'event-join') handleEventJoin(pending.eventId);
+  else if (pending.type === 'opp-bookmark') toggleOppBookmark(pending.oppId);
 }
 
 /* ---------- 알림 시트 ---------- */
@@ -7657,6 +7902,8 @@ async function handleAction(action, el) {
   }
   if (action === 'opp-more') { state.opp.limit = (state.opp.limit || 40) + 40; patchCampusDom(); return; }
   if (action === 'opp-to-team') { openOppToTeam(id); return; }
+  /* v2.3.5 — 🔖 저장(북마크) 토글: 낙관적 업데이트 → RPC 확정(실패 시 롤백 + 토스트) */
+  if (action === 'opp-bookmark') { await toggleOppBookmark(id); return; }
   if (action === 'toggle-cafe') { state.caf.open = !state.caf.open; patchCampusDom(); return; }
   if (action === 'retry-campus') {
     campusFeedPromise = null;
@@ -7843,6 +8090,7 @@ async function handleAction(action, el) {
 
   /* 행사판 */
   if (action === 'ev-seg') { state.events.seg = el.dataset.seg; render(); return; }
+  if (action === 'event-cat') { state.events.cat = el.dataset.cat || '전체'; render(); return; }
   if (action === 'toggle-rsvp') { requireMember('참여 관심 표시는 로그인 후 가능해요.', { type: 'rsvp', eventId: id }); return; }
   if (action === 'notice-cat') { state.events.noticeCat = el.dataset.cat; render(); return; }
   if (action === 'open-notice') { openNoticeSheet(id); return; }

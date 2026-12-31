@@ -128,7 +128,11 @@ p, h1, h2, h3, h4 { overflow-wrap: anywhere; }
   padding: 8px 2px 14px;
 }
 .top-brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.top-logo { flex: none; width: 40px; height: 40px; filter: drop-shadow(0 4px 8px rgba(11, 27, 68, .18)); }
+.top-logo { flex: none; width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(11, 27, 68, .18)); }
+/* v2.3.5 — 홈 상단 좌측 로고: 공식 로고 원본(라이트 logo-blue · 다크 logo-white)으로 통일 */
+.top-logo-white { display: none; }
+[data-theme="dark"] .top-logo-blue { display: none; }
+[data-theme="dark"] .top-logo-white { display: inline-block; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, .45)); }
 .top-title {
   display: flex; align-items: baseline; gap: 6px;
   font-size: 24px; font-weight: 800; letter-spacing: .02em; color: var(--navy); line-height: 1;
@@ -2746,7 +2750,15 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
   font-size: 10px; font-weight: 600; color: var(--ink-2); background: var(--surface-2);
   border: 1px solid var(--line); padding: 2px 7px; border-radius: 999px;
 }
-.opp-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.opp-actions { display: grid; grid-template-columns: auto 1fr 1.4fr; gap: 8px; }
+.opp-btn-save {
+  background: #EEF4FF; border-color: #BDD0F7; color: #1E48B8; padding: 0 10px;
+  font-variant-numeric: tabular-nums;
+}
+.opp-btn-save.is-saved {
+  background: var(--cobalt); border-color: var(--cobalt); color: #FFFFFF;
+  box-shadow: 0 6px 14px -8px rgba(30, 79, 163, .65);
+}
 .opp-btn {
   appearance: none; display: inline-flex; align-items: center; justify-content: center;
   min-height: 40px; padding: 0 8px; border-radius: 12px; border: 1px solid transparent;
@@ -2755,6 +2767,12 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 .opp-btn:active { transform: scale(.97); }
 .opp-btn-ghost { background: var(--surface); border-color: var(--line); color: var(--ink-2); }
 .opp-btn-primary { background: var(--cobalt); color: #fff; }
+/* v2.3.5 — 행사 진행판 카테고리 필터 칩 (HIDRA 달력 범례 색과 동일) */
+.ev-cat-chips { margin: 2px 0 12px; padding-bottom: 4px; }
+.ev-cat-chip { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.ev-cat-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+.ev-cat-chip.is-cat.active.is-tinted { box-shadow: 0 6px 14px -6px rgba(11, 27, 68, .45); }
+[data-theme="dark"] .ev-cat-dot { filter: brightness(1.75) saturate(1.35); }
 .opp-loading { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 42px 0; font-size: 12.5px; color: var(--ink-3); }
 .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--cobalt); animation: hspin .8s linear infinite; }
 @keyframes hspin { to { transform: rotate(360deg); } }
@@ -2779,6 +2797,8 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 [data-theme="dark"] .opp-ee { background: #33290F; color: #E6C96E; }
 [data-theme="dark"] .opp-cat { filter: brightness(.92); }
 [data-theme="dark"] .opp-btn-primary { background: #2A56B8; }
+[data-theme="dark"] .opp-btn-save { background: #14203C; border-color: #2A3D61; color: #9FC0FF; }
+[data-theme="dark"] .opp-btn-save.is-saved { background: #2A56B8; border-color: #2A56B8; color: #FFFFFF; }
 [data-theme="dark"] .opp-card.is-soon { border-color: #5A3A26; }
 [data-theme="dark"] .opp-banner { background: linear-gradient(135deg, #16264A, #121C30); border-color: #23324D; }
 [data-theme="dark"] .opp-banner-ic { background: #0F172A; }

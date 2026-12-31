@@ -362,3 +362,61 @@ export async function seedDemoSandbox(ctx) {
   }
   if (notifChanged) lsSet(LS.notifications, notifications);
 }
+
+/* ============================================================
+   v2.3.5 — 데모 샌드박스 전용: 대회·대외활동 🔖 저장(북마크) 체험
+   - 데모 전용 localStorage 키 hidra_hub_demo_opp_bookmarks_v1 만 씁니다.
+     (실서버 Supabase·일반 index.html 기본 접속과는 완전히 분리)
+   - 구조: { seeded: true, counts: { opp_id: N }, mine: { member_id: [opp_id…] } }
+     · counts  = 가상의 다른 학회원들이 저장한 수 + 내가 누른 저장 수
+     · mine    = 데모 역할(학회원·임원진·회장단)별로 내가 저장한 공고 id
+   - 가상 카운트 시드: 상위 전자·반도체 공고 몇 개에 12 · 8 · 5 · 3
+     (opportunities.json 의 실제 id 를 그대로 매핑 · 멱등 — 이미 있으면 유지)
+============================================================ */
+export const DEMO_OPP_BOOKMARKS_KEY = 'hidra_hub_demo_opp_bookmarks_v1';
+export const DEMO_OPP_BOOKMARK_SEED_COUNTS = [12, 8, 5, 3];
+
+/**
+ * 데모 북마크 상태 읽기/저장 (구조 보정 포함)
+ */
+export function demoOppBookmarksRead() {
+  let s = null;
+  try {
+    const raw = localStorage.getItem(DEMO_OPP_BOOKMARKS_KEY);
+    if (raw) s = JSON.parse(raw);
+  } catch (e) { s = null; }
+  if (!s || typeof s !== 'object') s = {};
+  if (!s.counts || typeof s.counts !== 'object') s.counts = {};
+  if (!s.mine || typeof s.mine !== 'object') s.mine = {};
+  return s;
+}
+export function demoOppBookmarksWrite(s) {
+  try { localStorage.setItem(DEMO_OPP_BOOKMARKS_KEY, JSON.stringify(s)); } catch (e) { /* ignore */ }
+}
+
+/**
+ * 데모 북마크 카운트 시드 (멱등)
+ * @param {Array} items opportunities.json items
+ */
+export function seedDemoOppBookmarks(items) {
+  const list = Array.isArray(items) ? items : [];
+  const s = demoOppBookmarksRead();
+  if (s.seeded) return s;
+  // 마감된 공고 제외 · 전자·반도체 추천 중 마감 임박순 상위 4건
+  const today = (function () { try { return new Date().toISOString().slice(0, 10); } catch (e) { return ''; } })();
+  const pool = list.filter(function (it) {
+    return it && it.id && it.is_ee_semi && it.deadline && String(it.deadline) >= today;
+  }).sort(function (a, b) { return String(a.deadline).localeCompare(String(b.deadline)); });
+  // 전자·반도체 추천이 부족하면 일반 진행중 공고로 채움
+  const fallback = list.filter(function (it) {
+    return it && it.id && it.deadline && String(it.deadline) >= today && pool.indexOf(it) < 0;
+  }).sort(function (a, b) { return String(a.deadline).localeCompare(String(b.deadline)); });
+  const picks = pool.concat(fallback).slice(0, DEMO_OPP_BOOKMARK_SEED_COUNTS.length);
+  picks.forEach(function (it, i) {
+    const n = DEMO_OPP_BOOKMARK_SEED_COUNTS[i];
+    s.counts[String(it.id)] = Math.max(Number(s.counts[String(it.id)]) || 0, n);
+  });
+  s.seeded = true;
+  demoOppBookmarksWrite(s);
+  return s;
+}

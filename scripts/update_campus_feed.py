@@ -73,37 +73,80 @@ CAT_LABEL = {
     "scholarship": "장학·지원",
 }
 
-# 전자·반도체 추천 키워드 (대소문자 무시)
-EE_KO_TERMS = [
-    "반도체", "시스템반도체", "AI반도체", "노광", "웨이퍼", "파운드리", "팹리스",
-    "클린룸", "소자", "공정", "패키징", "회로", "전자공학", "전기전자", "전자과",
-    "전력전자", "신호처리", "임베디드", "아날로그", "디지털", "센서", "계측",
-    "로봇", "제어", "통신", "안테나", "레이더", "광학", "레이저", "디스플레이",
-    "배터리", "2차전지", "전지", "양자", "나노", "마이크로", "칩 설계", "칩설계",
-    "설계경진", "반도체설계", "아이디크", "아두이노", "라즈베리", "매트랩",
-    "자율주행", "드론", "스마트팩토리", "스마트시티", "모빌리티", "항공우주",
-    "위성", "국방", "방산", "인공지능", "머신러닝", "딥러닝", "알고리즘",
-    "프로그래밍", "코딩", "소프트웨어", "해커톤", "빅데이터", "데이터분석",
-    "데이터 분석", "데이터 사이언스", "클라우드", "사이버보안", "정보보안",
-    "사물인터넷", "웨어러블", "메타버스", "전기차", "스마트그리드", "신소재",
-    "신재생", "에너지", "물리", "전자기", "임베디드", "펌웨어", "펌웨어개발",
-    "로켓", "위성체", "우주", "레이더", "통신망", "네트워크", "보안", "암호",
+# ------------------------------------------------------------
+# v2.3.5 — 전자·반도체 추천 정밀 키워드 (오탐 제거)
+#   1) 반도체·전자 HW 핵심 키워드(EE_HARD)가 제목·분야에 있으면 추천.
+#   2) "AI" 단독 매칭 금지 — AI반도체·NPU·Physical AI·온디바이스 AI·Edge AI·임베디드 AI·
+#      AI 칩·AI 가속기 같은 HW/반도체 조합(EE_AI_HW)만.
+#   3) "IC"·"EE"·"IP"·"RF" 같은 짧은 영문 약어는 단어 경계 + 문맥(조합) 필수.
+#   4) 넓은 공학 맥락 키워드(EE_CTX)와 AI HW 조합은 무역·관광·컨벤션·마케팅·뷰티·웹툰·패션·
+#      요리·식음료·부동산·보험 등 비전공 주제(EE_NEG_TOPIC)가 핵심이면 제외.
+# ------------------------------------------------------------
+EE_HARD_KO = [
+    "반도체", "시스템반도체", "비메모리", "파운드리", "팹리스", "웨이퍼", "노광", "식각", "증착",
+    "포토레지스트", "클린룸", "패키징", "전자공학", "전기전자", "전자과", "회로", "소자",
+    "전력전자", "임베디드", "펌웨어", "신호처리", "계측", "아날로그", "디지털 회로", "디지털회로",
+    "아두이노", "라즈베리파이", "라즈베리", "매트랩", "아이디크", "설계경진", "반도체설계",
+    "집적회로", "전자회로", "회로설계", "마이크로컨트롤러", "마이크로프로세서",
 ]
-EE_EN_TERMS = [
-    "FPGA", "ASIC", "SoC", "Verilog", "VHDL", "PCB", "DSP", "IoT", "IEEE", "IC",
-    "AI", "HBM", "EUV", "RF", "5G", "6G", "SW", "IT", "MATLAB", "Arduino",
-    "Raspberry", "GPU", "CPU", "NPU", "EDA", "SPICE", "MCU", "Firmware",
-    "TinyML", "LLM", "ML", "VLSI", "Embedded", "Antenna", "Sensor", "Robot",
-    "Robotics", "Drone", "Quantum", "Display", "Battery", "Coding",
-    "Programming", "Software", "Hackathon", "Semiconductor", "Electronics",
-    "Circuit", "Chip", "AIoT", "Cloud", "Cybersecurity", "Startup",
-    "CDC", "IDEC", "ISOCC", "MPW", "VLSI", "SoC", "FPGA",
+EE_HARD_EN = [
+    "FPGA", "ASIC", "SoC", "RFIC", "MMIC", "PMIC", "Verilog", "VHDL", "PCB", "MCU", "DSP",
+    "HBM", "EUV", "SEMICON", "IEEE", "IDEC", "ISOCC", "CDC", "MPW", "VLSI", "EDA", "SPICE",
+    "STM32", "MATLAB", "Arduino", "Raspberry", "TinyML", "Firmware", "Embedded",
+    "Semiconductor", "Electronics", "Circuit", "NPU", "GPU", "CPU",
 ]
-_EE_EN_RX = re.compile(
-    r"(?<![A-Za-z0-9])(" + "|".join(re.escape(t) for t in sorted(set(EE_EN_TERMS), key=len, reverse=True)) + r")(?![A-Za-z0-9])",
+EE_AI_HW_KO = [
+    "AI반도체", "AI 반도체", "AI칩", "AI 칩", "AI가속기", "AI 가속기", "AI 하드웨어",
+    "온디바이스 AI", "온디바이스AI", "피지컬 AI", "피지컬AI", "임베디드 AI",
+]
+EE_CTX_KO = [
+    "제어", "로봇", "센서", "통신", "안테나", "레이더", "광학", "레이저", "디스플레이",
+    "배터리", "2차전지", "전기차", "드론", "양자", "스마트팩토리", "전자기",
+]
+EE_CTX_EN = ["Antenna", "Sensor", "Robotics", "Robot", "Drone", "Quantum", "Display", "Battery"]
+# 짧은 영문 약어(IC·EE·IP·RF)와 AI HW 조합은 단어 경계 + 문맥 필수 (단독 매칭 금지)
+EE_ABBR_RX = [
+    re.compile(r"(?<![A-Za-z0-9])IC\s*(?:설계|design|반도체|회로|칩|공정|공학|엔지니어|학회|대회|경진|워크샵|세미나)", re.I),
+    re.compile(r"(?<![A-Za-z0-9])EE\s*(?:과|전공|학과|설계|회로|반도체|엔지니어)", re.I),
+    re.compile(r"(?:전기|전자|전기전자|반도체)\s*[\(（]?\s*EE\s*[\)）]?", re.I),
+    re.compile(r"(?<![A-Za-z0-9])IP\s*(?:설계|코어|반도체|블록|개발|HW|하드웨어)|반도체\s*IP", re.I),
+    re.compile(r"(?<![A-Za-z0-9])RF\s*(?:설계|회로|모듈|반도체|칩|필터|증폭기|공학)", re.I),
+    re.compile(r"(?<![A-Za-z0-9])Physical\s*AI(?![A-Za-z0-9])", re.I),
+    re.compile(r"(?<![A-Za-z0-9])Edge\s*AI(?![A-Za-z0-9])", re.I),
+    re.compile(r"(?<![A-Za-z0-9])AI\s*(?:chip|accelerator|hardware|semiconductor)", re.I),
+]
+# 비전공 주제 — EE_HARD 키워드가 없으면 추천하지 않는다
+EE_NEG_TOPIC = [
+    "무역", "관광", "컨벤션", "마케팅", "뷰티", "웹툰", "패션", "요리", "식음료", "부동산",
+    "보험", "화장품", "음악", "영상", "광고", "숏폼", "체험단", "서포터즈", "기자단", "봉사",
+    "앰버서더", "홍보단", "복지", "금융", "핀테크", "트레이딩", "주식", "부동산",
+]
+
+
+def _ee_build_rx(terms, *, ko_guard=None):
+    terms = sorted(set(terms), key=len, reverse=True)
+    parts = []
+    for t in terms:
+        if ko_guard and t in ko_guard:
+            parts.append(ko_guard[t])
+        else:
+            parts.append(re.escape(t))
+    return re.compile("|".join(parts))
+
+
+# '소자' 는 '중소자영업' 같은 단어 안에서 걸리지 않게 앞 글자가 '중'이면 제외
+_EE_HARD_KO_RX = _ee_build_rx(EE_HARD_KO, ko_guard={"소자": r"(?<!중)소자"})
+_EE_AI_HW_KO_RX = _ee_build_rx(EE_AI_HW_KO)
+_EE_CTX_KO_RX = _ee_build_rx(EE_CTX_KO)
+_EE_HARD_EN_RX = re.compile(
+    r"(?<![A-Za-z0-9])(" + "|".join(re.escape(t) for t in sorted(set(EE_HARD_EN), key=len, reverse=True)) + r")(?![A-Za-z0-9])",
     re.IGNORECASE,
 )
-_EE_KO_RX = re.compile("|".join(re.escape(t) for t in sorted(set(EE_KO_TERMS), key=len, reverse=True)))
+_EE_CTX_EN_RX = re.compile(
+    r"(?<![A-Za-z0-9])(" + "|".join(re.escape(t) for t in sorted(set(EE_CTX_EN), key=len, reverse=True)) + r")(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
+_EE_NEG_RX = _ee_build_rx(EE_NEG_TOPIC)
 
 # IDEC 공지에서 '기회'가 아닌 안내성 글은 거른다
 IDEC_SKIP_WORDS = ["정전", "무단결석", "기부금", "서버 접속", "제출방법", "VOD", "YouTube",
@@ -227,18 +270,42 @@ def status_for(deadline, start=None, always=False, ref=None):
     return "open"
 
 
+def _ee_collect(rx, text, hits, upper_short=False):
+    for m in rx.finditer(text):
+        raw = m.group(0)
+        t = (raw.upper() if len(raw) <= 4 else raw) if upper_short else raw
+        if t not in hits:
+            hits.append(t)
+
+
 def ee_match(title, extra=""):
+    """전자·반도체 추천 키워드 매칭 (v2.3.5 정밀화).
+    - EE_HARD(반도체·회로·임베디드·FPGA·IDEC …) 있으면 바로 추천.
+    - AI HW 조합(피지컬 AI·온디바이스 AI …)과 맥락 키워드(로봇·센서·통신 …)는
+      비전공 주제(EE_NEG_TOPIC)가 없을 때만 추천.
+    - "AI" 단독·"IC"/"EE"/"IP"/"RF" 단독은 매칭하지 않는다.
+    """
     text = (str(title or "") + " " + str(extra or ""))
-    hits = []
-    for m in _EE_KO_RX.finditer(text):
-        t = m.group(0)
-        if t not in hits:
-            hits.append(t)
-    for m in _EE_EN_RX.finditer(text):
-        t = m.group(0).upper() if len(m.group(0)) <= 4 else m.group(0)
-        if t not in hits:
-            hits.append(t)
-    return hits
+    hard = []
+    _ee_collect(_EE_HARD_KO_RX, text, hard)
+    _ee_collect(_EE_HARD_EN_RX, text, hard, upper_short=True)
+    for rx in EE_ABBR_RX:
+        m = rx.search(text)
+        if m:
+            t = m.group(0).strip()
+            if t not in hard:
+                hard.append(t)
+    if hard:
+        return hard[:6]
+    soft = []
+    _ee_collect(_EE_AI_HW_KO_RX, text, soft)
+    _ee_collect(_EE_CTX_KO_RX, text, soft)
+    _ee_collect(_EE_CTX_EN_RX, text, soft)
+    if not soft:
+        return []
+    if _EE_NEG_RX.search(text):
+        return []
+    return soft[:6]
 
 
 def make_item(*, sid, title, url, source_name, source_id, category, deadline=None,
@@ -251,7 +318,8 @@ def make_item(*, sid, title, url, source_name, source_id, category, deadline=Non
     start_s = start.isoformat() if start else None
     st = status_override or status_for(deadline, start, always)
     fields = [clean_text(f) for f in (fields or []) if clean_text(f)][:5]
-    hits = ee_match(title, " ".join(fields) + " " + (host or ""))
+    # v2.3.5 — 주최(host) 기관명 매칭은 오탐 원인(과학기술정보통신부·중소자영업총연합회 등)이라 제외
+    hits = ee_match(title, " ".join(fields))
     return {
         "id": sid,
         "title": title[:140],
@@ -266,6 +334,7 @@ def make_item(*, sid, title, url, source_name, source_id, category, deadline=Non
         "host": clean_text(host)[:80],
         "fields": fields,
         "tags": hits[:6],
+        "ee_tags": hits[:6],
         "is_ee_semi": bool(hits),
         "posted": posted,
     }
