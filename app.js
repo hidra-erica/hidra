@@ -6893,7 +6893,7 @@ function chatRoomPageHtml() {
         '<span class="chat-room-head-sub">' + tag + (room ? '<span class="chat-room-more">' + (isAnon ? '안내' : '참여자') + ' ›</span>' : '') + '</span>' +
       '</button>' +
     '</header>' +
-    '<div id="chat-team-wrap" class="chat-team-wrap">' + chatTeamBarHtml(room) + '</div>' +
+    '<div id="chat-team-wrap" class="chat-team-wrap" data-html="' + esc(chatTeamBarHtml(room)) + '">' + chatTeamBarHtml(room) + '</div>' +
     '<div class="chat-notice">' + ICON.lock + '<span>' + esc(notice) + '</span></div>' +
     '<div class="chat-thread" id="chat-messages">' + (room ? chatBubblesHtml(cr.messages, 'member') : '<div class="chat-empty">메시지를 불러오는 중…</div>') + '</div>' +
     '<div class="chat-compose">' +
