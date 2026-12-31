@@ -2627,20 +2627,25 @@ function renderAdminChatRoomSheet() {
 }
 async function pollAdminChatRoom() {
   const cr = state.chatRoom;
-  if (!cr || !cr.roomId) return;
-  const res = await state.store.listChatMessages(cr.roomId, cr.after);
-  if (!state.chatRoom || state.chatRoom.roomId !== cr.roomId) return;
-  const msgs = (res && res.messages) || [];
-  if (msgs.length) {
-    state.chatRoom.messages = state.chatRoom.messages.concat(msgs);
-    state.chatRoom.after = msgs[msgs.length - 1].created_at;
-    const box = document.getElementById('chat-messages');
-    if (box) {
-      box.innerHTML = adminChatBubblesHtml(state.chatRoom.messages);
-      box.scrollTop = box.scrollHeight;
+  if (!cr || !cr.roomId || cr.polling) return;
+  cr.polling = true;
+  try {
+    const res = await state.store.listChatMessages(cr.roomId, cr.after);
+    if (!state.chatRoom || state.chatRoom.roomId !== cr.roomId) return;
+    const seen = {};
+    state.chatRoom.messages.forEach(function (m) { seen[m.id] = true; });
+    const msgs = ((res && res.messages) || []).filter(function (m) { return m && m.id && !seen[m.id]; });
+    if (msgs.length) {
+      state.chatRoom.messages = state.chatRoom.messages.concat(msgs);
+      state.chatRoom.after = msgs[msgs.length - 1].created_at;
+      const box = document.getElementById('chat-messages');
+      if (box) {
+        box.innerHTML = adminChatBubblesHtml(state.chatRoom.messages);
+        box.scrollTop = box.scrollHeight;
+      }
     }
-  }
-  if (res && res.room) state.chatRoom.room = res.room;
+    if (res && res.room) state.chatRoom.room = res.room;
+  } finally { cr.polling = false; }
 }
 function updateChatCharCount() {
   const input = document.getElementById('chat-input');
