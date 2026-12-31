@@ -1,5 +1,7 @@
 /* ============================================================
-   HIDRA Hub · app.js  (v2.3.8 — 일반 학회원 어플)
+   HIDRA Hub · app.js  (v2.3.9 — 일반 학회원 어플)
+   - v2.3.9 ✅ 조원 찾기 1:1 채팅방 '팀원 확정' 버튼(작성자 전용 · 확정한 사람만 모집 인원 +1 · 취소 시 -1 · 정원 도달 자동 모집 마감/재모집)
+            · 채팅방 상단 서브라인(글 제목) 오른쪽 글씨 잘림 수정(말줄임표)
    - v2.3.8 🍜 오늘의 에리카 학식 메뉴 글자 잘림 수정(접힌 상태: 한글 메뉴 전체 줄바꿈 · 영문은 펼치기에서 · 같이먹어요 버튼 아래 우측) · 비로그인→로그인 직후 익명 게시판 목록 즉시 로드(loadAnon)
    - v2.3.7 🔒 익명 게시판 '익명 쪽지'(에타식 · 양쪽 모두 익명 · 임원진도 열람 불가) · 조원 찾기 1:1 채팅 강조
             (카드 버튼 · 모집 상세 큰 버튼 · 지원 완료 안내 버튼) · 지원서 연락처 선택 입력 · 채팅 탭 '익명 쪽지' 칩
@@ -22,10 +24,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=238';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=238';
+import { CONFIG } from './config.js?v=239';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=239';
 
-const APP_VERSION = '2.3.8';
+const APP_VERSION = '2.3.9';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -513,6 +515,7 @@ const LS = {
   chatMessages: LS_PREFIX + '_chat_messages_v1',
   chatReads: LS_PREFIX + '_chat_reads_v1',
   chatRoomMembers: LS_PREFIX + '_chat_room_members_v1',
+  postConfirmed: LS_PREFIX + '_post_confirmed_v1',
 };
 const SESSION_DAYS = 365;
 
@@ -921,6 +924,7 @@ class DemoStore {
     if (localStorage.getItem(LS.chatMessages) === null) this.write(LS.chatMessages, []);
     if (localStorage.getItem(LS.chatReads) === null) this.write(LS.chatReads, []);
     if (localStorage.getItem(LS.chatRoomMembers) === null) this.write(LS.chatRoomMembers, []);
+    if (localStorage.getItem(LS.postConfirmed) === null) this.write(LS.postConfirmed, []);
     /* v2.3.1 — 데모 샌드박스(demo.html · ?demo=1)일 때만: 데모 계정 3개 + 풍성한 시드 */
     if (DEMO_SANDBOX) {
       try { await seedDemoSandbox({ LS: LS, hashPassword: hashPassword, randomHex: randomHex }); } catch (e) { console.error(e); }
@@ -1174,6 +1178,8 @@ class DemoStore {
     apps = apps.filter(function (a) { return a.post_id !== postId; });
     this.write(LS.applications, apps);
     this.write(LS.notifications, this.read(LS.notifications, []).filter(function (n) { return n.related_post_id !== postId; }));
+    /* v2.3.9 — 글 삭제 시 팀원 확정 행도 함께 정리 (라이브 DB ON DELETE CASCADE 와 동일) */
+    this.write(LS.postConfirmed, this.read(LS.postConfirmed, []).filter(function (c) { return c && c.post_id !== postId; }));
     return true;
   }
   async getContact(postId) {
@@ -1765,7 +1771,7 @@ class DemoStore {
     else if (room.kind === 'anon') peerLabel = '익명';
     else if (deskView) peerLabel = this._chatMemberLabel(room.member_a_id);
     else if (room.kind !== 'exec_inquiry') peerLabel = this._chatMemberLabel(room.member_a_id === me.id ? room.member_b_id : room.member_a_id);
-    return {
+    const view = {
       id: room.id, kind: room.kind, house: room.house || null, title: room.title || '',
       ref_id: room.ref_id || null, ref_title: room.ref_title || '', created_by: room.kind === 'anon' ? null : (room.created_by || null),
       last_message_text: room.last_message_text || '', last_message_at: room.last_message_at, created_at: room.created_at,
@@ -1774,7 +1780,25 @@ class DemoStore {
       expired: !!(room.kind === 'meal' && room.expires_at && new Date(room.expires_at).getTime() <= Date.now()),
       member_count: self._chatMemberCount(room),
       peer_label: peerLabel, unread_count: self._chatUnread(room, me.id, deskView),
+      /* v2.3.9 — 팀원 확정 필드 (chat_room_json 과 같은 키 · 조원 찾기(kind='post') 방에서만 값) */
+      is_post_owner: false, confirmed_member: false, me_confirmed: false, confirmed_count: 0,
+      post_headcount: null, post_target: null, post_status: null, post_full: false,
     };
+    if (room.kind === 'post') {
+      const post = self.read(LS.posts, []).filter(function (p) { return p && p.id === room.ref_id; })[0] || null;
+      const ownerId = post ? (post.owner_member_id || '') : '';
+      const peerId = room.member_a_id === me.id ? room.member_b_id : room.member_a_id;
+      const conf = post ? self.read(LS.postConfirmed, []).filter(function (c) { return c && c.post_id === post.id; }) : [];
+      view.is_post_owner = !!(ownerId && ownerId === me.id);
+      view.confirmed_member = conf.some(function (c) { return c.member_id === peerId; });
+      view.me_confirmed = conf.some(function (c) { return c.member_id === me.id; });
+      view.confirmed_count = conf.length;
+      view.post_headcount = post ? (Number(post.team_current) || 0) : null;
+      view.post_target = post ? (Number(post.team_target) || 0) : null;
+      view.post_status = post ? (post.status || '') : null;
+      view.post_full = post ? ((Number(post.team_current) || 0) >= (Number(post.team_target) || 0)) : false;
+    }
+    return view;
   }
   _chatTouchRead(roomId, memberId) {
     const reads = this.read(LS.chatReads, []);
@@ -2054,6 +2078,63 @@ class DemoStore {
     }
     return { id: msg.id, room_id: roomId, sender_is_exec_desk: desk, sender_label: label, body: text, created_at: now, mine: true };
   }
+  /* v2.3.9 — 조원 찾기 채팅방 '팀원 확정' (작성자만 · 확정한 사람만 +1 · 취소 -1 · 정원 도달 자동 마감/재모집) */
+  async setTeamMemberConfirmed(roomId, confirm) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const room = this._chatRoomById(roomId);
+    if (!room) throw new Error('not_found');
+    if (room.kind !== 'post') throw new Error('not_post_room');
+    if (room.member_a_id !== me.id && room.member_b_id !== me.id) throw new Error('forbidden');
+    const posts = this.read(LS.posts, []);
+    const post = posts.filter(function (p) { return p && p.id === room.ref_id; })[0];
+    if (!post) throw new Error('not_found');
+    if (!post.owner_member_id || post.owner_member_id !== me.id) throw new Error('forbidden');
+    const peerId = room.member_a_id === me.id ? room.member_b_id : room.member_a_id;
+    if (!peerId || peerId === me.id) throw new Error('no_peer');
+    if (!this._findMember(peerId)) throw new Error('peer_not_found');
+    const want = !!confirm;
+    let conf = this.read(LS.postConfirmed, []);
+    const had = conf.some(function (c) { return c && c.post_id === post.id && c.member_id === peerId; });
+    const now = new Date().toISOString();
+    let changed = false;
+    if (want) {
+      if (!had) {
+        if ((Number(post.team_current) || 0) >= (Number(post.team_target) || 0)) throw new Error('team_full');
+        if (post.status !== 'recruiting') throw new Error('post_closed');
+        conf.push({ post_id: post.id, member_id: peerId, room_id: room.id, confirmed_by: me.id, created_at: now });
+        post.team_current = Math.min(Number(post.team_target) || 0, (Number(post.team_current) || 0) + 1);
+        if (post.team_current >= (Number(post.team_target) || 0)) { post.status = 'closed'; post.auto_closed = true; }
+        changed = true;
+      }
+    } else if (had) {
+      conf = conf.filter(function (c) { return !(c && c.post_id === post.id && c.member_id === peerId); });
+      post.team_current = Math.max(1, (Number(post.team_current) || 0) - 1);
+      if (post.auto_closed && post.team_current < (Number(post.team_target) || 0)) { post.status = 'recruiting'; post.auto_closed = false; }
+      changed = true;
+    }
+    if (changed) {
+      this.write(LS.postConfirmed, conf);
+      this.write(LS.posts, posts);
+      const body = (want ? '✅ 팀원으로 확정됐어요! (' : '팀원 확정이 취소됐어요. (') + post.team_current + '/' + post.team_target + '명)';
+      const msgs = this.read(LS.chatMessages, []);
+      msgs.push({ id: uid(), room_id: room.id, sender_id: me.id, sender_is_exec_desk: false, sender_label: this._chatMemberLabel(me.id), body: body, created_at: now });
+      this.write(LS.chatMessages, msgs);
+      const rooms = this.read(LS.chatRooms, []);
+      rooms.forEach(function (r) { if (r && r.id === room.id) { r.last_message_text = body.slice(0, 120); r.last_message_at = now; } });
+      this.write(LS.chatRooms, rooms);
+      this._chatTouchRead(room.id, me.id);
+      const notifs = this.read(LS.notifications, []);
+      notifs.unshift({
+        id: uid(), recipient_member_id: peerId, kind: 'system',
+        title: want ? '팀원으로 확정됐어요!' : '팀원 확정이 취소됐어요.',
+        body: (post.title + ' · 팀원 ' + post.team_current + '/' + post.team_target + '명').slice(0, 300),
+        related_post_id: post.id, related_app_id: null, is_read: false, created_at: now,
+      });
+      this.write(LS.notifications, notifs);
+    }
+    return this._chatRoomView(this._chatRoomById(roomId), me, false);
+  }
   async getUnreadChatCount() {
     const me = state.memberObj;
     if (!me) return 0;
@@ -2188,7 +2269,7 @@ class DemoStore {
     [LS.posts, LS.notices, LS.events, LS.studies, LS.tasks, LS.applications, LS.rsvps,
       LS.inquiries, LS.anonPosts, LS.anonComments, LS.anonLikes, LS.anonNoteKeys, LS.sportMeetups, LS.sportNotes, LS.sportRsvps, LS.stampRequests, LS.zoomCheckins,
       LS.stampCodes, LS.stampClaims, LS.settings, LS.roster, LS.execCodes, LS.members, LS.authSessions, LS.session,
-      LS.eventBoardPosts, LS.eventBoardContacts, LS.notifications, LS.chatRooms, LS.chatMessages, LS.chatReads, LS.chatRoomMembers, DEMO_OPP_BOOKMARKS_KEY].forEach(function (k) {
+      LS.eventBoardPosts, LS.eventBoardContacts, LS.notifications, LS.chatRooms, LS.chatMessages, LS.chatReads, LS.chatRoomMembers, LS.postConfirmed, DEMO_OPP_BOOKMARKS_KEY].forEach(function (k) {
       try { localStorage.removeItem(k); } catch (e) { /* ignore */ }
     });
     return this.init();
@@ -2500,6 +2581,10 @@ class SupabaseStore {
   }
   sendChatMessage(roomId, body) {
     return this.rpc('send_chat_message', { p_token: this.token(), p_room_id: roomId, p_body: body });
+  }
+  /* v2.3.9 — 조원 찾기 '팀원 확정' (작성자만 · 서버에서 방 상대를 도출 · 반환: room JSON) */
+  setTeamMemberConfirmed(roomId, confirm) {
+    return this.rpc('set_team_member_confirmed', { p_token: this.token(), p_room_id: roomId, p_confirm: !!confirm });
   }
   getUnreadChatCount() {
     const t = this.token();
@@ -6394,6 +6479,10 @@ function leaveChatRoom() {
     startChatPoll();
     refreshChatList().then(function () { renderChatListInto(); updateChatBadgesDom(); }).catch(function () {});
   }
+  /* v2.3.9 — 방에서 돌아오면 조원 찾기 글의 모집 인원(팀원 확정 반영)을 조용히 새로고침 */
+  if (state.store && typeof state.store.listPosts === 'function') {
+    state.store.listPosts().then(function (list) { if (Array.isArray(list)) state.data.posts = list; }).catch(function () {});
+  }
 }
 
 function openIntro(target) {
@@ -6677,6 +6766,99 @@ function viewChat() {
     '<button class="btn btn-soft btn-block chat-exec-btn" type="button" data-action="open-exec-chat">' + ICON.mail + '<span>HIDRA 임원진에게 1:1 문의</span></button>';
 }
 
+/* v2.3.9 — 조원 찾기 채팅방 '팀원 확정' 상태 · 상단 바 */
+function chatTeamState(room) {
+  if (!room || room.kind !== 'post' || room.post_headcount == null || room.post_target == null) return null;
+  const cur = Number(room.post_headcount) || 0;
+  const target = Number(room.post_target) || 0;
+  return {
+    cur: cur, target: target,
+    full: !!room.post_full || (target > 0 && cur >= target),
+    closed: room.post_status === 'closed',
+    owner: !!room.is_post_owner,
+    peerConfirmed: !!room.confirmed_member,
+    meConfirmed: !!room.me_confirmed,
+    count: Number(room.confirmed_count) || 0,
+  };
+}
+function chatTeamBarHtml(room) {
+  const t = chatTeamState(room);
+  if (!t) return '';
+  const countTxt = '팀원 ' + t.cur + '/' + t.target + '명';
+  if (t.owner) {
+    let btn;
+    if (t.peerConfirmed) {
+      btn = '<button class="btn btn-soft btn-sm chat-team-btn is-on" type="button" data-action="team-confirm" data-id="' + esc(room.id) + '" data-confirm="0">팀원 확정됨 · 취소</button>';
+    } else if (t.full) {
+      btn = '<button class="btn btn-ghost btn-sm chat-team-btn" type="button" disabled>정원이 찼어요</button>';
+    } else if (t.closed) {
+      btn = '<button class="btn btn-ghost btn-sm chat-team-btn" type="button" disabled>모집 마감됨</button>';
+    } else {
+      btn = '<button class="btn btn-primary btn-sm chat-team-btn" type="button" data-action="team-confirm" data-id="' + esc(room.id) + '" data-confirm="1">✅ 팀원 확정</button>';
+    }
+    const sub = t.peerConfirmed ? '이 대화 상대를 팀원으로 확정했어요'
+      : (t.full ? '모집 정원이 다 찼어요 · 취소하면 다시 모집해요'
+      : (t.closed ? '모집이 마감된 글이에요' : '확정하면 확정한 사람만큼 팀원 +1'));
+    return '<div class="chat-team-bar is-owner' + (t.peerConfirmed ? ' is-confirmed' : '') + '">' +
+      '<div class="chat-team-info"><strong class="chat-team-count">' + esc(countTxt) + '</strong>' +
+      '<span class="chat-team-sub">' + esc(sub) + '</span></div>' + btn + '</div>';
+  }
+  if (t.meConfirmed) {
+    return '<div class="chat-team-bar is-peer is-confirmed">' +
+      '<span class="chat-team-badge">✅ 팀원으로 확정됐어요 (' + esc(t.cur + '/' + t.target) + '명)</span>' +
+      '<span class="chat-team-sub">작성자가 나를 팀원으로 확정했어요</span></div>';
+  }
+  return '<div class="chat-team-bar is-peer">' +
+    '<span class="chat-team-badge is-wait">' + esc(countTxt) + '</span>' +
+    '<span class="chat-team-sub">작성자가 팀원으로 확정하면 여기에 표시돼요</span></div>';
+}
+function syncChatTeamBarDom() {
+  const wrap = document.getElementById('chat-team-wrap');
+  const room = state.chatRoom && state.chatRoom.room;
+  if (!wrap || !room) return;
+  const html = chatTeamBarHtml(room);
+  if (wrap.dataset.html === html) return;
+  wrap.dataset.html = html;
+  wrap.innerHTML = html;
+}
+/* 확정·취소 결과의 모집 인원을 조원 찾기 목록/상세(state.data.posts)에도 즉시 반영 */
+function applyTeamRoomToPost(room) {
+  if (!room || room.kind !== 'post' || !room.ref_id) return;
+  const post = state.data.posts.filter(function (p) { return p && p.id === room.ref_id; })[0];
+  if (!post) return;
+  if (room.post_headcount != null) post.team_current = Number(room.post_headcount) || 0;
+  if (room.post_target != null) post.team_target = Number(room.post_target) || 0;
+  if (room.post_status) post.status = room.post_status;
+}
+function friendlyTeamError(err) {
+  const low = String((err && err.message) ? err.message : (err || '')).toLowerCase();
+  if (low.indexOf('team_full') >= 0) return '모집 정원이 다 찼어요. 팀원을 더 확정할 수 없어요.';
+  if (low.indexOf('post_closed') >= 0) return '모집이 마감된 글이에요. 다시 모집한 뒤 확정할 수 있어요.';
+  if (low.indexOf('forbidden') >= 0) return '모집글 작성자만 팀원을 확정할 수 있어요.';
+  if (low.indexOf('not_post_room') >= 0) return '조원 찾기 채팅방에서만 팀원을 확정할 수 있어요.';
+  if (low.indexOf('not_found') >= 0) return '모집글을 찾을 수 없어요.';
+  return friendlyError(err);
+}
+async function toggleTeamConfirm(roomId, confirm) {
+  const cr = state.chatRoom;
+  if (!cr || cr.roomId !== roomId || cr.teamBusy) return;
+  cr.teamBusy = true;
+  try {
+    const res = await state.store.setTeamMemberConfirmed(roomId, !!confirm);
+    if (state.chatRoom && state.chatRoom.roomId === roomId) {
+      if (res && res.id) state.chatRoom.room = res;
+      applyTeamRoomToPost(state.chatRoom.room);
+      syncChatTeamBarDom();
+      await pollChatRoom();
+    }
+    toast(confirm ? '팀원으로 확정했어요. 모집 인원 +1' : '팀원 확정을 취소했어요. 모집 인원 -1', 'success');
+  } catch (err) {
+    toast(friendlyTeamError(err), 'error');
+  } finally {
+    cr.teamBusy = false;
+  }
+}
+
 function chatRoomPageHtml() {
   const cr = state.chatRoom;
   const room = cr && cr.room;
@@ -6711,6 +6893,7 @@ function chatRoomPageHtml() {
         '<span class="chat-room-head-sub">' + tag + (room ? '<span class="chat-room-more">' + (isAnon ? '안내' : '참여자') + ' ›</span>' : '') + '</span>' +
       '</button>' +
     '</header>' +
+    '<div id="chat-team-wrap" class="chat-team-wrap">' + chatTeamBarHtml(room) + '</div>' +
     '<div class="chat-notice">' + ICON.lock + '<span>' + esc(notice) + '</span></div>' +
     '<div class="chat-thread" id="chat-messages">' + (room ? chatBubblesHtml(cr.messages, 'member') : '<div class="chat-empty">메시지를 불러오는 중…</div>') + '</div>' +
     '<div class="chat-compose">' +
@@ -6741,6 +6924,7 @@ async function openChatRoom(roomId) {
     const res = await state.store.listChatMessages(roomId, null);
     if (!state.chatRoom || state.chatRoom.roomId !== roomId) return;
     state.chatRoom.room = (res && res.room) ? res.room : null;
+    applyTeamRoomToPost(state.chatRoom.room);
     state.chatRoom.messages = (res && res.messages) || [];
     state.chatRoom.after = state.chatRoom.messages.length ? state.chatRoom.messages[state.chatRoom.messages.length - 1].created_at : null;
     if (!state.chatRoom.room) { toast('채팅방을 찾을 수 없어요.', 'error'); leaveChatRoom(); return; }
@@ -6774,7 +6958,11 @@ async function pollChatRoom() {
         box.scrollTop = box.scrollHeight;
       }
     }
-    if (res && res.room) state.chatRoom.room = res.room;
+    if (res && res.room) {
+      state.chatRoom.room = res.room;
+      applyTeamRoomToPost(res.room);
+      syncChatTeamBarDom();
+    }
   } finally { cr.polling = false; }
 }
 function updateChatCharCount() {
@@ -8715,6 +8903,8 @@ async function handleAction(action, el) {
   if (action === 'chat-invite') { await openChatInvite(); return; }
   if (action === 'chat-leave') { await chatLeaveRoomFlow(); return; }
   if (action === 'chat-picker-submit') { await chatPickerSubmit(); return; }
+  /* v2.3.9 — 조원 찾기 채팅방 '팀원 확정' 토글 (작성자만) */
+  if (action === 'team-confirm') { await toggleTeamConfirm(id, el.dataset.confirm === '1'); return; }
   if (action === 'event-join') { await handleEventJoin(id); return; }
   /* v2.3.1 — 데모 샌드박스 역할 전환 (DEMO_SANDBOX 일 때만 동작) */
   if (action === 'demo-role') { await demoSwitchRole(el.dataset.role || 'guest'); return; }

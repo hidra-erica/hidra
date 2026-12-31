@@ -1,5 +1,5 @@
 /* ============================================================
-   HIDRA Hub · demo-seed.js  (v2.3.7 — 데모 샌드박스 전용 · 익명 쪽지 예시 2건 추가)
+   HIDRA Hub · demo-seed.js  (v2.3.9 — 데모 샌드박스 전용 · 조원 찾기 '팀원 확정' 체험용 DEEPX 방 추가)
    ------------------------------------------------------------
    · demo.html 또는 ?demo=1 로 들어왔을 때만 호출됩니다.
      (CONFIG.DEMO_SANDBOX === true · localStorage 접두사 hidra_hub_demo_sandbox_v1)
@@ -201,8 +201,21 @@ export async function seedDemoSandbox(ctx) {
     owner_member_id: 'demo-member-0003',
     created_at: iso(now - 20 * HOUR),
   };
+  /* v2.3.9 — 긴 제목 + '팀원 확정' 체험용 (게스트 ↔ 임원진(데모) · 임원진(데모) 계정 = 모집글 작성자) */
+  const post3 = {
+    id: 'demo-sb-post-deepx',
+    title: 'DEEPX NPU Physical AI Challenge 2027 : Make It... — 조원 구해요',
+    host: 'DEEPX NPU Physical AI Challenge 2027 (데모)',
+    category: '대회', deadline: '2027-02-20', team_target: 4, team_current: 2,
+    roles: ['AI/SW', '임베디드/SW'], level: '전공 기초',
+    leader_name: '임원진(데모)', leader_year: '27학번',
+    description: '데모 샌드박스 예시 모집글입니다.\n\n• 주제: 온디바이스 NPU 기반 Physical AI\n• 팀 구성: 현재 2명 · 2명 더 구해요\n• 일정: 주 1회 온라인 회의\n\n[1:1 채팅]으로 대화한 뒤 작성자가 [✅ 팀원 확정]을 누르면 확정한 사람만큼 모집 인원이 +1 올라가요. 단순 문의만 한 사람은 인원에 포함되지 않아요. (임원진(데모) 계정으로 로그인해 확인해 보세요!)',
+    status: 'recruiting', is_sample: false, contact_info: '',
+    owner_member_id: 'demo-sb-exec', owner_key: 'demo-sandbox',
+    created_at: iso(now - 3 * HOUR),
+  };
   let postsChanged = false;
-  [post1, post2].forEach(function (p) {
+  [post1, post2, post3].forEach(function (p) {
     if (!posts.some(function (x) { return x && x.id === p.id; })) { posts.unshift(p); postsChanged = true; }
   });
   if (postsChanged) lsSet(LS.posts, posts);
@@ -258,6 +271,13 @@ export async function seedDemoSandbox(ctx) {
       member_a_id: GUEST_ID, member_b_id: 'demo-member-0001',
       last_message_text: '토요일 오후 3시에 통화 가능하실까요?',
       last_message_at: iso(now - 6 * MIN), created_at: iso(now - 2 * HOUR),
+    }); roomsChanged = true;
+  }
+  if (!hasRoom('demo-sb-room-deepx')) {
+    rooms.push({
+      id: 'demo-sb-room-deepx', kind: 'post', ref_id: post3.id, ref_title: post3.title,
+      created_by: GUEST_ID, member_a_id: GUEST_ID, member_b_id: 'demo-sb-exec',
+      last_message_text: '안녕', last_message_at: iso(now - 5 * MIN), created_at: iso(now - 30 * MIN),
     }); roomsChanged = true;
   }
   if (!hasRoom('demo-sb-room-event')) {
@@ -414,6 +434,7 @@ export async function seedDemoSandbox(ctx) {
   const seedMsgs = [
     { id: 'demo-sb-msg-1', room_id: 'demo-sb-room-post', sender_id: 'demo-member-0001', sender_is_exec_desk: false, sender_label: '25학번 김도윤(예시)', body: '안녕하세요! 데모 모집글 보고 연락드려요 :)', created_at: iso(now - 25 * MIN) },
     { id: 'demo-sb-msg-2', room_id: 'demo-sb-room-post', sender_id: 'demo-member-0001', sender_is_exec_desk: false, sender_label: '25학번 김도윤(예시)', body: '토요일 오후 3시에 통화 가능하실까요?', created_at: iso(now - 6 * MIN) },
+    { id: 'demo-sb-msg-deepx-1', room_id: 'demo-sb-room-deepx', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '27학번 게스트', body: '안녕', created_at: iso(now - 5 * MIN) },
     { id: 'demo-sb-msg-3', room_id: 'demo-sb-room-event', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '27학번 게스트', body: '부스 준비 같이 하실 분 찾고 있어요!', created_at: iso(now - 23 * HOUR) },
     { id: 'demo-sb-msg-4', room_id: 'demo-sb-room-event', sender_id: 'demo-member-0003', sender_is_exec_desk: false, sender_label: '25학번 박지훈(예시)', body: '좋아요! 그럼 자료 정리해서 올려둘게요 :)', created_at: iso(now - 22 * HOUR) },
     { id: 'demo-sb-msg-5', room_id: 'demo-sb-room-exec', sender_id: GUEST_ID, sender_is_exec_desk: false, sender_label: '27학번 게스트', body: '안녕하세요! 27-1 신환회 참가 관련해서 여쭤보고 싶어요.', created_at: iso(now - 1 * HOUR) },
@@ -453,6 +474,8 @@ export async function seedDemoSandbox(ctx) {
   seedMsgs.forEach(function (m) { if (!hasMsg(m.id)) { msgs.push(m); msgsChanged = true; } });
   const seedReads = [
     { room_id: 'demo-sb-room-post', member_id: GUEST_ID, last_read_at: iso(now - 30 * MIN) },
+    { room_id: 'demo-sb-room-deepx', member_id: GUEST_ID, last_read_at: iso(now - 5 * MIN) },
+    { room_id: 'demo-sb-room-deepx', member_id: 'demo-sb-exec', last_read_at: iso(now - 5 * MIN) },
     { room_id: 'demo-sb-room-event', member_id: GUEST_ID, last_read_at: iso(now - 1 * HOUR) },
     { room_id: 'demo-sb-room-exec', member_id: GUEST_ID, last_read_at: iso(now - 1 * HOUR) },
     { room_id: 'demo-sb-room-house-alpha', member_id: GUEST_ID, last_read_at: iso(now - 45 * MIN) },

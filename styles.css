@@ -2420,6 +2420,8 @@ body.chat-room-open .view { padding: 0 !important; min-height: 0; }
   flex: none; display: flex; align-items: center; gap: 8px;
   padding: 10px 14px 10px 8px; background: var(--surface);
   border-bottom: 1px solid var(--line);
+  /* v2.3.9 — 긴 글 제목 서브라인이 헤더 오른쪽 패딩 밖으로 넘치지 않도록 클리핑 */
+  min-width: 0; max-width: 100%; overflow: hidden;
 }
 .chat-back-btn {
   appearance: none; flex: none; width: 42px; height: 42px; border-radius: 14px; border: 0;
@@ -2427,13 +2429,18 @@ body.chat-room-open .view { padding: 0 !important; min-height: 0; }
 }
 .chat-back-btn .ic { width: 24px; height: 24px; stroke-width: 2.1; }
 .chat-back-btn:active { background: var(--surface-2); }
-.chat-room-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.chat-room-head-main { flex: 1 1 auto; min-width: 0; max-width: 100%; overflow: hidden; display: flex; flex-direction: column; gap: 3px; }
 .chat-room-head-main strong {
   font-size: 16px; font-weight: 800; letter-spacing: -.02em; color: var(--ink);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.chat-room-head-sub { display: flex; align-items: center; gap: 5px; min-width: 0; }
+/* v2.3.9 — 상단 서브라인: 배지(조원 찾기 · 2명)는 고정폭, 글 제목만 남는 폭에서 ... 말줄임 */
+.chat-room-head-sub { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; overflow: hidden; }
+.chat-room-head-sub .chat-src,
+.chat-room-head-sub .chat-room-count,
+.chat-room-head-sub .chat-room-more { flex-shrink: 0; }
 .chat-room-title-ref {
+  display: block; flex: 1 1 auto; min-width: 0;
   font-size: 11px; font-weight: 600; color: var(--ink-3);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -2446,6 +2453,36 @@ body.chat-room-open .view { padding: 0 !important; min-height: 0; }
 }
 .chat-compose .chat-form { padding-top: 0; border-top: 0; }
 .chat-compose .chat-meta { margin-top: 4px; }
+
+/* ---------- v2.3.9 조원 찾기 채팅방 '팀원 확정' 바 ---------- */
+.chat-team-wrap { flex: none; }
+.chat-team-wrap:empty { display: none; }
+.chat-team-bar {
+  display: flex; align-items: center; gap: 8px; margin: 10px 14px 0; padding: 9px 11px;
+  border-radius: 13px; background: var(--surface); border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+}
+.chat-team-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chat-team-count { font-size: 13px; font-weight: 800; letter-spacing: -.02em; color: var(--ink); white-space: nowrap; }
+.chat-team-sub { font-size: 10.5px; font-weight: 600; color: var(--ink-3); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-team-btn { flex: none; white-space: nowrap; }
+.chat-team-btn.is-on { background: #DFF5EA; color: #0E7A54; border-color: #B7E6D2; }
+.chat-team-bar.is-owner.is-confirmed { background: #F2FBF7; border-color: #C9EBDC; }
+.chat-team-bar.is-peer { flex-wrap: wrap; row-gap: 3px; }
+.chat-team-bar.is-peer .chat-team-sub { flex: 1 1 100%; white-space: normal; }
+.chat-team-badge {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px;
+  background: #DFF5EA; color: #0E7A54; font-size: 11.5px; font-weight: 800; white-space: nowrap;
+}
+.chat-team-badge.is-wait { background: var(--surface-2); color: var(--ink-2); }
+.chat-team-bar.is-peer.is-confirmed { background: #F2FBF7; border-color: #C9EBDC; }
+[data-theme="dark"] .chat-team-bar { background: #121C30; border-color: #23324D; }
+[data-theme="dark"] .chat-team-bar.is-confirmed { background: #0F2A24; border-color: #1E4A3E; }
+[data-theme="dark"] .chat-team-count { color: #EDF2FB; }
+[data-theme="dark"] .chat-team-sub { color: #8FA2C0; }
+[data-theme="dark"] .chat-team-btn.is-on { background: #123B31; color: #6FE0B4; border-color: #1E4A3E; }
+[data-theme="dark"] .chat-team-badge { background: #123B31; color: #6FE0B4; }
+[data-theme="dark"] .chat-team-badge.is-wait { background: #1A2740; color: #B3C0D6; }
 
 /* ---------- 행사 예약 오픈 버튼 · 링크 열기 시트 ---------- */
 .ev-join-btn.is-scheduled {
@@ -2918,6 +2955,7 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 /* ============================================================
    v2.3.7 — 익명 게시판 '익명 쪽지' · 조원 찾기 1:1 채팅 강조 · 지원 완료 안내
    v2.3.8 — 학식 메뉴 잘림 수정 규칙은 위 v2.3.6 블록 안에 함께 반영
+   v2.3.9 — 조원 찾기 채팅방 '팀원 확정' 바 · 채팅방 상단 서브라인 글 제목 말줄임(잘림 수정)
 ============================================================ */
 /* 익명 쪽지 버튼 (익명 글 카드 하단) */
 .anon-note-mini {

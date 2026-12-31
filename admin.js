@@ -13,15 +13,16 @@
      DB에는 SHA-256 해시만 저장돼요.
    - 익명 게시판 글·댓글에는 작성자 정보가 저장되지 않으며,
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
+   - v2.3.9 — 버전 동기화(일반 앱 조원 찾기 '팀원 확정' · 채팅 헤더 글 제목 잘림 수정) · ?v=239
    - v2.3.8 — 버전 동기화(일반 앱 학식 잘림 수정 · 로그인 직후 익명 게시판 로드) · ?v=238
    - v2.3.7 — 익명 쪽지(양쪽 익명) · 임원진은 anon_note_keys·kind='anon' 방 조회 불가 ·
      명부 삭제 확인 문구를 실제 동작(계정·세션·1:1 채팅 함께 삭제)과 동기화.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=238';
-import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=238';
+import { CONFIG } from './config.js?v=239';
+import { seedDemoSandbox, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=239';
 
-const APP_VERSION = '2.3.8';
+const APP_VERSION = '2.3.9';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -384,6 +385,7 @@ const LS = {
   chatRoomMembers: LS_PREFIX + '_chat_room_members_v1',
   chatMessages: LS_PREFIX + '_chat_messages_v1',
   chatReads: LS_PREFIX + '_chat_reads_v1',
+  postConfirmed: LS_PREFIX + '_post_confirmed_v1',
 };
 
 /* ---------- 데모 체험용 명부 · 계정 (전부 가상의 예시 데이터 — 실제 인적 정보 아님) ---------- */
@@ -483,6 +485,7 @@ class AdminDemoStore {
     if (localStorage.getItem(LS.chatRoomMembers) === null) this.write(LS.chatRoomMembers, []);
     if (localStorage.getItem(LS.chatMessages) === null) this.write(LS.chatMessages, []);
     if (localStorage.getItem(LS.chatReads) === null) this.write(LS.chatReads, []);
+    if (localStorage.getItem(LS.postConfirmed) === null) this.write(LS.postConfirmed, []);
     if (localStorage.getItem(LS.stampCodes) === null) {
       this.write(LS.stampCodes, [{
         code: String(CONFIG.DEMO_STAMP_CODE || '2701'),
@@ -832,6 +835,22 @@ class AdminDemoStore {
       this.write(LS.chatRoomMembers, this.read(LS.chatRoomMembers, []).filter(function (x) { return !(x && (goneRooms[x.room_id] || x.member_id === memberId)); }));
       this.write(LS.notifications, this.read(LS.notifications, []).filter(function (n) { return !(n && n.recipient_member_id === memberId); }));
       this.write(LS.inquiries, this.read(LS.inquiries, []).map(function (i) { return (i && i.sender_member_id === memberId) ? Object.assign({}, i, { sender_member_id: null }) : i; }));
+      /* v2.3.9 — 라이브 DB 캐스케이드와 동일: 팀원 확정 행 정리 · 모집 인원 자동 보정 */
+      const confAll = this.read(LS.postConfirmed, []);
+      const goneConf = confAll.filter(function (c) { return c && c.member_id === memberId; });
+      if (goneConf.length) {
+        const posts = this.read(LS.posts, []);
+        goneConf.forEach(function (c) {
+          const p = posts.filter(function (x) { return x && x.id === c.post_id; })[0];
+          if (p) {
+            p.team_current = Math.max(1, (Number(p.team_current) || 0) - 1);
+            if (p.auto_closed && p.team_current < (Number(p.team_target) || 0)) { p.status = 'recruiting'; p.auto_closed = false; }
+          }
+        });
+        this.write(LS.posts, posts);
+      }
+      this.write(LS.postConfirmed, confAll.filter(function (c) { return c && c.member_id !== memberId; })
+        .map(function (c) { return c.confirmed_by === memberId ? Object.assign({}, c, { confirmed_by: null }) : c; }));
     }
     return { ok: true, deleted_member: deletedMember };
   }
@@ -2030,7 +2049,7 @@ function ensureDemoAdminBar() {
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="exec">임원진</button>' +
       '<button type="button" class="demo-role-btn" data-action="demo-admin-role" data-role="owner">회장단(대표)</button>' +
     '</div>' +
-    '<a class="demo-role-link" href="./demo.html?v=238">일반 앱 ↗</a>';
+    '<a class="demo-role-link" href="./demo.html?v=239">일반 앱 ↗</a>';
   document.body.appendChild(bar);
 }
 function updateDemoAdminBar() {

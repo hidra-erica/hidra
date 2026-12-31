@@ -1,6 +1,7 @@
 /* ============================================================
    HIDRA Hub · sw.js — Service Worker (PWA offline shell)
    v2.0.0 — 일반 어플(index.html) + 임원진 어플(admin.html) 듀얼 PWA
+   v2.3.9-r1 — 조원 찾기 채팅방 '팀원 확정'(작성자 전용 · 확정한 사람만 모집 인원 +1 · 정원 도달 자동 마감/재모집) · 채팅방 상단 서브라인 글 제목 잘림 수정
    v2.3.8-r1 — 오늘의 에리카 학식 메뉴 글자 잘림 수정(접힌 상태 한글 메뉴 전체 줄바꿈 · 영문은 펼치기에서 · 같이먹어요 버튼 아래 우측) · 로그인 직후 익명 게시판 목록 즉시 로드
    v2.3.7-r1 — 익명 게시판 '익명 쪽지'(에타식 · 양쪽 익명 · 임원진 열람 불가) · 조원 찾기 1:1 채팅 강조 · 지원 완료 안내 · 지원서 연락처 선택 · 채팅 탭 '익명 쪽지' 칩
    v2.3.6-r3 — 행사 진행판 → 히드라 행사판 잔여 문구(달력 하단 링크 · 임원진 앱 안내) 정리 반영 · 캐시 재설치(r3)
@@ -20,17 +21,17 @@
    - 새 버전 배포 시 CACHE 이름의 버전을 올려 주세요.
 ============================================================ */
 
-const CACHE = 'hidra-hub-v2.3.8-r1';
+const CACHE = 'hidra-hub-v2.3.9-r1';
 const SHELL = [
   './',
   './index.html',
   './admin.html',
   './demo.html',
-  './styles.css?v=238',
-  './config.js?v=238',
-  './app.js?v=238',
-  './demo-seed.js?v=238',
-  './admin.js?v=238',
+  './styles.css?v=239',
+  './config.js?v=239',
+  './app.js?v=239',
+  './demo-seed.js?v=239',
+  './admin.js?v=239',
   './manifest.json',
   './admin-manifest.json',
   './data/opportunities.json',
