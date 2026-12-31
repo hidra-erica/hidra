@@ -4931,7 +4931,12 @@ function chatListHtml() {
 }
 function renderChatListInto() {
   const box = document.getElementById('chat-list-live');
-  if (box) box.innerHTML = chatListHtml();
+  if (!box) return;
+  const html = chatListHtml();
+  /* 4초 폴링마다 같은 내용으로 다시 그리지 않음 (탭이 폴링 순간에 씹히지 않게) */
+  if (box.dataset.html === html) return;
+  box.dataset.html = html;
+  box.innerHTML = html;
 }
 async function refreshChatList() {
   const res = await Promise.all([state.store.listMyChatRooms(), state.store.getUnreadChatCount()]);

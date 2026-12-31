@@ -2537,9 +2537,13 @@ function renderAdminChatListInto() {
   const box = document.getElementById('admin-chat-list-live');
   if (!box) return;
   const chats = state.inquiryChats || [];
-  box.innerHTML = chats.length
+  const html = chats.length
     ? chats.map(adminChatRowHtml).join('')
     : '<div class="adm-empty">아직 실시간 문의 채팅이 없어요. 학회원이 임원진 연락에서 1:1 문의를 보내면 여기에 표시돼요.</div>';
+  /* 4초 폴링마다 같은 내용으로 다시 그리지 않음 (탭이 폴링 순간에 씹히지 않게) */
+  if (box.dataset.html === html) return;
+  box.dataset.html = html;
+  box.innerHTML = html;
 }
 function fmtChatTime(iso) {
   const d = new Date(iso);
