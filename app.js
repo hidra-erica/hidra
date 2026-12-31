@@ -5502,10 +5502,13 @@ function oppCountHtml() {
   if (!s.ready) return '불러오는 중…';
   if (s.error || !s.data) return '피드를 불러오지 못했어요';
   const list = filteredOpps();
+  const total = Number(s.data.total || 0);
+  const qtxt = collapseSpaces(s.q || '');
+  if (s.filter === 'all' && !qtxt) return '전체 ' + total.toLocaleString() + '건';
   const fl = OPP_FILTERS.filter(function (f) { return f.key === s.filter; })[0];
-  let txt = (fl ? fl.label : '전체') + ' ' + list.length.toLocaleString() + '건';
-  if (collapseSpaces(s.q || '')) txt += ' · 검색 "' + esc(collapseSpaces(s.q)) + '"';
-  return esc(txt) + ' / 전체 ' + Number(s.data.total || 0).toLocaleString() + '건';
+  let txt = (s.filter === 'all' ? '검색' : (fl ? fl.label : '전체')) + ' ' + list.length.toLocaleString() + '건';
+  if (qtxt) txt += ' · "' + esc(qtxt) + '"';
+  return esc(txt) + ' / 전체 ' + total.toLocaleString() + '건';
 }
 function oppListHtml() {
   const s = state.opp;

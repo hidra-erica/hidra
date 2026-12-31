@@ -1192,6 +1192,63 @@ def strip_lead_bracket(t):
     return s
 
 
+GENERIC_LEAD_TAGS = {
+    "모집", "공고", "홍보", "안내", "재공고", "공지", "추천", "무료", "대외활동", "공모전",
+    "대회", "행사", "이벤트", "인기", "마감임박", "신규", "새글", "참가자 모집", "참가자모집",
+    "지원", "모집/무료", "모집·홍보", "공모", "모집중", "접수중", "긴급", "수정", "정정",
+    "필독", "중요", "공모 안내", "참가 모집",
+}
+
+
+def lead_bracket(t):
+    s = clean_text(t)
+    m = re.match(r"^\s*(?:\[([^\]]{1,24})\]|【([^】]{1,24})】|<([^>]{1,24})>)", s)
+    if not m:
+        return ""
+    return (m.group(1) or m.group(2) or m.group(3) or "").strip()
+
+
+def lead_bracket_ok(a, b):
+    """앞 대괄호가 서로 다른 기관명이면 다른 공고로 본다. (같거나, 한쪽이 없거나, '모집' 같은 머리말이면 허용)"""
+    la, lb = lead_bracket(a), lead_bracket(b)
+    if not la or not lb:
+        return True
+    if la.lower() == lb.lower():
+        return True
+    return (la in GENERIC_LEAD_TAGS) and (lb in GENERIC_LEAD_TAGS)
+
+
+def common_prefix_len(a, b):
+    n = min(len(a), len(b))
+    i = 0
+    while i < n and a[i] == b[i]:
+        i += 1
+    return i
+
+
+def same_posting(it, cand):
+    if not lead_bracket_ok(it["title"], cand["title"]):
+        return False
+    nk = normalize_title(it["title"])
+    ck = normalize_title(cand["title"])
+    sk = normalize_title(strip_lead_bracket(it["title"]))
+    csk = normalize_title(strip_lead_bracket(cand["title"]))
+    if not nk or not ck:
+        return False
+    if nk == ck:
+        return True
+    if min(len(nk), len(ck)) >= 10 and (nk in ck or ck in nk):
+        return True
+    if sk and csk and sk == csk:
+        return True
+    if min(len(sk), len(csk)) >= 10 and (sk in csk or csk in sk):
+        return True
+    cp = common_prefix_len(nk, ck)
+    if cp >= 16 and cp >= 0.80 * min(len(nk), len(ck)):
+        return True
+    return False
+
+
 def dedupe(items):
     # 1) 같은 출처 id 로 중복 → 1개
     by_id = {}
@@ -1210,43 +1267,40 @@ def dedupe(items):
             order.append(key)
         else:
             cur = groups[key]
-            if it.get("deadline") and cur.get("deadline"):
-                if it["deadline"] < cur["deadline"]:
-                    groups[key] = it
+            if it.get("deadline") and cur.get("deadline") and it["deadline"] < cur["deadline"]:
+                groups[key] = it
     uniq = [groups[k] for k in order]
 
-    # 3) 다른 출처가 머리말만 다르게 올린 같은 공고 → 머리말 뗀 제목 포함관계 + 마감일 ±2일 이내
+    # 3) 다른 출처가 비슷한 제목으로 올린 같은 공고 → 마감일 ±2일 이내 + 제목 유사(포함관계/앞 80% 일치)
     uniq.sort(key=item_priority)
     kept = []
-    index = {}
+    buckets = {}
+    none_bucket = []
     for it in uniq:
-        key = normalize_title(it["title"])
-        skey = normalize_title(strip_lead_bracket(it["title"]))
+        pool = []
+        dl = it.get("deadline")
+        if dl:
+            try:
+                dd = datetime.fromisoformat(dl).date()
+                for k in (-2, -1, 0, 1, 2):
+                    pool.extend(buckets.get((dd + timedelta(days=k)).isoformat(), []))
+            except Exception:
+                pool = none_bucket
+        else:
+            pool = none_bucket
         dup = False
-        cands = []
-        for k in {key[:16], skey[:16]}:
-            if k:
-                cands.extend(index.get(k, []))
-        for cand in cands:
-            cskey = normalize_title(strip_lead_bracket(cand["title"]))
-            title_match = len(skey) >= 12 and len(cskey) >= 12 and (skey == cskey or skey in cskey or cskey in skey)
-            if not title_match:
-                continue
-            if it.get("deadline") and cand.get("deadline"):
-                dd = abs((datetime.fromisoformat(it["deadline"]) - datetime.fromisoformat(cand["deadline"])).days)
-                if dd <= 2:
-                    dup = True
-                    break
-            elif it.get("deadline") is None and cand.get("deadline") is None:
+        for cand in pool:
+            if same_posting(it, cand):
                 dup = True
                 break
         if dup:
             continue
         kept.append(it)
-        for k in {key[:16], skey[:16]}:
-            if k:
-                index.setdefault(k, []).append(it)
-    return kept, len(by_id and list(by_id.values())) - len(kept)
+        if dl:
+            buckets.setdefault(dl, []).append(it)
+        else:
+            none_bucket.append(it)
+    return kept, len(by_id.values()) - len(kept)
 
 
 def sort_key(it):
