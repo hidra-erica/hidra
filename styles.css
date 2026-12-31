@@ -2351,3 +2351,129 @@ body.admin-body { background: var(--bg, #EBF1FA); }
 [data-theme="dark"] .chat-badge { border-color: #0A101E; }
 [data-theme="dark"] .chat-empty { color: #9FB0CC; }
 [data-theme="dark"] .chat-day span { background: #18253E; border-color: #2A3D61; color: #9FB0CC; }
+
+/* ============================================================
+   v2.3.1 · 하단 5탭(홈·조원·게시판·채팅·행사) · 에타식 풀페이지 채팅함 ·
+   행사 정시 예약 오픈(카운트다운 버튼 · KST datetime) · 내 계정 버튼
+============================================================ */
+
+/* ---------- 홈 상단 '내 계정' 버튼 ---------- */
+.acct-btn {
+  position: relative; flex: none; appearance: none; height: 40px; padding: 0 12px 0 10px; border-radius: 999px;
+  border: 0; background: #FFFFFF; color: var(--navy); display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12.5px; font-weight: 800; letter-spacing: -.02em; cursor: pointer;
+  box-shadow: 0 6px 14px -8px rgba(11, 27, 68, .35);
+}
+.acct-btn .ic { width: 19px; height: 19px; stroke-width: 1.9; }
+.acct-btn.on { background: #EEF3FF; color: #1E4FA3; }
+.acct-btn .login-dot { top: 4px; right: 4px; width: 9px; height: 9px; border-color: #EEF3FF; }
+.top-actions { gap: 6px; }
+[data-theme="dark"] .acct-btn { background: #18253E; border: 1px solid #2A3D61; color: #DCE6F7; }
+[data-theme="dark"] .acct-btn.on { background: #16264A; color: #A9C6FF; }
+[data-theme="dark"] .acct-btn .login-dot { border-color: #16264A; }
+
+/* ---------- 채팅 탭 배지 (하단 탭바) ---------- */
+.tab-badge.chat-tab-badge { background: #FF4D5E; box-shadow: 0 2px 6px rgba(255, 77, 94, .4); }
+[data-theme="dark"] .tab-badge.chat-tab-badge { border: 2px solid #0A101E; }
+
+/* ---------- 에타 쪽지함 스타일 풀페이지 채팅함 ---------- */
+.chat-page-head { padding-bottom: 8px; }
+.chat-filter { margin: 0 0 10px; }
+.chat-filter-chip {
+  flex: none; height: 34px; padding: 0 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+}
+.chat-row-tags { display: inline-flex; align-items: center; gap: 5px; min-width: 0; margin: 1px 0 1px; }
+.chat-src {
+  flex: none; display: inline-flex; align-items: center; height: 19px; padding: 0 7px; border-radius: 6px;
+  font-size: 10px; font-weight: 800; letter-spacing: -.01em; line-height: 1;
+}
+.chat-src-post { background: #E8EFFF; color: #1E48B8; }
+.chat-src-event_board { background: #FFF4D6; color: #8A6508; }
+.chat-src-exec_inquiry { background: #0B1B44; color: #F3DD96; }
+.chat-inbox-row { border-radius: 16px; padding: 12px 13px; }
+.chat-inbox-row .chat-row-top time { font-size: 11px; font-weight: 600; color: var(--ink-3); }
+.chat-inbox-row .chat-row-ref { font-size: 10.5px; }
+.chat-inbox-row .chat-row-last { font-size: 12.5px; }
+
+/* 풀화면 1:1 대화방 (#chat · 탭바 숨김) */
+body.chat-room-open .tabbar { display: none !important; }
+body.chat-room-open .view { padding: 0 !important; min-height: 0; }
+.chat-room-page {
+  position: fixed; top: 0; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: min(480px, 100%); background: var(--bg); z-index: 55;
+  display: flex; flex-direction: column;
+  padding-top: env(safe-area-inset-top);
+}
+.chat-room-head {
+  flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 10px 14px 10px 8px; background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.chat-back-btn {
+  appearance: none; flex: none; width: 42px; height: 42px; border-radius: 14px; border: 0;
+  background: transparent; color: var(--navy); display: grid; place-items: center; cursor: pointer;
+}
+.chat-back-btn .ic { width: 24px; height: 24px; stroke-width: 2.1; }
+.chat-back-btn:active { background: var(--surface-2); }
+.chat-room-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.chat-room-head-main strong {
+  font-size: 16px; font-weight: 800; letter-spacing: -.02em; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chat-room-head-sub { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.chat-room-title-ref {
+  font-size: 11px; font-weight: 600; color: var(--ink-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chat-room-page .chat-notice { flex: none; margin: 10px 14px 0; }
+.chat-room-page .chat-thread { flex: 1 1 auto; min-height: 0; padding: 10px 14px 12px; }
+.chat-room-page .chat-empty { padding: 40px 10px; }
+.chat-compose {
+  flex: none; background: var(--surface); border-top: 1px solid var(--line);
+  padding: 9px 12px calc(8px + env(safe-area-inset-bottom));
+}
+.chat-compose .chat-form { padding-top: 0; border-top: 0; }
+.chat-compose .chat-meta { margin-top: 4px; }
+
+/* ---------- 행사 예약 오픈 버튼 · 링크 열기 시트 ---------- */
+.ev-join-btn.is-scheduled {
+  background: #FFF4D6; color: #7A5A06; border-color: #EAD28A; cursor: default;
+  font-variant-numeric: tabular-nums; letter-spacing: -.01em;
+}
+.ev-cd { font-variant-numeric: tabular-nums; font-weight: 800; }
+.ev-open-sheet { padding: 2px 0 4px; }
+.ev-open-msg { margin: 0 0 12px; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+.ev-open-msg b { color: var(--ink); }
+.ev-open-link { text-decoration: none; }
+[data-theme="dark"] .ev-join-btn.is-scheduled { background: #3A2F12; color: #F3DD96; border-color: #6B561F; }
+
+/* ---------- 임원진 앱: 참여 버튼 3단 선택 + 배지 ---------- */
+.adm-join-badge {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 6px;
+  font-size: 10.5px; font-weight: 800; line-height: 1.5; vertical-align: baseline;
+}
+.adm-join-badge.is-off { background: #EEF1F8; color: #5B6785; }
+.adm-join-badge.is-now { background: #E4F5EC; color: #0E7A54; }
+.adm-join-badge.is-scheduled { background: #FFF4D6; color: #8A6508; }
+.join-mode-box {
+  margin-top: 12px; padding: 12px; border-radius: 14px;
+  background: var(--bg-soft, #F4F7FC); border: 1px solid var(--line);
+}
+.join-mode-chips { padding-bottom: 2px; }
+.join-mode-opt span { white-space: nowrap; }
+.join-open-wrap { margin-top: 4px; }
+.join-open-wrap input[type="datetime-local"] { width: 100%; }
+.form-hint + .field { margin-top: 10px; }
+
+[data-theme="dark"] .chat-room-head { background: #121C30; border-bottom-color: #23324D; }
+[data-theme="dark"] .chat-back-btn { color: #DCE6F7; }
+[data-theme="dark"] .chat-back-btn:active { background: #1A2740; }
+[data-theme="dark"] .chat-room-head-main strong { color: #EDF2FB; }
+[data-theme="dark"] .chat-room-title-ref { color: #9FB0CC; }
+[data-theme="dark"] .chat-compose { background: #121C30; border-top-color: #23324D; }
+[data-theme="dark"] .chat-src-post { background: #1B2E57; color: #A9C6FF; }
+[data-theme="dark"] .chat-src-event_board { background: #3A2F12; color: #F3DD96; }
+[data-theme="dark"] .chat-src-exec_inquiry { background: #1E4FA3; color: #FFFFFF; }
+[data-theme="dark"] .adm-join-badge.is-off { background: #1C2942; color: #9FB0CC; }
+[data-theme="dark"] .adm-join-badge.is-now { background: #123B31; color: #6FE0B4; }
+[data-theme="dark"] .adm-join-badge.is-scheduled { background: #3A2F12; color: #F3DD96; }

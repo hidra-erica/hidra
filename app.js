@@ -2,7 +2,7 @@
    HIDRA Hub · app.js  (v2.0.0 — 일반 학회원 어플)
    Hanyang IC Design Research Association — 통합 웹앱 (PWA)
    - Zero build step. Vanilla ES Module.
-   - 5 tabs: 홈 / 조원 찾기 / 익명 게시판 / 행사판 / 프로필
+   - v2.3.1 5 tabs: 홈 / 조원 / 게시판 / 채팅 / 행사 (프로필은 상단 내 계정 · 홈 이름 › · #profile)
    - 회장단·부장단 전용 어플은 별도 PWA: admin.html + admin.js (같은 저장소 · 같은 Supabase)
    - 로그인: 학번 + 비밀번호 ('첫 로그인 · 비밀번호 설정'으로 명부 확인 후 가입완료)
    - 공지 · 행사 · 체크리스트 · 모임 공지 · 독서클럽 모임은 임원진만 수정 (일반 어플은 읽기 전용)
@@ -11,9 +11,9 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=230';
+import { CONFIG } from './config.js?v=231';
 
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.1';
 
 /* ============================================================
    1. 정적 메타데이터 (브랜드 · 카테고리 · 부서)
@@ -907,7 +907,31 @@ class DemoStore {
   }
   async listPosts() { return this.read(LS.posts, []); }
   async listNotices() { return this.read(LS.notices, []); }
-  async listEvents() { return this.read(LS.events, []); }
+  async listEvents() {
+    /* v2.3.1 — 실제 서버처럼 목록 응답에는 join_url 을 절대 싣지 않음 (정본은 event_join_links · getEventJoinUrl 검증 후) */
+    return this.read(LS.events, []).map(function (e) { const c = Object.assign({}, e); delete c.join_url; return c; });
+  }
+  async getServerTime() {
+    return { server_now: new Date().toISOString(), epoch_ms: Date.now() };
+  }
+  async getEventJoinUrl(eventId) {
+    const me = state.memberObj;
+    if (!me) throw new Error('invalid_session');
+    const ev = this.read(LS.events, []).filter(function (e) { return e.id === eventId; })[0];
+    const nowIso = new Date().toISOString();
+    if (!ev) return { ok: false, open: false, reason: 'not_found', server_now: nowIso };
+    const mode = ev.join_mode || (ev.join_enabled ? 'now' : 'off');
+    if (mode === 'off') return { ok: false, open: false, reason: 'disabled', server_now: nowIso };
+    if (mode === 'scheduled') {
+      const openMs = ev.join_open_at ? new Date(ev.join_open_at).getTime() : NaN;
+      if (!isFinite(openMs) || Date.now() < openMs) {
+        return { ok: false, open: false, reason: 'not_open_yet', server_now: nowIso, join_open_at: ev.join_open_at || null };
+      }
+    }
+    const url = String(ev.join_url || '').trim();
+    if (!/^https?:\/\//i.test(url)) return { ok: false, open: false, reason: 'no_link', server_now: nowIso };
+    return { ok: true, open: true, url: url, server_now: nowIso, join_open_at: ev.join_open_at || null };
+  }
   async listStudies() { return this.read(LS.studies, []); }
   async listEventTasks() { return this.read(LS.tasks, []); }
 
@@ -1825,7 +1849,10 @@ class SupabaseStore {
   async init() { /* 정적 호스팅 — 별도 초기화 없음 */ }
   listPosts() { return this.rest('posts?select=*&order=created_at.desc'); }
   listNotices() { return this.rest('notices?select=*&order=created_at.desc'); }
-  listEvents() { return this.rest('events?select=*&order=sort_order.asc'); }
+  /* v2.3.1 — events 공개 SELECT 는 join_url 컬럼 제외 컬럼 목록만 허용 (select=* 는 401) */
+  listEvents() { return this.rest('events?select=id,title,starts_on,date_precision,date_label,category,status,status_note,description,sort_order,created_at,event_time,location,join_enabled,join_mode,join_open_at&order=sort_order.asc'); }
+  getServerTime() { return this.rpc('get_server_time', {}); }
+  getEventJoinUrl(eventId) { return this.rpc('get_event_join_url', { p_token: this.token(), p_event_id: eventId }); }
   listStudies() { return this.rest('studies?select=*&order=sort_order.asc'); }
   listEventTasks() { return this.rest('event_tasks?select=*&order=sort_order.asc'); }
 
@@ -2125,8 +2152,9 @@ const state = {
   zoomMine: false,
   discordLive: null,
   notifications: { items: [], unread: 0 },
-  chat: { rooms: [], unread: 0 },
+  chat: { rooms: [], unread: 0, filter: 'all' },
   chatRoom: null,
+  serverOffsetMs: 0,
   postOwners: {},
   rsvpCounts: {},
   myRsvps: [],
@@ -2475,13 +2503,208 @@ function eventInfoHtml(ev) {
     '</div>';
 }
 
+/* ============================================================
+   v2.3.1 — 행사 정시 예약 오픈 · 서버 시각 잠금 · 새로고침 없는 자동 활성화
+   - 목록(events)에는 join_mode · join_open_at 만 내려오고 실제 구글폼 URL 은 없음
+   - 참가하기 탭 시(로그인 필수) get_event_join_url RPC 가 서버 시각(now())으로 검증 후에만 URL 반환
+============================================================ */
+const EVENTS_POLL_MS = 10000;        /* 기본 10초 경량 폴링 */
+const EVENTS_POLL_NEAR_MS = 2000;    /* 예약 오픈 60초 이내 → 2초 폴링 */
+const EVENTS_NEAR_MS = 60000;
+let eventsTickTimer = null;
+let eventsLastPollAt = 0;
+let eventsRefreshing = false;
+let eventsRenderPending = false;
+let eventsDueGuardAt = 0;
+
+function serverNowMs() { return Date.now() + (Number(state.serverOffsetMs) || 0); }
+function applyServerTime(st) {
+  if (!st) return;
+  let ms = Number(st.epoch_ms);
+  if (!isFinite(ms) || ms <= 0) ms = new Date(st.server_now).getTime();
+  if (isFinite(ms) && ms > 0) state.serverOffsetMs = ms - Date.now();
+}
+async function syncServerClock() {
+  try {
+    if (state.store && typeof state.store.getServerTime === 'function') {
+      applyServerTime(await state.store.getServerTime());
+    }
+  } catch (e) { /* 서버 시각 동기화 실패 시 기기 시각 사용 */ }
+}
+function eventJoinMode(ev) {
+  const m = String((ev && ev.join_mode) || '');
+  if (m === 'off' || m === 'now' || m === 'scheduled') return m;
+  return (ev && ev.join_enabled) ? 'now' : 'off';
+}
+function eventOpenMs(ev) {
+  if (!ev || !ev.join_open_at) return NaN;
+  const t = new Date(ev.join_open_at).getTime();
+  return isFinite(t) ? t : NaN;
+}
+function eventJoinState(ev) {
+  const mode = eventJoinMode(ev);
+  if (mode === 'off') return { key: 'off' };
+  if (mode === 'now') return { key: 'open' };
+  const openMs = eventOpenMs(ev);
+  if (!isFinite(openMs)) return { key: 'off' };
+  const now = serverNowMs();
+  if (now >= openMs) return { key: 'open' };
+  return { key: 'scheduled', openMs: openMs, remainMs: openMs - now };
+}
+function fmtCountdown(ms) {
+  let s = Math.max(0, Math.ceil(ms / 1000));
+  const d = Math.floor(s / 86400); s -= d * 86400;
+  const h = Math.floor(s / 3600); s -= h * 3600;
+  const m = Math.floor(s / 60); const sec = s - m * 60;
+  const hms = pad2(h) + ':' + pad2(m) + ':' + pad2(sec);
+  return d > 0 ? (d + '일 ' + hms) : hms;
+}
+/* ISO(UTC) → KST '3/2 12:00' 라벨 */
+function fmtKstOpenLabel(iso) {
+  const t = new Date(iso).getTime();
+  if (!isFinite(t)) return '';
+  const k = new Date(t + 9 * 3600 * 1000);
+  return (k.getUTCMonth() + 1) + '/' + k.getUTCDate() + ' ' + pad2(k.getUTCHours()) + ':' + pad2(k.getUTCMinutes());
+}
 function eventJoinBtnHtml(ev) {
-  const url = String(ev.join_url || '').trim();
-  const active = !!ev.join_enabled && /^https?:\/\//i.test(url);
-  if (active) {
-    return '<a class="ev-join-btn is-active" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">참여하기 (구글폼) ↗</a>';
+  const st = eventJoinState(ev);
+  if (st.key === 'open') {
+    return '<button class="ev-join-btn is-active" type="button" data-action="event-join" data-id="' + esc(ev.id) + '">참가하기 (구글폼) →</button>';
   }
-  return '<button class="ev-join-btn is-disabled" type="button" disabled>' + (ev.join_enabled ? '참여 링크 준비 중' : '참여 오픈 전 (비활성)') + '</button>';
+  if (st.key === 'scheduled') {
+    return '<button class="ev-join-btn is-scheduled" type="button" disabled data-countdown-for="' + esc(ev.id) + '" data-open-ms="' + st.openMs + '">' +
+      '🔒 ' + esc(fmtKstOpenLabel(ev.join_open_at)) + ' 오픈 · <span class="ev-cd">' + esc(fmtCountdown(st.remainMs)) + '</span> 남음</button>';
+  }
+  return '<button class="ev-join-btn is-disabled" type="button" disabled>참여 오픈 전 (비활성)</button>';
+}
+/* 1초 카운트다운 — 이전 events 와 같으면 DOM 전체 재렌더 없이 텍스트만 가볍게 갱신 */
+function updateEventCountdowns() {
+  const nodes = document.querySelectorAll('[data-countdown-for]');
+  let dueNow = false;
+  for (let i = 0; i < nodes.length; i++) {
+    const el = nodes[i];
+    const openMs = Number(el.dataset.openMs);
+    const remain = openMs - serverNowMs();
+    if (remain <= 0) { dueNow = true; continue; }
+    const cd = el.querySelector('.ev-cd');
+    if (cd) cd.textContent = fmtCountdown(remain);
+  }
+  if (dueNow) eventsOnCountdownZero();
+}
+function eventsOnCountdownZero() {
+  const now = Date.now();
+  if (now - eventsDueGuardAt < 800) return;
+  eventsDueGuardAt = now;
+  /* 00:00:00 되는 순간 즉시 1회 재조회 → 버튼 활성화 */
+  refreshEventsQuietly(true);
+}
+function nearestScheduledRemainMs() {
+  let best = Infinity;
+  (state.data.events || []).forEach(function (ev) {
+    const st = eventJoinState(ev);
+    if (st.key === 'scheduled' && st.remainMs < best) best = st.remainMs;
+  });
+  return best;
+}
+function isEventsWatchTab() {
+  return !state.subview && (state.tab === 'events' || state.tab === 'home');
+}
+async function refreshEventsQuietly(force) {
+  if (eventsRefreshing || !state.store) return;
+  eventsRefreshing = true;
+  eventsLastPollAt = Date.now();
+  try {
+    const res = await Promise.all([
+      state.store.listEvents(),
+      typeof state.store.getServerTime === 'function' ? state.store.getServerTime().catch(function () { return null; }) : Promise.resolve(null),
+    ]);
+    const next = res[0] || [];
+    applyServerTime(res[1]);
+    const prevJson = JSON.stringify(state.data.events || []);
+    const nextJson = JSON.stringify(next);
+    state.data.events = next;
+    if ((nextJson !== prevJson || force) && isEventsWatchTab()) {
+      /* 시트가 열려 있으면 뒤 화면은 잠시 보류 (입력 중 화면 튐 방지) */
+      if (document.body.classList.contains('sheet-open')) eventsRenderPending = true;
+      else { eventsRenderPending = false; render(); }
+    } else {
+      updateEventCountdowns();
+    }
+  } catch (e) { /* 다음 틱에 재시도 */ }
+  finally { eventsRefreshing = false; }
+}
+function eventsTick() {
+  if (document.hidden) return;
+  if (!isEventsWatchTab()) return;
+  updateEventCountdowns();
+  const near = nearestScheduledRemainMs() <= EVENTS_NEAR_MS;
+  const gap = near ? EVENTS_POLL_NEAR_MS : EVENTS_POLL_MS;
+  if (Date.now() - eventsLastPollAt >= gap) refreshEventsQuietly();
+}
+function startEventsWatch() {
+  stopEventsWatch();
+  eventsLastPollAt = Date.now();
+  eventsTickTimer = setInterval(eventsTick, 1000);
+}
+function stopEventsWatch() {
+  if (eventsTickTimer) { clearInterval(eventsTickTimer); eventsTickTimer = null; }
+}
+async function handleEventJoin(eventId) {
+  if (!state.member) {
+    requireMember('참가하기는 로그인한 학회원만 가능해요.', { type: 'event-join', eventId: eventId });
+    return;
+  }
+  const ev = (state.data.events || []).filter(function (e) { return e.id === eventId; })[0];
+  if (!ev) { toast('행사를 찾을 수 없어요.', 'error'); return; }
+  const st = eventJoinState(ev);
+  if (st.key === 'off') { toast('참여 오픈 전 (비활성) 행사예요.'); return; }
+  if (st.key === 'scheduled') {
+    toast('🔒 ' + fmtKstOpenLabel(ev.join_open_at) + '에 오픈돼요 · ' + fmtCountdown(st.remainMs) + ' 남음');
+    return;
+  }
+  try {
+    const res = await state.store.getEventJoinUrl(eventId);
+    if (res && res.server_now) applyServerTime({ server_now: res.server_now });
+    if (res && res.ok && res.open && res.url) { openJoinUrl(res.url, ev); return; }
+    const reason = (res && res.reason) || 'no_link';
+    if (reason === 'not_open_yet') {
+      toast('아직 오픈 전이에요 · ' + (res && res.join_open_at ? fmtKstOpenLabel(res.join_open_at) : '예약') + ' 오픈');
+    } else if (reason === 'disabled') {
+      toast('참여가 비활성화된 행사예요.');
+    } else if (reason === 'not_found') {
+      toast('행사를 찾을 수 없어요.', 'error');
+    } else {
+      toast('참가 링크가 아직 등록되지 않았어요.', 'error');
+    }
+    refreshEventsQuietly(true);
+  } catch (err) {
+    const low = String((err && err.message) || '').toLowerCase();
+    if (low.indexOf('invalid_session') >= 0) {
+      state.member = false; state.memberObj = null; state.sessionToken = '';
+      try { localStorage.removeItem(LS.session); } catch (e) { /* ignore */ }
+      render();
+      requireMember('로그인이 만료됐어요. 다시 로그인하면 참가할 수 있어요.', { type: 'event-join', eventId: eventId });
+    } else {
+      toast('참가 링크를 열지 못했어요: ' + friendlyError(err), 'error');
+    }
+  }
+}
+function openJoinUrl(url, ev) {
+  let opened = null;
+  try { opened = window.open(url, '_blank'); } catch (e) { opened = null; }
+  if (opened) { try { opened.opener = null; } catch (e) { /* ignore */ } return; }
+  /* 팝업 차단 (iOS Safari 등) → 사용자가 직접 누르는 <a target=_blank> 시트로 열기 */
+  const title = (ev && ev.title) ? ev.title : '행사';
+  openSheet({
+    eyebrow: 'GOOGLE FORM',
+    title: '참가 링크 열기',
+    bodyHtml: '' +
+      '<div class="ev-open-sheet">' +
+        '<p class="ev-open-msg"><b>' + esc(title) + '</b> 참가 구글폼이 준비됐어요. 아래 버튼을 누르면 새 창에서 열려요.</p>' +
+        '<a class="btn btn-primary btn-block ev-open-link" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">참가 링크 열기 →</a>' +
+        '<p class="hint center" style="margin-top:8px">버튼을 누르면 구글폼이 새 탭에서 열려요.</p>' +
+      '</div>',
+  });
 }
 
 function calDetailHtml(ev) {
@@ -2844,9 +3067,8 @@ function viewHome() {
         '<div class="top-title">HIDRA<span class="top-tag">27-1</span></div>' +
       '</div>' +
       '<div class="top-actions">' +
-        '<button class="bell-btn" type="button" data-action="open-chat-list" aria-label="1:1 채팅' + (chatUnreadTotal() ? ' · 안 읽음 ' + chatUnreadTotal() + '개' : '') + '">' + ICON.chat + '<i class="chat-badge" id="chat-top-badge"' + (chatUnreadTotal() ? '' : ' hidden') + '>' + (chatUnreadTotal() > 99 ? '99+' : chatUnreadTotal()) + '</i></button>' +
         '<button class="bell-btn" type="button" data-action="open-notifs" aria-label="알림">' + ICON.bell + (hasUnreadNotif() ? '<i class="bell-dot"></i>' : '') + '</button>' +
-        '<button class="bell-btn' + (state.member ? ' on' : '') + '" type="button" data-action="' + (state.member ? 'open-account' : 'open-auth') + '" aria-label="' + (state.member ? '내 계정' : '로그인') + '">' + ICON.user + (state.member ? '<i class="login-dot"></i>' : '') + '</button>' +
+        '<button class="acct-btn' + (state.member ? ' on' : '') + '" type="button" data-action="' + (state.member ? 'open-account' : 'open-auth') + '" aria-label="' + (state.member ? '내 계정' : '로그인') + '">' + ICON.user + '<span>' + (state.member ? '내 계정' : '로그인') + '</span>' + (state.member ? '<i class="login-dot"></i>' : '') + '</button>' +
       '</div>' +
     '</header>';
 
@@ -4737,15 +4959,28 @@ function render() {
     html = viewComm();
   } else if (state.tab === 'profile') {
     html = viewProfile();
+  } else if (state.tab === 'chat') {
+    html = viewChat();
   } else {
     html = viewHome();
   }
   view.innerHTML = html;
+  /* v2.3.1 — 풀화면 채팅방에서는 하단 탭바를 숨김 (입력바가 바닥에 고정) */
+  document.body.classList.toggle('chat-room-open', !!(state.tab === 'chat' && state.chatRoom && state.member));
   updateTabbar();
   updateNotifBadges();
+  updateChatBadgesDom();
   initHeroCarousel();
   const cta = document.getElementById('install-cta');
   if (cta) cta.hidden = !deferredInstall;
+  /* v2.3.1 — 행사판·홈이 보일 때만 자동 재조회(10초·예약 오픈 60초 내 2초) + 1초 카운트다운 */
+  if (isEventsWatchTab()) startEventsWatch(); else stopEventsWatch();
+  /* 채팅 탭이 보일 때만 4초 폴링 유지 (다른 탭이거나 로그아웃이면 즉시 정지) */
+  if (state.tab === 'chat' && state.member && !document.hidden) {
+    if (!chatPollTimer) startChatPoll();
+  } else {
+    stopChatPoll();
+  }
 }
 
 function updateTabbar() {
@@ -4760,8 +4995,10 @@ function updateTabbar() {
 }
 
 function switchTab(tab, opts) {
-  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile'].indexOf(tab) < 0) return;
+  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat'].indexOf(tab) < 0) return;
   state.subview = null;
+  if (state.tab === 'chat' && tab !== 'chat') state.chatRoom = null;
+  if (tab === 'chat') state.chatRoom = null;
   state.tab = tab;
   if (opts) {
     if (tab === 'recruit' && opts.sub) state.recruit.sub = opts.sub;
@@ -4773,8 +5010,23 @@ function switchTab(tab, opts) {
   }
   try { history.replaceState(null, '', '#' + tab); } catch (e) { /* ignore */ }
   closeSheet();
+  stopChatPoll();
   render();
   window.scrollTo(0, 0);
+  if (state.tab === 'chat' && state.member) startChatPoll();
+}
+
+function leaveChatRoom() {
+  state.chatRoom = null;
+  stopChatPoll();
+  try { history.replaceState(null, '', '#chat'); } catch (e) { /* ignore */ }
+  render();
+  window.scrollTo(0, 0);
+  if (state.member) {
+    document.body.classList.remove('chat-room-open');
+    startChatPoll();
+    refreshChatList().then(function () { renderChatListInto(); updateChatBadgesDom(); }).catch(function () {});
+  }
 }
 
 function openIntro(target) {
@@ -4832,7 +5084,7 @@ function chatUnreadTotal() {
 }
 function updateChatBadgesDom() {
   const n = chatUnreadTotal();
-  ['chat-top-badge', 'chat-profile-badge'].forEach(function (id) {
+  ['chat-tab-badge', 'chat-profile-badge'].forEach(function (id) {
     const el = document.getElementById(id);
     if (!el) return;
     if (n > 0) { el.textContent = n > 99 ? '99+' : String(n); el.hidden = false; }
@@ -4857,12 +5109,12 @@ function startChatPoll() {
 }
 async function chatPollTick() {
   if (document.hidden) return;
-  if (document.getElementById('chat-messages') && state.chatRoom) {
+  if (state.chatRoom && document.getElementById('chat-messages')) {
     try { await pollChatRoom(); } catch (e) { /* 다음 틱에 재시도 */ }
     return;
   }
-  if (document.getElementById('chat-list-live')) {
-    try { await refreshChatList(); renderChatListInto(); } catch (e) { /* 무시 */ }
+  if (state.tab === 'chat' && !state.chatRoom && document.getElementById('chat-list-live')) {
+    try { await refreshChatList(); renderChatListInto(); updateChatBadgesDom(); } catch (e) { /* 무시 */ }
     return;
   }
   stopChatPoll();
@@ -4879,6 +5131,42 @@ function fmtChatDay(iso) {
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
   return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + WEEKDAYS[d.getDay()] + ')';
+}
+/* v2.3.1 — 에타 쪽지함 스타일 목록 시간 (방금 · 10:12 · 어제 · 3/2) */
+function fmtChatListTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const now = new Date(serverNowMs());
+  const dayStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const nowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const diffDays = Math.round((nowStart - dayStart) / 86400000);
+  if (diffDays === 0) {
+    const mins = Math.floor((serverNowMs() - d.getTime()) / 60000);
+    if (mins < 1) return '방금';
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  if (diffDays === 1) return '어제';
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+const CHAT_SOURCE = {
+  post: { key: 'post', label: '조원 찾기' },
+  event_board: { key: 'event_board', label: '자유·이벤트' },
+  exec_inquiry: { key: 'exec_inquiry', label: '임원진' },
+};
+const CHAT_FILTERS = [
+  { key: 'all', label: '전체' },
+  { key: 'post', label: '조원 찾기' },
+  { key: 'event_board', label: '자유·이벤트' },
+  { key: 'exec_inquiry', label: '임원진' },
+];
+function chatSourceOf(kind) { return CHAT_SOURCE[kind] || CHAT_SOURCE.post; }
+function chatFilteredRooms() {
+  const rooms = (state.chat && state.chat.rooms) || [];
+  const f = state.chat.filter || 'all';
+  const list = f === 'all' ? rooms : rooms.filter(function (r) { return r.kind === f; });
+  return list.slice().sort(function (a, b) {
+    return String(b.last_message_at || b.created_at || '').localeCompare(String(a.last_message_at || a.created_at || ''));
+  });
 }
 function chatBubblesHtml(msgs, mode) {
   const list = msgs || [];
@@ -4911,23 +5199,29 @@ function chatInitial(label) {
 function chatRoomRowHtml(r) {
   const unread = Number(r.unread_count) || 0;
   const isDesk = r.kind === 'exec_inquiry';
-  return '<button class="chat-room-row" type="button" data-action="open-chat-room" data-id="' + esc(r.id) + '">' +
+  const src = chatSourceOf(r.kind);
+  return '<button class="chat-room-row chat-inbox-row" type="button" data-action="open-chat-room" data-id="' + esc(r.id) + '">' +
     '<span class="chat-avatar' + (isDesk ? ' desk' : '') + '">' + (isDesk ? ICON.chat : esc(chatInitial(r.peer_label))) + '</span>' +
     '<span class="chat-row-main">' +
-      '<span class="chat-row-top"><strong>' + esc(r.peer_label || '1:1 채팅') + '</strong><time>' + esc(timeAgo(r.last_message_at || r.created_at)) + '</time></span>' +
-      (r.ref_title ? '<span class="chat-row-ref">' + ICON.clipboard + '<span>' + esc(r.ref_title) + '</span></span>' : '') +
+      '<span class="chat-row-top"><strong>' + esc(r.peer_label || (isDesk ? 'HIDRA 임원진' : '1:1 채팅')) + '</strong><time>' + esc(fmtChatListTime(r.last_message_at || r.created_at)) + '</time></span>' +
+      '<span class="chat-row-tags"><span class="chat-src chat-src-' + src.key + '">' + esc(src.label) + '</span>' +
+        (r.ref_title ? '<span class="chat-row-ref"><span>' + esc(r.ref_title) + '</span></span>' : '') + '</span>' +
       '<span class="chat-row-last">' + esc(r.last_message_text || '아직 메시지가 없어요.') + '</span>' +
     '</span>' +
     (unread > 0 ? '<i class="chat-unread">' + (unread > 99 ? '99+' : unread) + '</i>' : '') +
   '</button>';
 }
 function chatListHtml() {
-  const rooms = (state.chat && state.chat.rooms) || [];
-  return '<p class="chat-privacy">' + ICON.lock + '<span>표시 이름은 <b>{YY}학번 {이름}</b>만 보여요. 전화번호·학번·카톡 ID는 서로에게 보이지 않아요.</span></p>' +
-    (rooms.length
-      ? '<div class="chat-list">' + rooms.map(chatRoomRowHtml).join('') + '</div>'
-      : '<div class="empty-mini"><strong>아직 채팅방이 없어요.</strong>조원 찾기 글이나 자유·이벤트 글에서 <b>1:1 채팅</b>을 누르거나, 임원진에게 문의해 보세요.</div>') +
-    '<button class="btn btn-soft btn-block chat-exec-btn" type="button" data-action="open-exec-chat">' + ICON.mail + '<span>HIDRA 임원진에게 1:1 문의</span></button>';
+  const rooms = chatFilteredRooms();
+  if (!rooms.length) {
+    const f = state.chat.filter || 'all';
+    const label = (CHAT_FILTERS.filter(function (x) { return x.key === f; })[0] || {}).label || '';
+    const msg = f === 'all'
+      ? '<strong>아직 채팅방이 없어요.</strong>조원 찾기 글이나 자유·이벤트 글에서 <b>1:1 채팅</b>을 누르거나, 임원진에게 문의해 보세요.'
+      : '<strong>' + esc(label) + ' 채팅방이 없어요.</strong>다른 분류를 눌러 보세요.';
+    return '<div class="empty-mini">' + msg + '</div>';
+  }
+  return '<div class="chat-list">' + rooms.map(chatRoomRowHtml).join('') + '</div>';
 }
 function renderChatListInto() {
   const box = document.getElementById('chat-list-live');
@@ -4943,73 +5237,97 @@ async function refreshChatList() {
   state.chat.rooms = res[0] || [];
   state.chat.unread = Number(res[1]) || 0;
 }
+
+/* v2.3.1 — 에브리타임 쪽지함 스타일 풀페이지 `채팅` 탭 */
+function viewChat() {
+  const head = '<header class="page-head chat-page-head">' +
+    '<div><p class="eyebrow">DIRECT MESSAGES</p><h1>채팅</h1></div>' +
+    (state.member && !state.chatRoom ? '<div class="head-actions"><span class="head-chip">' + chatUnreadTotal() + ' 안 읽음</span></div>' : '') +
+  '</header>';
+  if (!state.member) {
+    return head +
+      '<div class="locked-panel anon-lock-panel">' +
+        '<div class="locked-icon">' + ICON.chat + '</div>' +
+        '<strong>채팅은 로그인한 학회원만 이용할 수 있어요</strong>' +
+        '<p>조원 찾기·자유·이벤트 글에서 1:1 채팅을 보내거나, 임원진에게 바로 문의할 수 있어요.<br><b>전화번호·학번은 서로에게 보이지 않아요.</b></p>' +
+        '<div class="anon-lock-actions"><button class="btn btn-primary btn-block" type="button" data-action="open-auth">로그인 · 학회원 가입</button></div>' +
+      '</div>';
+  }
+  if (state.chatRoom) return chatRoomPageHtml();
+  const filt = state.chat.filter || 'all';
+  const chips = CHAT_FILTERS.map(function (f) {
+    return '<button class="chip chat-filter-chip' + (filt === f.key ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (filt === f.key) + '" data-action="chat-filter" data-filter="' + f.key + '">' + esc(f.label) + '</button>';
+  }).join('');
+  return head +
+    '<div class="chip-scroll chat-filter" role="tablist" aria-label="채팅 분류">' + chips + '</div>' +
+    '<p class="chat-privacy">' + ICON.lock + '<span>표시 이름은 <b>{YY}학번 {이름}</b>만 보여요. 전화번호·학번·카톡 ID는 서로에게 보이지 않아요.</span></p>' +
+    '<div id="chat-list-live" data-html="">' + chatListHtml() + '</div>' +
+    '<button class="btn btn-soft btn-block chat-exec-btn" type="button" data-action="open-exec-chat">' + ICON.mail + '<span>HIDRA 임원진에게 1:1 문의</span></button>';
+}
+
+function chatRoomPageHtml() {
+  const cr = state.chatRoom;
+  const room = cr && cr.room;
+  const isDesk = !!(room && room.kind === 'exec_inquiry');
+  const src = room ? chatSourceOf(room.kind) : CHAT_SOURCE.post;
+  const title = room ? (room.peer_label || (isDesk ? 'HIDRA 임원진' : '1:1 채팅')) : '채팅';
+  const tag = room
+    ? '<span class="chat-src chat-src-' + src.key + '">' + esc(src.label) + '</span>' + (room.ref_title ? '<span class="chat-room-title-ref">' + esc(room.ref_title) + '</span>' : '')
+    : '';
+  const notice = !room
+    ? '메시지를 불러오는 중…'
+    : (isDesk
+      ? 'HIDRA 임원진에게 보내는 1:1 문의 채팅이에요. 임원진이 확인 후 답장해요. 전화번호·학번은 서로에게 보이지 않아요.'
+      : (room.ref_title ? ('“' + room.ref_title + '” 글에서 연결된 1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.') : '1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.'));
+  return '<div class="chat-room-page">' +
+    '<header class="chat-room-head">' +
+      '<button class="chat-back-btn" type="button" data-action="chat-back" aria-label="채팅 목록으로 뒤로가기">' + ICON.chevL + '</button>' +
+      '<div class="chat-room-head-main"><strong>' + esc(title) + '</strong><div class="chat-room-head-sub">' + tag + '</div></div>' +
+    '</header>' +
+    '<div class="chat-notice">' + ICON.lock + '<span>' + esc(notice) + '</span></div>' +
+    '<div class="chat-thread" id="chat-messages">' + (room ? chatBubblesHtml(cr.messages, 'member') : '<div class="chat-empty">메시지를 불러오는 중…</div>') + '</div>' +
+    '<div class="chat-compose">' +
+      '<form class="chat-form" data-form="chat-send" data-room-id="' + esc(cr.roomId) + '" autocomplete="off">' +
+        '<textarea id="chat-input" name="body" rows="1" maxlength="1000" placeholder="메시지를 입력하세요 (1,000자까지)" enterkeyhint="send" aria-label="메시지 입력"></textarea>' +
+        '<button class="chat-send" type="submit" aria-label="보내기">' + ICON.send + '</button>' +
+      '</form>' +
+      '<div class="chat-meta"><span id="chat-char-count">0 / 1,000</span><span>Enter 전송 · Shift+Enter 줄바꿈</span></div>' +
+    '</div>' +
+  '</div>';
+}
+
 async function openChatListSheet() {
   if (!state.member) { requireMember('1:1 채팅은 로그인한 학회원만 이용할 수 있어요.', { type: 'chat-list' }); return; }
-  stopChatPoll();
-  state.chatRoom = null;
-  openSheet({
-    eyebrow: '1:1 CHAT',
-    title: '채팅',
-    bodyHtml: '<div id="chat-list-live"><div class="empty-mini"><strong>채팅방을 불러오는 중…</strong></div></div>',
-  });
-  try {
-    await refreshChatList();
-    if (!document.getElementById('chat-list-live')) return;
-    renderChatListInto();
-    startChatPoll();
-  } catch (e) {
-    const box = document.getElementById('chat-list-live');
-    if (box) box.innerHTML = '<div class="empty-mini"><strong>채팅방을 불러오지 못했어요.</strong>' + esc(friendlyError(e)) + '</div>';
-  }
+  switchTab('chat');
 }
 async function openChatRoom(roomId) {
   if (!state.member) { requireMember('1:1 채팅은 로그인한 회원만 볼 수 있어요.', { type: 'chat-room', roomId: roomId }); return; }
   stopChatPoll();
-  state.chatRoom = { roomId: roomId, room: null, messages: [], after: null, sending: false, mode: 'member' };
-  openSheet({
-    eyebrow: '1:1 CHAT',
-    title: '채팅',
-    bodyHtml: '<div class="chat-room"><div class="chat-thread" id="chat-messages"><div class="chat-empty">메시지를 불러오는 중…</div></div></div>',
-  });
+  closeSheet();
+  state.subview = null;
+  state.tab = 'chat';
+  try { history.replaceState(null, '', '#chat'); } catch (e) { /* ignore */ }
+  state.chatRoom = { roomId: roomId, room: null, messages: [], after: null, sending: false, mode: 'member', polling: false };
+  render();
+  window.scrollTo(0, 0);
   try {
     const res = await state.store.listChatMessages(roomId, null);
     if (!state.chatRoom || state.chatRoom.roomId !== roomId) return;
     state.chatRoom.room = (res && res.room) ? res.room : null;
     state.chatRoom.messages = (res && res.messages) || [];
     state.chatRoom.after = state.chatRoom.messages.length ? state.chatRoom.messages[state.chatRoom.messages.length - 1].created_at : null;
-    if (!state.chatRoom.room) { toast('채팅방을 찾을 수 없어요.', 'error'); closeSheet(); return; }
-    renderChatRoomSheet();
+    if (!state.chatRoom.room) { toast('채팅방을 찾을 수 없어요.', 'error'); leaveChatRoom(); return; }
+    render();
+    const box = document.getElementById('chat-messages');
+    if (box) box.scrollTop = box.scrollHeight;
     startChatPoll();
     refreshChatSummaryQuietly();
   } catch (e) {
     toast('채팅을 불러오지 못했어요: ' + friendlyError(e), 'error');
-    closeSheet();
+    leaveChatRoom();
   }
 }
-function renderChatRoomSheet() {
-  const cr = state.chatRoom;
-  if (!cr || !cr.room) return;
-  const room = cr.room;
-  const isDesk = room.kind === 'exec_inquiry';
-  const notice = isDesk
-    ? 'HIDRA 임원진에게 보내는 1:1 문의 채팅이에요. 임원진이 확인 후 답장해요. 전화번호·학번은 서로에게 보이지 않아요.'
-    : (room.ref_title ? ('“' + room.ref_title + '” 글에서 연결된 1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.') : '1:1 채팅이에요. 전화번호·학번은 서로에게 보이지 않아요.');
-  const body = '<div class="chat-room">' +
-    '<div class="chat-notice">' + ICON.lock + '<span>' + esc(notice) + '</span></div>' +
-    '<div class="chat-thread" id="chat-messages">' + chatBubblesHtml(cr.messages, 'member') + '</div>' +
-    '<form class="chat-form" data-form="chat-send" data-room-id="' + esc(cr.roomId) + '" autocomplete="off">' +
-      '<textarea id="chat-input" name="body" rows="1" maxlength="1000" placeholder="메시지를 입력하세요 (1,000자까지)" enterkeyhint="send" aria-label="메시지 입력"></textarea>' +
-      '<button class="chat-send" type="submit" aria-label="보내기">' + ICON.send + '</button>' +
-    '</form>' +
-    '<div class="chat-meta"><span id="chat-char-count">0 / 1,000</span><span>Enter 전송 · Shift+Enter 줄바꿈</span></div>' +
-  '</div>';
-  openSheet({
-    eyebrow: isDesk ? 'HIDRA 임원진 문의' : '1:1 CHAT',
-    title: room.peer_label || '1:1 채팅',
-    bodyHtml: body,
-    after: function () { const box = document.getElementById('chat-messages'); if (box) box.scrollTop = box.scrollHeight; },
-  });
-}
+
 async function pollChatRoom() {
   const cr = state.chatRoom;
   if (!cr || !cr.roomId || cr.polling) return;
@@ -5132,12 +5450,13 @@ function openSheet(opts) {
 function closeSheet() {
   const root = document.getElementById('sheet-root');
   if (!root) return;
-  const hadChat = !!state.chatRoom;
-  stopChatPoll();
-  state.chatRoom = null;
   root.classList.remove('open');
   document.body.classList.remove('sheet-open');
-  if (hadChat) refreshChatSummaryQuietly();
+  /* v2.3.1 — 채팅방은 이제 시트가 아니라 풀페이지(#chat)라서 시트를 닫아도 채팅방 상태를 건드리지 않음 */
+  if (eventsRenderPending && isEventsWatchTab() && !state.chatRoom) {
+    eventsRenderPending = false;
+    render();
+  }
 }
 
 function showFormError(form, msg) {
@@ -5506,6 +5825,7 @@ function runPending(pending) {
   else if (pending.type === 'chat-post') chatWithPost(pending.postId);
   else if (pending.type === 'chat-event-post') chatWithEventPost(pending.postId);
   else if (pending.type === 'exec-chat') openExecChat();
+  else if (pending.type === 'event-join') handleEventJoin(pending.eventId);
 }
 
 /* ---------- 알림 시트 ---------- */
@@ -6420,6 +6740,10 @@ async function handleAction(action, el) {
   if (action === 'chat-post') { await chatWithPost(id); return; }
   if (action === 'chat-event-post') { await chatWithEventPost(id); return; }
   if (action === 'open-exec-chat') { await openExecChat(); return; }
+  /* v2.3.1 — 풀페이지 채팅함 필터/뒤로가기 · 정시 예약 오픈 참가하기 */
+  if (action === 'chat-back') { leaveChatRoom(); return; }
+  if (action === 'chat-filter') { state.chat.filter = el.dataset.filter || 'all'; render(); return; }
+  if (action === 'event-join') { await handleEventJoin(id); return; }
 
   /* 소통 — 익명 게시판 */
   if (action === 'anon-cat') { state.comm.anonCat = el.dataset.cat; render(); return; }
@@ -7012,6 +7336,7 @@ async function loadAll() {
     state.store.listSportRsvpCounts(),
     state.store.listZoomCheckinCount(),
     state.store.listEventBoardPosts('전체'),
+    typeof state.store.getServerTime === 'function' ? state.store.getServerTime().catch(function () { return null; }) : Promise.resolve(null),
   ]);
   state.data.posts = results[0] || [];
   state.data.notices = results[1] || [];
@@ -7021,6 +7346,8 @@ async function loadAll() {
   state.data.anonPosts = results[6] || [];
   state.data.sportMeetups = results[7] || [];
   state.data.sportNotes = results[8] || [];
+  /* v2.3.1 — 서버 시각 오프셋 (클라이언트 시계가 틀려도 정확한 카운트다운·오픈 판정) */
+  applyServerTime(results[12]);
   const map = {};
   (results[5] || []).forEach(function (r) { map[r.event_id] = Number(r.cnt) || 0; });
   state.rsvpCounts = map;
@@ -7212,10 +7539,22 @@ function bindEvents() {
     if (cta) cta.hidden = false;
   });
 
-  /* v2.3.0 채팅 폴링 — 탭이 숨으면 즉시 정지, 다시 보이면 채팅 화면일 때만 재시작 */
+  /* v2.3.0~2.3.1 채팅 폴링 — 탭이 숨으면 즉시 정지, 다시 보이면 채팅/행사 자동 재조회 */
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { stopChatPoll(); return; }
-    if (state.chatRoom || document.getElementById('chat-list-live')) { startChatPoll(); chatPollTick(); }
+    if (state.tab === 'chat' && (state.chatRoom || document.getElementById('chat-list-live'))) { startChatPoll(); chatPollTick(); }
+    if (isEventsWatchTab()) { eventsLastPollAt = 0; eventsTick(); }
+  });
+
+  /* v2.3.1 — 앱 복귀/포커스 즉시 행사 재조회 (임원진 앱에서 켜면 새로고침 없이 바로 반영) */
+  window.addEventListener('focus', function () {
+    if (document.hidden) return;
+    if (isEventsWatchTab()) { eventsLastPollAt = 0; eventsTick(); }
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && state.tab === 'chat' && state.member && !state.chatRoom) {
+      refreshChatList().then(function () { renderChatListInto(); updateChatBadgesDom(); }).catch(function () {});
+    }
   });
 
   window.addEventListener('appinstalled', function () {
@@ -7229,7 +7568,7 @@ function bindEvents() {
     if (h === 'admin') {
       /* v2.0 — 옛 #admin 북마크 → 회장단·부장단 전용 어플 */
       location.href = './admin.html';
-    } else if (['home', 'recruit', 'anon', 'events', 'comm', 'profile'].indexOf(h) >= 0) {
+    } else if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat'].indexOf(h) >= 0) {
       if (state.subview || state.tab !== h) switchTab(h);
     }
   });
@@ -7259,7 +7598,7 @@ async function boot() {
     location.replace('./admin.html');
     return;
   }
-  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile'].indexOf(hashTab) >= 0) {
+  if (['home', 'recruit', 'anon', 'events', 'comm', 'profile', 'chat'].indexOf(hashTab) >= 0) {
     state.tab = hashTab;
   }
 

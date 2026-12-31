@@ -15,9 +15,9 @@
      임원진도 작성자를 볼 수 없고 삭제만 할 수 있습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=230';
+import { CONFIG } from './config.js?v=231';
 
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.1';
 
 /* ============================================================
    1. 정적 메타데이터
@@ -76,6 +76,73 @@ const SESSION_DAYS = 365;
 ============================================================ */
 
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+/* ============================================================
+   v2.3.1 — 행사 정시 예약 오픈 (KST datetime-local ↔ UTC ISO · 3단 선택 UI)
+============================================================ */
+function kstInputFromIso(iso) {
+  if (!iso) return '';
+  const t = new Date(iso).getTime();
+  if (!isFinite(t)) return '';
+  const k = new Date(t + 9 * 3600 * 1000);
+  return k.getUTCFullYear() + '-' + pad2(k.getUTCMonth() + 1) + '-' + pad2(k.getUTCDate()) + 'T' + pad2(k.getUTCHours()) + ':' + pad2(k.getUTCMinutes());
+}
+function isoFromKstInput(v) {
+  const s = String(v || '').trim();
+  if (!s) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+  if (!m) return null;
+  const iso = m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + (m[6] || '00') + '+09:00';
+  const d = new Date(iso);
+  return isFinite(d.getTime()) ? d.toISOString() : null;
+}
+function fmtKstOpenLabel(iso) {
+  const t = new Date(iso).getTime();
+  if (!isFinite(t)) return '';
+  const k = new Date(t + 9 * 3600 * 1000);
+  return (k.getUTCMonth() + 1) + '/' + k.getUTCDate() + ' ' + pad2(k.getUTCHours()) + ':' + pad2(k.getUTCMinutes());
+}
+function eventJoinModeOf(ev) {
+  const m = String((ev && ev.join_mode) || '');
+  if (m === 'off' || m === 'now' || m === 'scheduled') return m;
+  return (ev && ev.join_enabled) ? 'now' : 'off';
+}
+function eventJoinBadgeHtml(ev) {
+  const m = eventJoinModeOf(ev);
+  if (m === 'now') return '<span class="adm-join-badge is-now">🟢 바로 열림</span>';
+  if (m === 'scheduled') {
+    const openMs = ev.join_open_at ? new Date(ev.join_open_at).getTime() : NaN;
+    const passed = isFinite(openMs) && Date.now() >= openMs;
+    return '<span class="adm-join-badge is-scheduled">🔒 ' + esc(fmtKstOpenLabel(ev.join_open_at)) + (passed ? ' 오픈됨' : ' 예약 오픈') + '</span>';
+  }
+  return '<span class="adm-join-badge is-off">비활성</span>';
+}
+/* 3단 선택 (비활성 / 바로 열기 / 예약 오픈) — prefix 로 공지 작성·행사 수정 폼 모두 사용 */
+function joinModeFieldsHtml(prefix, mode, openAtIso, joinUrl) {
+  const m = (mode === 'now' || mode === 'scheduled') ? mode : 'off';
+  const radio = function (val, label) {
+    return '<label class="chip-check join-mode-opt"><input type="radio" name="' + prefix + '_join_mode" value="' + val + '"' + (m === val ? ' checked' : '') + '><span>' + label + '</span></label>';
+  };
+  return '<div class="join-mode-box" data-join-prefix="' + prefix + '">' +
+    '<div class="field" style="margin-top:0"><span>참여하기 버튼 <b>*</b></span>' +
+      '<div class="chip-wrap join-mode-chips">' +
+        radio('off', '비활성') +
+        radio('now', '바로 열기') +
+        radio('scheduled', '예약 오픈 (정시 지정)') +
+      '</div>' +
+    '</div>' +
+    '<div class="join-open-wrap" data-join-open="' + prefix + '"' + (m === 'scheduled' ? '' : ' style="display:none"') + '>' +
+      '<label class="field"><span>예약 오픈 시각 (한국 시간 KST)</span>' +
+        '<input type="datetime-local" name="' + prefix + '_join_open_at" step="60" value="' + esc(kstInputFromIso(openAtIso)) + '">' +
+      '</label>' +
+      '<p class="form-hint">이 시각이 되면 일반 앱의 [참가하기] 버튼이 자동으로 활성화돼요. (서버 시각 기준 · 새로고침 없이 최대 10초 내 반영)</p>' +
+    '</div>' +
+    '<label class="field"><span>구글폼 참여 링크 (https://...)</span>' +
+      '<input type="url" name="' + prefix + '_join_url" maxlength="300" placeholder="https://forms.gle/..." value="' + esc(joinUrl || '') + '">' +
+    '</label>' +
+    '<p class="form-hint">🔒 링크는 서버 비공개 테이블에 보관돼요. 로그인한 학회원이 오픈 시각 이후 [참가하기]를 눌러야만 열려요. (F12·새치기 방지)</p>' +
+  '</div>';
+}
 
 function esc(v) {
   return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -905,6 +972,7 @@ class AdminDemoStore {
   }
   async createEventAdmin(data) {
     const list = this.read(LS.events, []);
+    const jm = ['off', 'now', 'scheduled'].indexOf(data.join_mode) >= 0 ? data.join_mode : (data.join_enabled ? 'now' : 'off');
     const item = {
       id: uid(), title: data.title, category: data.category || '행사', status: data.status || '예정',
       status_note: data.status_note || null, starts_on: data.starts_on || null,
@@ -912,7 +980,8 @@ class AdminDemoStore {
       date_precision: data.starts_on ? 'day' : 'month',
       event_time: data.event_time || null, location: data.location || null,
       description: data.description || null,
-      join_enabled: !!data.join_enabled, join_url: data.join_url || null,
+      join_enabled: jm === 'now', join_url: data.join_url || '',
+      join_mode: jm, join_open_at: jm === 'scheduled' ? (data.join_open_at || null) : null,
       sort_order: list.length + 1,
     };
     list.push(item);
@@ -934,13 +1003,26 @@ class AdminDemoStore {
       e.event_time = data.event_time ? data.event_time : null;
       e.location = data.location ? data.location : null;
       e.description = data.description ? data.description : null;
-      e.join_enabled = !!data.join_enabled;
-      e.join_url = data.join_url ? data.join_url : null;
+      const jm = ['off', 'now', 'scheduled'].indexOf(data.join_mode) >= 0 ? data.join_mode : (data.join_enabled ? 'now' : 'off');
+      e.join_enabled = jm === 'now';
+      e.join_mode = jm;
+      e.join_open_at = jm === 'scheduled' ? (data.join_open_at || null) : null;
+      if (data.join_url != null) e.join_url = data.join_url || '';
       found = e;
     });
     if (!found) throw new Error('not_found');
     this.write(LS.events, list);
     return found;
+  }
+  async getEventJoinUrl(eventId) {
+    const ev = this.read(LS.events, []).filter(function (e) { return e.id === eventId; })[0];
+    if (!ev) throw new Error('not_found');
+    return {
+      ok: true, event_id: eventId,
+      join_mode: ev.join_mode || (ev.join_enabled ? 'now' : 'off'),
+      join_open_at: ev.join_open_at || null,
+      join_url: ev.join_url || '',
+    };
   }
   async deleteEventAdmin(id) {
     this.write(LS.events, this.read(LS.events, []).filter(function (e) { return e.id !== id; }));
@@ -1392,24 +1474,31 @@ class AdminSupabaseStore {
     return this.rpc('admin_delete_notice', { p_token: this.token(), p_notice_id: id });
   }
   createEventAdmin(data) {
+    const jm = ['off', 'now', 'scheduled'].indexOf(data.join_mode) >= 0 ? data.join_mode : (data.join_enabled ? 'now' : 'off');
     return this.rpc('admin_create_event', {
       p_token: this.token(), p_title: data.title, p_category: data.category || '행사',
       p_status: data.status || '예정', p_status_note: data.status_note || '',
       p_starts_on: data.starts_on || null, p_date_label: data.date_label || '',
       p_event_time: data.event_time || '', p_location: data.location || '',
       p_description: data.description || '',
-      p_join_enabled: !!data.join_enabled, p_join_url: data.join_url || '',
+      p_join_enabled: jm === 'now', p_join_url: data.join_url || '',
+      p_join_mode: jm, p_join_open_at: jm === 'scheduled' ? (data.join_open_at || null) : null,
     });
   }
   updateEvent(id, data) {
+    const jm = ['off', 'now', 'scheduled'].indexOf(data.join_mode) >= 0 ? data.join_mode : (data.join_enabled ? 'now' : 'off');
     return this.rpc('admin_update_event', {
       p_token: this.token(), p_event_id: id, p_title: data.title || null,
       p_category: data.category || null, p_status: data.status || null,
       p_status_note: data.status_note || '', p_starts_on: data.starts_on || null,
       p_date_label: data.date_label || '', p_event_time: data.event_time || '',
       p_location: data.location || '', p_description: data.description || '',
-      p_join_enabled: !!data.join_enabled, p_join_url: data.join_url || '',
+      p_join_enabled: jm === 'now', p_join_url: data.join_url == null ? null : (data.join_url || ''),
+      p_join_mode: jm, p_join_open_at: jm === 'scheduled' ? (data.join_open_at || null) : null,
     });
+  }
+  getEventJoinUrl(eventId) {
+    return this.rpc('admin_get_event_join_url', { p_token: this.token(), p_event_id: eventId });
   }
   deleteEventAdmin(id) {
     return this.rpc('admin_delete_event', { p_token: this.token(), p_event_id: id });
@@ -1503,7 +1592,7 @@ class AdminSupabaseStore {
 
   listPosts() { return this.rest('posts?select=*&order=created_at.desc'); }
   listNotices() { return this.rest('notices?select=*&order=created_at.desc'); }
-  listEvents() { return this.rest('events?select=*&order=sort_order.asc'); }
+  listEvents() { return this.rest('events?select=id,title,starts_on,date_precision,date_label,category,status,status_note,description,sort_order,created_at,event_time,location,join_enabled,join_mode,join_open_at&order=sort_order.asc'); }
   listStudies() { return this.rest('studies?select=*&order=sort_order.asc'); }
   listEventTasks() { return this.rest('event_tasks?select=*&order=sort_order.asc'); }
   listSportMeetups() { return this.rest('sport_meetups?select=*&order=created_at.desc'); }
@@ -1683,6 +1772,10 @@ function friendlyError(err) {
   if (low.indexOf('invalid_title') >= 0) return '제목을 2자 이상 적어 주세요.';
   if (low.indexOf('invalid_body') >= 0) return '내용을 5자 이상 적어 주세요.';
   if (low.indexOf('invalid_status') >= 0) return '행사 상태를 선택해 주세요.';
+  if (low.indexOf('invalid_join_mode') >= 0) return '참여 버튼 설정을 골라 주세요.';
+  if (low.indexOf('invalid_join_url') >= 0) return '구글폼 링크는 https:// 로 시작해야 해요.';
+  if (low.indexOf('join_open_at_required') >= 0) return '예약 오픈 시각을 선택해 주세요. (한국 시간 KST)';
+  if (low.indexOf('join_url_required') >= 0) return '참여 버튼을 열려면 구글폼 링크를 입력해 주세요.';
   if (low.indexOf('invalid_club') >= 0) return '모임(클럽)을 선택해 주세요.';
   if (low.indexOf('invalid_kind') >= 0) return '공지·기록 중 하나를 선택해 주세요.';
   if (low.indexOf('invalid_date') >= 0) return '날짜를 올바르게 선택해 주세요.';
@@ -2800,7 +2893,7 @@ function viewEvents() {
         '<div class="adm-row-main">' +
           '<div class="adm-row-title"><span class="adm-pill ' + ((ev.status === '완료') ? 'done' : (ev.status === '조정중' || ev.status === '준비중' ? 'open' : 'member')) + '">' + esc(ev.status || '예정') + '</span><span class="chip-ghost">' + esc(ev.category || '') + '</span>' + (ev.status_note ? '<span class="status-note">' + esc(ev.status_note) + '</span>' : '') + '</div>' +
           '<h3 class="adm-row-h">' + esc(ev.title) + '</h3>' +
-          '<p class="adm-row-sub">' + esc(dateTxt) + (ev.event_time ? ' · ' + esc(ev.event_time) : '') + (ev.location ? ' · ' + esc(ev.location) : '') + ' · 참여버튼 ' + (ev.join_enabled ? '<b style="color:#165345">활성(ON)</b>' : '비활성(OFF)') + '</p>' +
+          '<p class="adm-row-sub">' + esc(dateTxt) + (ev.event_time ? ' · ' + esc(ev.event_time) : '') + (ev.location ? ' · ' + esc(ev.location) : '') + ' · 참여버튼 ' + eventJoinBadgeHtml(ev) + '</p>' +
           (ev.description ? '<p class="adm-row-body">' + esc(ev.description) + '</p>' : '') +
         '</div>' +
         '<div class="adm-row-actions">' +
@@ -2934,9 +3027,9 @@ function openAdminNoticeSheet() {
                   '<label class="field" style="margin-top:0"><span>시간</span><input name="ev_time" maxlength="60" placeholder="예: 18:00 ~ 20:00"></label>' +
                 '</div>' +
                 '<label class="field"><span>위치</span><input name="ev_location" maxlength="100" placeholder="예: 제3공학관 304호"></label>' +
-                '<label class="switch-row" style="margin-top:10px"><input type="checkbox" name="ev_join_enabled"><span class="switch-ui" aria-hidden="true"></span>' +
-                  '<span>참여하기 버튼 활성화<small>구글폼 링크 입력 시 바로 신청 열림</small></span></label>' +
-                '<label class="field"><span>구글폼 참여 링크</span><input name="ev_join_url" type="url" maxlength="300" placeholder="https://forms.gle/..."></label>' +
+                ((state.memberObj && (state.memberObj.is_owner || state.memberObj.exec_tier === 'president' || state.memberObj.exec_tier === 'lead'))
+                  ? joinModeFieldsHtml('ev', 'off', null, '')
+                  : '') +
               '</div>' +
             '</div>'
           : '') +
@@ -2948,12 +3041,23 @@ function openAdminNoticeSheet() {
   });
 }
 
-function openAdminEventSheet(eventId) {
+async function openAdminEventSheet(eventId) {
   const isAdd = !eventId;
   const ev = isAdd
-    ? { id: '', title: '', category: '행사', status: '예정', status_note: '', starts_on: '', date_label: '', event_time: '', location: '', description: '', join_enabled: false, join_url: '' }
+    ? { id: '', title: '', category: '행사', status: '예정', status_note: '', starts_on: '', date_label: '', event_time: '', location: '', description: '', join_enabled: false, join_url: '', join_mode: 'off', join_open_at: null }
     : (state.data.events || []).filter(function (e) { return e.id === eventId; })[0];
   if (!ev) { toast('행사를 찾을 수 없어요.'); return; }
+  let joinUrl = '';
+  if (!isAdd) {
+    /* v2.3.1 — 비공개 링크는 admin_get_event_join_url 로만 가져와 수정 시 링크가 날아가지 않게 유지 */
+    try {
+      const link = await state.store.getEventJoinUrl(eventId);
+      if (link && typeof link.join_url === 'string') joinUrl = link.join_url;
+    } catch (e) {
+      toast('기존 참여 링크를 불러오지 못했어요: ' + friendlyError(e), 'error');
+    }
+  }
+  const jm = eventJoinModeOf(ev);
   openSheet({
     eyebrow: isAdd ? 'ADMIN · NEW EVENT' : 'ADMIN · EVENT',
     title: isAdd ? '새 일정 추가' : '행사 수정',
@@ -2978,9 +3082,7 @@ function openAdminEventSheet(eventId) {
         '</div>' +
         '<label class="field"><span>상태 메모 (선택)</span><input name="status_note" maxlength="80" placeholder="예: 2/25 신환회 이후" value="' + esc(ev.status_note || '') + '"></label>' +
         '<label class="field"><span>내용</span><textarea name="description" maxlength="600" rows="3" placeholder="참가 안내, 준비물 등">' + esc(ev.description || '') + '</textarea></label>' +
-        '<label class="switch-row" style="margin-top:12px"><input type="checkbox" name="join_enabled"' + (ev.join_enabled ? ' checked' : '') + '><span class="switch-ui" aria-hidden="true"></span>' +
-          '<span>참여하기 버튼 활성화<small>켜면 일반 앱 행사 카드의 [참여하기] 버튼이 열려요.</small></span></label>' +
-        '<label class="field"><span>구글폼 참여 링크 (https://...)</span><input name="join_url" type="url" maxlength="300" placeholder="https://forms.gle/..." value="' + esc(ev.join_url || '') + '"></label>' +
+        joinModeFieldsHtml('ev', jm, ev.join_open_at, joinUrl) +
         '<p class="form-error" data-error></p>' +
         '<div class="form-actions"><button class="btn btn-primary btn-block" type="submit">' + (isAdd ? '일정 등록하기' : '행사 정보 저장') + '</button></div>' +
       '</form>',
@@ -3392,11 +3494,14 @@ async function handleAdminNoticeSubmit(form) {
   const evStartsOn = str(fd.get('ev_starts_on')) || null;
   const evTime = str(fd.get('ev_time'));
   const evLocation = str(fd.get('ev_location'));
-  const evJoinEnabled = !!fd.get('ev_join_enabled');
+  const evJoinMode = str(fd.get('ev_join_mode')) || 'off';
+  const evJoinOpenIso = evJoinMode === 'scheduled' ? isoFromKstInput(fd.get('ev_join_open_at')) : null;
   const evJoinUrl = str(fd.get('ev_join_url'));
   if (alsoEvent) {
     if (evJoinUrl && !/^https?:\/\//i.test(evJoinUrl)) { showFormError(form, '구글폼 링크는 https:// 로 시작해야 해요.'); return; }
-    if (evJoinEnabled && !evJoinUrl) { showFormError(form, '참여 버튼을 켜려면 구글폼 링크를 입력해 주세요.'); return; }
+    if (['off', 'now', 'scheduled'].indexOf(evJoinMode) < 0) { showFormError(form, '참여 버튼 설정을 골라 주세요.'); return; }
+    if (evJoinMode !== 'off' && !evJoinUrl) { showFormError(form, '참여 버튼을 열려면 구글폼 링크를 입력해 주세요.'); return; }
+    if (evJoinMode === 'scheduled' && !evJoinOpenIso) { showFormError(form, '예약 오픈 시각을 선택해 주세요. (한국 시간 KST)'); return; }
   }
   try {
     if (alsoEvent) {
@@ -3410,7 +3515,9 @@ async function handleAdminNoticeSubmit(form) {
         event_time: evTime,
         location: evLocation,
         description: data.body,
-        join_enabled: evJoinEnabled,
+        join_enabled: evJoinMode === 'now',
+        join_mode: evJoinMode,
+        join_open_at: evJoinOpenIso,
         join_url: evJoinUrl,
       });
       if (createdEv && createdEv.id) data.event_id = createdEv.id;
@@ -3440,14 +3547,19 @@ async function handleAdminEventSubmit(form) {
     event_time: str(fd.get('event_time')),
     location: str(fd.get('location')),
     description: str(fd.get('description')),
-    join_enabled: !!fd.get('join_enabled'),
-    join_url: str(fd.get('join_url')),
+    join_mode: str(fd.get('ev_join_mode')) || 'off',
+    join_open_at: null,
+    join_url: str(fd.get('ev_join_url')),
   };
+  data.join_enabled = data.join_mode === 'now';
+  if (data.join_mode === 'scheduled') data.join_open_at = isoFromKstInput(fd.get('ev_join_open_at'));
   if (data.title.length < 1) { showFormError(form, '행사명을 입력해 주세요.'); return; }
   if (EVENT_STATUSES.indexOf(data.status) < 0) { showFormError(form, '상태를 선택해 주세요.'); return; }
   if (data.starts_on && !/^\d{4}-\d{2}-\d{2}$/.test(data.starts_on)) { showFormError(form, '날짜를 올바르게 선택해 주세요.'); return; }
   if (data.join_url && !/^https?:\/\//i.test(data.join_url)) { showFormError(form, '구글폼 링크는 https:// 로 시작해야 해요.'); return; }
-  if (data.join_enabled && !data.join_url) { showFormError(form, '참여 버튼을 켜려면 구글폼 링크를 입력해 주세요.'); return; }
+  if (['off', 'now', 'scheduled'].indexOf(data.join_mode) < 0) { showFormError(form, '참여 버튼 설정을 골라 주세요.'); return; }
+  if (data.join_mode !== 'off' && !data.join_url) { showFormError(form, '참여 버튼을 열려면 구글폼 링크를 입력해 주세요.'); return; }
+  if (data.join_mode === 'scheduled' && !data.join_open_at) { showFormError(form, '예약 오픈 시각을 선택해 주세요. (한국 시간 KST)'); return; }
   const btn = form.querySelector('button[type="submit"]');
   setBusy(btn, true, '저장 중…');
   try {
@@ -4153,6 +4265,12 @@ function bindEvents() {
   if (e.target && e.target.id === 'notice-also-event') {
     const box = document.getElementById('notice-event-fields');
     if (box) box.style.display = e.target.checked ? 'block' : 'none';
+  }
+  /* v2.3.1 — 참여 버튼 3단 선택: '예약 오픈'일 때만 KST datetime-local 입력란 노출 */
+  if (e.target && e.target.type === 'radio' && /_join_mode$/.test(e.target.name || '') && e.target.checked) {
+    const prefix = e.target.name.slice(0, -'_join_mode'.length);
+    const wrap = document.querySelector('[data-join-open="' + prefix + '"]');
+    if (wrap) wrap.style.display = (e.target.value === 'scheduled') ? 'block' : 'none';
   }
 });
 document.addEventListener('change', async function (e) {
