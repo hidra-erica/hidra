@@ -27,7 +27,7 @@
    - 새 버전 배포 시 CACHE 이름의 버전을 올려 주세요.
 ============================================================ */
 
-const CACHE = 'hidra-hub-v2.3.13-r1';
+const CACHE = 'hidra-hub-v2.3.13-r2';
 const SHELL = [
   './',
   './index.html',
