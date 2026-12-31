@@ -7414,7 +7414,9 @@ function dlPickBodyHtml() {
         '<button class="btn btn-soft btn-sm" type="button" data-action="dl-pick-reset">다시 고르기</button>' +
       '</div>' +
       '<input type="hidden" name="course_name" value="' + esc(c.name) + '">' +
-      '<input type="hidden" name="professor" value="' + esc(c.prof || '') + '">' +
+      (c.prof
+        ? '<input type="hidden" name="professor" value="' + esc(c.prof) + '">'
+        : '<label class="field dl-picked-prof"><span>교수님 <b>*</b></span><input name="professor" maxlength="40" placeholder="수강편람에 교수님 표기가 없어요 — 직접 입력" required></label>') +
       '<input type="hidden" name="course_code" value="' + esc(c.code || '') + '">';
   }
   /* 2) 직접 입력 모드 */
