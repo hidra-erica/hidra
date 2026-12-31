@@ -1,6 +1,7 @@
 /* ============================================================
    HIDRA Hub · sw.js — Service Worker (PWA offline shell)
    v2.0.0 — 일반 어플(index.html) + 임원진 어플(admin.html) 듀얼 PWA
+   v2.3.4 — 홈 배너 바로 아래 🏆 대회·대외활동 큰 바로가기 카드 (에리카 라운지는 오늘의 학식만)
    v2.3.3 — 에리카 라운지: 대회·대외활동 자동 피드(#opportunities) + 오늘의 에리카 학식
             data/*.json 은 network-first (항상 최신 JSON) · 알림 분리 · 달력 워터마크
    v2.3.2 — HOUSE 공식 단톡방 · 그룹 채팅 · 1:1 DM · + 새 채팅
@@ -12,17 +13,17 @@
    - 새 버전 배포 시 CACHE 이름의 버전을 올려 주세요.
 ============================================================ */
 
-const CACHE = 'hidra-hub-v2.3.3-r2';
+const CACHE = 'hidra-hub-v2.3.4-r1';
 const SHELL = [
   './',
   './index.html',
   './admin.html',
   './demo.html',
-  './styles.css?v=233&r=2',
-  './config.js?v=233&r=2',
-  './app.js?v=233&r=2',
-  './demo-seed.js?v=233&r=2',
-  './admin.js?v=233&r=2',
+  './styles.css?v=234',
+  './config.js?v=234',
+  './app.js?v=234',
+  './demo-seed.js?v=234',
+  './admin.js?v=234',
   './manifest.json',
   './admin-manifest.json',
   './data/opportunities.json',
@@ -43,7 +44,7 @@ const SHELL = [
 self.addEventListener('install', function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      /* v2.3.3-r2 — 같은 주소로 파일이 갱신되어도 확실히 새로 받도록 cache:'reload' 로 받아 넣음 */
+      /* v2.3.4-r1 — 같은 주소로 파일이 갱신되어도 확실히 새로 받도록 cache:'reload' 로 받아 넣음 */
       return Promise.all(SHELL.map(function (url) {
         return fetch(new Request(url, { cache: 'reload' })).then(function (res) {
           if (res && res.ok) return cache.put(url, res);

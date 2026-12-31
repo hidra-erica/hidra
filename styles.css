@@ -2695,6 +2695,31 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 .opp-banner-txt small { font-size: 11px; color: #5A6A8C; }
 .opp-banner-go { flex: none; font-size: 22px; line-height: 1; color: var(--cobalt); }
 
+/* v2.3.4 — 홈 배너 바로 아래: 대회·대외활동 큰 바로가기 카드 */
+.opp-cta-wrap { margin-top: 12px; }
+.opp-cta {
+  appearance: none; display: flex; flex-direction: column; gap: 8px; width: 100%; text-align: left;
+  padding: 16px 16px 14px; border-radius: 20px; border: 1.5px solid #E2C35A;
+  background: linear-gradient(135deg, #FFF8E1 0%, #FFEFC2 55%, #FCE08F 100%);
+  box-shadow: 0 10px 24px -14px rgba(180, 140, 30, .55);
+  transition: transform .12s;
+}
+.opp-cta:active { transform: scale(.985); }
+.opp-cta-top { display: flex; align-items: center; gap: 10px; }
+.opp-cta-ic {
+  flex: none; width: 44px; height: 44px; border-radius: 14px; background: #0B1B44; color: #F3DD96;
+  display: grid; place-items: center; font-size: 22px; line-height: 1;
+  box-shadow: 0 6px 14px -8px rgba(11, 27, 68, .65);
+}
+.opp-cta-title { flex: 1; min-width: 0; font-size: 20px; font-weight: 900; letter-spacing: -.03em; color: #0B1B44; line-height: 1.2; }
+.opp-cta-go {
+  flex: none; display: inline-flex; align-items: center; gap: 2px;
+  padding: 8px 12px; border-radius: 999px; background: #0B1B44; color: #F3DD96;
+  font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap;
+}
+.opp-cta-go b { font-size: 16px; line-height: 1; display: inline-block; transform: translateY(-1px); }
+.opp-cta-sub { display: block; font-size: 12.5px; font-weight: 700; line-height: 1.45; color: #5C4A12; letter-spacing: -.01em; }
+
 /* #opportunities 풀페이지 */
 .opp-head { padding-bottom: 8px; }
 .opp-sub { margin: 0 2px 12px; font-size: 12px; line-height: 1.55; color: var(--ink-3); }
@@ -2759,6 +2784,11 @@ body.demo-sandbox.admin-body .view { padding-bottom: calc(64px + env(safe-area-i
 [data-theme="dark"] .opp-banner-ic { background: #0F172A; }
 [data-theme="dark"] .opp-banner-txt strong { color: #DCE7FF; }
 [data-theme="dark"] .opp-banner-txt small { color: #8FA3C8; }
+[data-theme="dark"] .opp-cta { background: linear-gradient(135deg, #1B2C55 0%, #14203C 100%); border-color: #B89434; box-shadow: 0 10px 24px -14px rgba(0, 0, 0, .7); }
+[data-theme="dark"] .opp-cta-ic { background: #F3DD96; color: #0B1B44; }
+[data-theme="dark"] .opp-cta-title { color: #F3DD96; }
+[data-theme="dark"] .opp-cta-go { background: #F3DD96; color: #0B1B44; }
+[data-theme="dark"] .opp-cta-sub { color: #C9D6F0; }
 [data-theme="dark"] .notif-chat-hint { background: #16264A; border-color: #2A3D61; color: #A9C6FF; }
 [data-theme="dark"] .sample-note { background: #16264A; }
 

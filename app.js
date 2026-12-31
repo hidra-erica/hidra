@@ -1,5 +1,6 @@
 /* ============================================================
-   HIDRA Hub · app.js  (v2.3.3 — 일반 학회원 어플)
+   HIDRA Hub · app.js  (v2.3.4 — 일반 학회원 어플)
+   - v2.3.4 홈 배너 바로 아래 🏆 대회·대외활동 큰 바로가기 카드(전자·반도체 추천·전체 건수 동적 표시)
    - v2.3.3 에리카 라운지: 대회·대외활동 자동 피드(#opportunities) + 오늘의 에리카 학식
             채팅 알림 ↔ 모집·지원 알림 분리 · HIDRA 달력 공식 로고 워터마크
    Hanyang IC Design Research Association — 통합 웹앱 (PWA)
@@ -13,10 +14,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=233&r=2';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=233&r=2';
+import { CONFIG } from './config.js?v=234';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD } from './demo-seed.js?v=234';
 
-const APP_VERSION = '2.3.3';
+const APP_VERSION = '2.3.4';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -3363,6 +3364,9 @@ function viewHome() {
       '</div>' +
     '</section>';
 
+  /* v2.3.4 — 홈 배너 바로 아래: 대회·대외활동 자동 피드 큰 바로가기 카드 (건수는 opportunities.json 실제 값) */
+  const oppCta = '<div class="opp-cta-wrap" id="opp-cta-body">' + oppCtaInnerHtml() + '</div>';
+
   const quick = '' +
     '<section class="ob-grid-2" aria-label="주요 메뉴">' +
       '<button class="ob-tile" type="button" data-action="go-tab" data-tab="recruit">' +
@@ -3436,10 +3440,10 @@ function viewHome() {
 
   const introLink = '<button class="cal-all" type="button" data-action="open-intro">히드라 소개 · 임원진 · 스터디 보기 →</button>';
 
-  /* v2.3.3 — 에리카 라운지: 오늘의 에리카 학식 + 대회·대외활동 자동 피드 미리보기 (비로그인 공개) */
+  /* v2.3.3 — 에리카 라운지: 오늘의 에리카 학식 (비로그인 공개) · v2.3.4 대회·대외활동 미리보기는 배너 아래 큰 카드(oppCta)로 이동 */
   const loungeSec = loungeSectionHtml();
 
-  return topBar + greeting + memberCard + hero + quick + loungeSec + noticeCard + recruitSpot + upcomingSec + buzzSec + introLink;
+  return topBar + greeting + memberCard + hero + oppCta + quick + loungeSec + noticeCard + recruitSpot + upcomingSec + buzzSec + introLink;
 }
 
 /* ============================================================
@@ -5389,41 +5393,30 @@ function oppCardHtml(it) {
     '</div>' +
   '</article>';
 }
-function oppHomeRowHtml(it) {
-  const st = oppStatus(it);
-  return '<a class="opp-mini" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">' +
-    '<span class="opp-mini-dday' + (st === 'soon' ? ' urgent' : '') + '">' + esc(oppDdayText(it)) + '</span>' +
-    '<span class="opp-mini-main"><strong>' + esc(it.title) + '</strong><small>' + esc(it.source_name || '') + (it.deadline ? ' · ' + esc(it.deadline) + ' 마감' : '') + '</small></span>' +
-    '<span class="opp-mini-arrow" aria-hidden="true">↗</span>' +
-  '</a>';
-}
-function oppHomeInnerHtml() {
+/* v2.3.4 — 홈 배너 바로 아래 큰 CTA 카드: 대회·대외활동 자동 피드 바로가기 (건수는 opportunities.json 에서 동적) */
+function oppCtaCounts() {
   const s = state.opp;
-  if (!s.ready) {
-    return '<div class="lounge-card opp-home"><div class="lounge-card-head"><span class="lounge-card-ico">🏆</span>' +
-      '<div class="lounge-card-title"><strong>대회 · 대외활동 자동 피드</strong><small>전자·반도체 추천 공고를 불러오는 중…</small></div></div>' +
-      '<div class="lounge-skel"><span class="skel-line"></span><span class="skel-line short"></span></div></div>';
-  }
-  if (s.error || !s.data) {
-    return '<div class="lounge-card opp-home"><div class="lounge-card-head"><span class="lounge-card-ico">🏆</span>' +
-      '<div class="lounge-card-title"><strong>대회 · 대외활동 자동 피드</strong><small>매일 06:30 자동 업데이트</small></div></div>' +
-      '<div class="lounge-empty"><strong>피드를 불러오지 못했어요.</strong><span>잠시 후 다시 시도해 주세요.</span>' +
-      '<button class="btn btn-soft btn-sm" type="button" data-action="retry-campus">다시 불러오기</button></div></div>';
-  }
-  const data = s.data;
-  const items = (data.items || []).filter(function (it) { return it && it.is_ee_semi && oppStatus(it) !== 'closed'; })
-    .sort(oppSortByDeadline).slice(0, 4);
-  const rows = items.length ? items.map(oppHomeRowHtml).join('')
-    : '<div class="lounge-empty"><strong>지금은 전자·반도체 추천 공고가 없어요.</strong><span>전체 공고에서 다른 대회를 찾아보세요.</span></div>';
-  return '<div class="lounge-card opp-home">' +
-    '<div class="lounge-card-head">' +
-      '<span class="lounge-card-ico">🏆</span>' +
-      '<div class="lounge-card-title"><strong>대회 · 대외활동 자동 피드</strong><small>전자·반도체 추천 · 마감 임박순 · 매일 06:30 자동 업데이트</small></div>' +
-      '<span class="lounge-count">' + Number(data.total || 0).toLocaleString() + '건</span>' +
-    '</div>' +
-    '<div class="opp-mini-list">' + rows + '</div>' +
-    '<button class="lounge-more" type="button" data-action="open-opportunities">전체 ' + Number(data.total || 0).toLocaleString() + '건 보기 ›</button>' +
-  '</div>';
+  if (!s.ready || s.error || !s.data) return null;
+  const items = Array.isArray(s.data.items) ? s.data.items : [];
+  const total = Number(s.data.total != null ? s.data.total : items.length) || 0;
+  let ee = Number(s.data.ee_count);
+  if (!isFinite(ee)) ee = items.filter(function (it) { return it && it.is_ee_semi; }).length;
+  return { ee: ee, total: total };
+}
+function oppCtaSubText() {
+  const cnt = oppCtaCounts();
+  if (!cnt) return state.opp.ready ? '매일 06:30 자동 업데이트 · 대회·공모전·대외활동 모음' : '대회·공모전 소식을 불러오는 중…';
+  return '전자·반도체 추천 ' + cnt.ee.toLocaleString() + '건 · 전체 ' + cnt.total.toLocaleString() + '건 자동 업데이트';
+}
+function oppCtaInnerHtml() {
+  return '<button class="opp-cta" type="button" data-action="open-opportunities" aria-label="대회·대외활동 자동 피드 바로 보기">' +
+    '<span class="opp-cta-top">' +
+      '<span class="opp-cta-ic" aria-hidden="true">🏆</span>' +
+      '<span class="opp-cta-title">대회 · 대외활동</span>' +
+      '<span class="opp-cta-go">바로 보기 <b aria-hidden="true">›</b></span>' +
+    '</span>' +
+    '<span class="opp-cta-sub">' + esc(oppCtaSubText()) + '</span>' +
+  '</button>';
 }
 function mealLabel(t) {
   const s = String(t || '');
@@ -5494,7 +5487,6 @@ function loungeSectionHtml() {
   return '<section class="section lounge" aria-label="에리카 라운지">' +
     '<div class="section-head"><h2>에리카 라운지</h2><span class="section-meta">로그인 없이 누구나</span></div>' +
     '<div class="lounge-body" id="cafe-card-body">' + cafeteriaCardInner() + '</div>' +
-    '<div class="lounge-body" id="opp-home-body">' + oppHomeInnerHtml() + '</div>' +
   '</section>';
 }
 function oppCountHtml() {
@@ -5563,8 +5555,8 @@ function viewOpportunities() {
 function patchCampusDom() {
   const c = document.getElementById('cafe-card-body');
   if (c) c.innerHTML = cafeteriaCardInner();
-  const o = document.getElementById('opp-home-body');
-  if (o) o.innerHTML = oppHomeInnerHtml();
+  const cta = document.getElementById('opp-cta-body');
+  if (cta) cta.innerHTML = oppCtaInnerHtml();
   const l = document.getElementById('opp-list');
   if (l) {
     l.innerHTML = oppListHtml();
