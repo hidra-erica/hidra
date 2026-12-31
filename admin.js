@@ -2992,7 +2992,7 @@ function viewEvents() {
   const canEditEvents = !!(state.memberObj && (state.memberObj.is_owner || state.memberObj.exec_tier === 'president' || state.memberObj.exec_tier === 'lead'));
   const eventCard = '<section class="section">' +
     '<div class="section-head"><h2>행사 · 달력 관리</h2>' + (canEditEvents ? '<button class="btn btn-primary btn-sm" type="button" data-action="admin-event-add">+ 일정 추가</button>' : '<span class="section-meta">회장단·부장단 전용</span>') + '</div>' +
-    (!canEditEvents ? '<div class="adm-card" style="margin-bottom:10px"><p class="adm-note" style="margin:0">' + ICON.lock + '<span>행사 진행판 일정 작성·수정은 <b>회장단·부장단</b>만 가능해요.</span></p></div>' : '') +
+    (!canEditEvents ? '<div class="adm-card" style="margin-bottom:10px"><p class="adm-note" style="margin:0">' + ICON.lock + '<span>히드라 행사판 일정 작성·수정은 <b>회장단·부장단</b>만 가능해요.</span></p></div>' : '') +
     '<div class="stack">' + (eventCards || '<div class="adm-empty">등록된 행사가 없어요.</div>') + '</div>' +
     '<p class="hint">상태·상태 메모·날짜·날짜 라벨·설명을 수정하고, 준비 체크리스트를 추가·토글·삭제할 수 있어요. (일반 어플에서는 읽기 전용)</p>' +
   '</section>';

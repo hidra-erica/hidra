@@ -3190,7 +3190,7 @@ function calCardHtml() {
       '<div class="cal-preview-title"><strong>' + esc(selLabel) + '</strong><span>' + (selEvents.length ? selEvents.length + '개 일정' : '일정 없음') + '</span></div>' +
       previewHtml +
     '</div>' +
-    '<button class="cal-all" type="button" data-action="go-tab" data-tab="events" data-seg="progress">행사 진행판에서 전체 일정 보기 →</button>' +
+    '<button class="cal-all" type="button" data-action="go-tab" data-tab="events" data-seg="progress">히드라 행사판에서 전체 일정 보기 →</button>' +
   '</section>';
 }
 
