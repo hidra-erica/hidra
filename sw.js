@@ -1,6 +1,7 @@
 /* ============================================================
    HIDRA Hub · sw.js — Service Worker (PWA offline shell)
    v2.0.0 — 일반 어플(index.html) + 임원진 어플(admin.html) 듀얼 PWA
+   v2.3.14-r1 — 🐛 대회·대외활동 '마감 임박순' 정렬 수정(soon=0 이 || 5 폴백에 밀리던 문제) · ?v=2314 캐시 버스트
    v2.3.13-r1 — 🔔 시험·과제 알림받기 · 임원진 승인제(대기/반려/승인) · 개별 임원진 1:1 문의(list_exec_directory) · 수강편람 과목 선택기(erica-courses.json)
               · 채팅방 나가기 확장(1:1·조원·자유·익명·문의 · 새 메시지 오면 복귀 · HOUSE 불가) · 홈 소모임 타일 · 20초 채팅 배지 갱신
    v2.3.12-r2 — 밥약 방 참여자 시트 안내도 날짜별(미래 방은 '1/2 00:00까지 유지')로 수정
@@ -27,17 +28,17 @@
    - 새 버전 배포 시 CACHE 이름의 버전을 올려 주세요.
 ============================================================ */
 
-const CACHE = 'hidra-hub-v2.3.13-r3';
+const CACHE = 'hidra-hub-v2.3.14-r1';
 const SHELL = [
   './',
   './index.html',
   './admin.html',
   './demo.html',
-  './styles.css?v=2313',
-  './config.js?v=2313',
-  './app.js?v=2313',
-  './demo-seed.js?v=2313',
-  './admin.js?v=2313',
+  './styles.css?v=2314',
+  './config.js?v=2314',
+  './app.js?v=2314',
+  './demo-seed.js?v=2314',
+  './admin.js?v=2314',
   './manifest.json',
   './admin-manifest.json',
   './data/opportunities.json',

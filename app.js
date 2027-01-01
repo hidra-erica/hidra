@@ -1,5 +1,6 @@
 /* ============================================================
-   HIDRA Hub · app.js  (v2.3.13 — 일반 학회원 어플)
+   HIDRA Hub · app.js  (v2.3.14 — 일반 학회원 어플)
+   - v2.3.14 🐛 대회·대외활동 '마감 임박순' 정렬 수정 — D-7 이내(soon)가 0-falsy 폴백으로 5순위가 되어 D-8 이후 공고보다 아래에 밀리던 문제(oppSortRank) · ?v=2314
    - v2.3.13 🔔 시험·과제 '알림받기'(앱 내 알림 · D-day 강조 · .ics) · 임원진 승인제(제보 → 승인 대기/반려/승인 · 내 제보함)
             · 임원진 문의: 전체 문의 + 개별 임원진 1:1 DM (list_exec_directory) · 수강편람 과목 선택기(전자공학부·라이언스컬리지·기초·교필)
             · 채팅방 나가기 확장(1:1 DM·조원찾기·자유·이벤트·익명 쪽지·임원진 문의 — 새 메시지 오면 자동 복귀 · HOUSE 공식 방은 불가)
@@ -35,10 +36,10 @@
    - 익명 게시판 글·댓글에는 이름/학번/전화번호/회원 id를 저장하지 않습니다.
 ============================================================ */
 
-import { CONFIG } from './config.js?v=2313';
-import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=2313';
+import { CONFIG } from './config.js?v=2314';
+import { seedDemoSandbox, DEMO_SANDBOX_ACCOUNTS, DEMO_SANDBOX_PASSWORD, DEMO_OPP_BOOKMARKS_KEY, DEMO_OPP_BOOKMARK_SEED_IDS, demoOppBookmarksRead, demoOppBookmarksWrite, seedDemoOppBookmarks, DEMO_STUDY_BOARDS } from './demo-seed.js?v=2314';
 
-const APP_VERSION = '2.3.13';
+const APP_VERSION = '2.3.14';
 const DEMO_SANDBOX = !!CONFIG.DEMO_SANDBOX;
 
 /* ============================================================
@@ -6162,8 +6163,10 @@ function oppDdayText(it) {
   return 'D-' + d;
 }
 function oppSortRank(it) {
+  /* v2.3.14 — soon=0 이 falsy 라서 `|| 5` 로 5위로 밀리던 버그 수정 (D-7 이내 공고가 D-8 이후보다 아래에 있던 문제) */
   const st = oppStatus(it);
-  return ({ soon: 0, open: 1, upcoming: 2, always: 3, closed: 9 })[st] || 5;
+  const r = ({ soon: 0, open: 1, upcoming: 2, always: 3, closed: 9 })[st];
+  return r === undefined ? 5 : r;
 }
 function oppSortByDeadline(a, b) {
   const ra = oppSortRank(a), rb = oppSortRank(b);
@@ -7321,7 +7324,7 @@ async function loadDeadlines(force) {
    - 과목을 고르면 과목명 · 교수님 · 학수번호 자동 입력(잠금 칩) · [다시 고르기]
    - 목록에 없는 특수 과목 · 2027-1 신설 과목을 위해 [직접 입력하기] 제공 (기본은 수강편람 선택)
 ============================================================ */
-const DL_CATALOG_URL = './data/erica-courses.json?v=2313';
+const DL_CATALOG_URL = './data/erica-courses.json?v=2314';
 let dlCatalogPromise = null;
 async function loadCourseCatalog() {
   if (state.dl.courses) return state.dl.courses;
